@@ -46,6 +46,7 @@ struct Options
     bool limiter = false;
     bool queue = false;
     bool filter = false;
+    bool echo = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -76,6 +77,8 @@ Options parseOptions (int argc, char** argv)
             options.queue = true;
         else if (arg == "--filter")
             options.filter = true;
+        else if (arg == "--echo")
+            options.echo = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -433,6 +436,239 @@ int main (int argc, char** argv)
                      reordered ? "true" : "false", removed ? "true" : "false",
                      markerUsed ? "true" : "false", markerByPath ? "true" : "false",
                      passed ? "true" : "false");
+
+        return passed ? 0 : 1;
+    }
+
+    // The beat-synced echo: the delay time has to land on the beat grid the deck is
+    // playing, the tail has to decay even at the ceiling, and a division change has
+    // to glide rather than click.
+    if (options.echo)
+    {
+        constexpr double rate = 48000.0;
+
+        auto peakBetween = [] (const std::vector<float>& samples, int from, int to)
+        {
+            float peak = 0.0f;
+
+            for (int i = juce::jmax (0, from); i < juce::jmin (static_cast<int> (samples.size()), to); ++i)
+                peak = juce::jmax (peak, std::abs (samples[static_cast<size_t> (i)]));
+
+            return peak;
+        };
+
+        // A 5 ms 1 kHz burst, not a single sample: the damping filter in the feedback
+        // path smears an impulse over its own step response, so an impulse measures
+        // the filter and not the feedback.
+        auto renderBurst = [] (DeckEcho& echo, int samples, double rateToUse)
+        {
+            std::vector<float> out (static_cast<size_t> (samples), 0.0f);
+            const int burstSamples = static_cast<int> (0.005 * rateToUse);
+
+            for (int i = 0; i < samples; ++i)
+            {
+                float left = i < burstSamples
+                             ? static_cast<float> (0.9 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rateToUse))
+                             : 0.0f;
+                float right = left;
+
+                echo.processSample (left, right);
+                out[static_cast<size_t> (i)] = left;
+            }
+
+            return out;
+        };
+
+        // 1. The delay time is the beat division at the deck's tempo.
+        DeckEcho timed;
+        timed.prepare (rate);
+        timed.setTempo (124.0);
+        timed.setDivision (1);            // 1/8 = half a beat
+        timed.setMix (1.0f);
+        timed.setFeedback (0.3f);
+        timed.reset();
+
+        const double expectedSeconds = 0.5 * 60.0 / 124.0;
+        const bool delayMatchesTempo = std::abs (timed.getDelaySeconds() - expectedSeconds) < 1.0e-9;
+
+        timed.setTempo (60.0);
+        const bool delayFollowsTempo = std::abs (timed.getDelaySeconds() - 0.5) < 1.0e-9;
+
+        // 2. The first repeat lands exactly one delay later.
+        DeckEcho echoed;
+        echoed.prepare (rate);
+        echoed.setTempo (120.0);
+        echoed.setDivision (1);           // half a beat at 120 = 0.25 s = 12000 samples
+        echoed.setMix (1.0f);
+        echoed.setFeedback (0.5f);
+        echoed.reset();
+
+        const int expectedSamples = 12000;
+        auto impulseOut = renderBurst (echoed, expectedSamples * 4, rate);
+
+        // The repeat's onset, not its peak: the burst has its own shape.
+        int firstPeakIndex = -1;
+        for (int i = 100; i < expectedSamples * 2; ++i)
+        {
+            if (std::abs (impulseOut[static_cast<size_t> (i)]) > 0.05f)
+            {
+                firstPeakIndex = i;
+                break;
+            }
+        }
+
+        const bool echoOnTime = std::abs (firstPeakIndex - expectedSamples) <= 2;
+        const float firstPeak = peakBetween (impulseOut, expectedSamples, expectedSamples + 400);
+        const float secondPeak = peakBetween (impulseOut, expectedSamples * 2, expectedSamples * 2 + 400);
+        const double decayRatio = firstPeak > 0.0f ? secondPeak / firstPeak : 0.0;
+        const bool decaysEachRepeat = decayRatio > 0.35 && decayRatio < 0.65;
+
+        // 3. Mix at zero is dry, sample for sample.
+        DeckEcho dry;
+        dry.prepare (rate);
+        dry.setTempo (120.0);
+        dry.setDivision (1);
+        dry.setMix (0.0f);
+        dry.reset();
+
+        float worstDryDifference = 0.0f;
+        for (int i = 0; i < 4800; ++i)
+        {
+            const auto value = static_cast<float> (0.5 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate));
+            float left = value;
+            float right = value;
+
+            dry.processSample (left, right);
+            worstDryDifference = juce::jmax (worstDryDifference, std::abs (left - value));
+        }
+
+        const bool dryAtZeroMix = worstDryDifference < 1.0e-7f;
+
+        // 4. At the feedback ceiling the tail still dies, and how long that takes is
+        //    a measured number rather than a hope.
+        auto measureTail = [rate] (float feedback, double secondsOfTail)
+        {
+            DeckEcho unit;
+            unit.prepare (rate);
+            unit.setTempo (120.0);
+            unit.setDivision (1);
+            unit.setMix (1.0f);
+            unit.setFeedback (feedback);
+            unit.reset();
+
+            const int feedSamples = static_cast<int> (rate) * 2;
+            const int tailSamples = static_cast<int> (rate * secondsOfTail);
+            float peak = 0.0f;
+            int lastLoudSample = feedSamples;
+
+            for (int i = 0; i < feedSamples + tailSamples; ++i)
+            {
+                const auto value = i < feedSamples
+                                   ? static_cast<float> (0.5 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate))
+                                   : 0.0f;
+
+                float left = value;
+                float right = value;
+
+                unit.processSample (left, right);
+
+                if (! std::isfinite (left) || ! std::isfinite (right))
+                    return std::pair<float, double> (-1.0f, -1.0);
+
+                peak = juce::jmax (peak, std::abs (left), std::abs (right));
+
+                if (i >= feedSamples && std::abs (left) > 1.0e-3f)
+                    lastLoudSample = i;
+            }
+
+            return std::pair<float, double> (peak, static_cast<double> (lastLoudSample - feedSamples) / rate);
+        };
+
+        const auto ceilingResult = measureTail (DeckEcho::maxFeedback, 14.0);
+        const auto defaultResult = measureTail (0.45f, 6.0);
+        const float ceilingPeak = ceilingResult.first;
+        const double ceilingTailSeconds = ceilingResult.second;
+        const double defaultTailSeconds = defaultResult.second;
+        const bool ceilingDecays = ceilingPeak > 0.0f && ceilingPeak < 4.0f
+                                   && ceilingTailSeconds > 0.0 && ceilingTailSeconds < 14.0;
+
+        // 5. Changing division glides: no step bigger than the sine's own.
+        DeckEcho stepping;
+        stepping.prepare (rate);
+        stepping.setTempo (120.0);
+        stepping.setDivision (1);         // 0.25 s, so the echo is audible from the start
+        stepping.setMix (1.0f);
+        stepping.setFeedback (0.2f);
+        stepping.reset();
+
+        float maxStep = 0.0f;
+        float steppingPeak = 0.0f;
+        float previous = 0.0f;
+        bool firstSample = true;
+
+        for (int i = 0; i < static_cast<int> (rate) * 4; ++i)
+        {
+            if (i == static_cast<int> (rate) * 2)
+                stepping.setDivision (0);
+
+            const auto value = static_cast<float> (0.5 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate));
+            float left = value;
+            float right = value;
+
+            stepping.processSample (left, right);
+
+            if (! firstSample)
+                maxStep = juce::jmax (maxStep, std::abs (left - previous));
+
+            steppingPeak = juce::jmax (steppingPeak, std::abs (left));
+            previous = left;
+            firstSample = false;
+        }
+
+        // Not silent, or the step test proves nothing.
+        const bool noClick = maxStep < 0.2f && steppingPeak > 0.1f;
+
+        // 6. Cost per sample.
+        DeckEcho timing;
+        timing.prepare (rate);
+        timing.setTempo (124.0);
+        timing.setDivision (1);
+        timing.setMix (0.5f);
+        timing.reset();
+
+        const auto startTicks = juce::Time::getHighResolutionTicks();
+        const int timedSamples = static_cast<int> (rate) * 2;
+
+        for (int i = 0; i < timedSamples; ++i)
+        {
+            const auto value = static_cast<float> (std::sin (juce::MathConstants<double>::twoPi * 440.0 * i / rate));
+            float left = value;
+            float right = value;
+
+            timing.processSample (left, right);
+        }
+
+        const auto elapsed = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - startTicks);
+        const double nsPerSample = elapsed * 1.0e9 / timedSamples;
+
+        const bool passed = delayMatchesTempo && delayFollowsTempo && echoOnTime && decaysEachRepeat
+                            && dryAtZeroMix && ceilingDecays && noClick;
+
+        std::printf ("{\"echo\": {\"delayMsAt124Eighth\": %.2f, \"delayMsAt60Eighth\": %.2f, "
+                     "\"firstEchoSample\": %d, \"expectedSample\": %d, \"decayRatio\": %.3f, "
+                     "\"ceilingPeak\": %.4f, \"ceilingTailSeconds\": %.2f, \"defaultTailSeconds\": %.2f, "
+                     "\"maxStep\": %.4f, \"steppingPeak\": %.4f, "
+                     "\"worstDryDifference\": %.8f, \"nsPerSample\": %.1f, "
+                     "\"delayMatchesTempo\": %s, \"delayFollowsTempo\": %s, \"echoOnTime\": %s, "
+                     "\"decaysEachRepeat\": %s, \"dryAtZeroMix\": %s, \"ceilingDecays\": %s, "
+                     "\"noClick\": %s, \"passed\": %s}}\n",
+                     (0.5 * 60.0 / 124.0) * 1000.0, 500.0, firstPeakIndex, expectedSamples, decayRatio,
+                     ceilingPeak, ceilingTailSeconds, defaultTailSeconds, maxStep, steppingPeak,
+                     worstDryDifference, nsPerSample,
+                     delayMatchesTempo ? "true" : "false", delayFollowsTempo ? "true" : "false",
+                     echoOnTime ? "true" : "false", decaysEachRepeat ? "true" : "false",
+                     dryAtZeroMix ? "true" : "false", ceilingDecays ? "true" : "false",
+                     noClick ? "true" : "false", passed ? "true" : "false");
 
         return passed ? 0 : 1;
     }

@@ -37,6 +37,7 @@ set(BLENDY_ENGINE_SOURCES
     Source/Analysis/TrackAnalyzer.cpp
     Source/Audio/Deck.cpp
     Source/Audio/DeckFilter.cpp
+    Source/Audio/DeckEcho.cpp
     Source/Audio/SignalsmithTimeStretch.cpp
     Source/Audio/TransitionRack.cpp
     Source/Audio/MixEngine.cpp

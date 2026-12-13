@@ -28,6 +28,7 @@ void MixEngine::prepare (double newSampleRate, int maxBlockSize)
 
     rack.prepare (sampleRate, blockSize);
     limiter.prepare (sampleRate);
+    echo.prepare (sampleRate);
 
     scratch.setSize (2, blockSize, false, true, true);
     deckBus.setSize (2, blockSize, false, true, true);
@@ -424,6 +425,32 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
         offset += chunk;
         remaining -= chunk;
         renderedSamples += chunk;
+    }
+
+    // The echo sits on the summed master, in front of the ceiling, so its repeats
+    // go through the limiter like everything else. Its time follows whichever deck
+    // the mixer is listening to, which is the deck the queue is playing.
+    echo.setTempo (decks[static_cast<size_t> (chooseMasterDeck())].getBpm());
+    echo.setMix (echoMixAtomic.load (std::memory_order_relaxed));
+    echo.setDivision (echoDivisionAtomic.load (std::memory_order_relaxed));
+    echo.setFeedback (echoFeedbackAtomic.load (std::memory_order_relaxed));
+
+    if (output.getNumChannels() > 0)
+    {
+        float* left = output.getWritePointer (0);
+        float* right = output.getNumChannels() > 1 ? output.getWritePointer (1) : nullptr;
+
+        for (int i = 0; i < numSamples; ++i)
+        {
+            float l = left[i];
+            float r = right != nullptr ? right[i] : l;
+
+            echo.processSample (l, r);
+
+            left[i] = l;
+            if (right != nullptr)
+                right[i] = r;
+        }
     }
 
     // The ceiling sits on the summed master, which is the buffer both the device

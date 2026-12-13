@@ -253,3 +253,21 @@ Built. `DeckFilter` holds the DSP with no GUI and no device, `Deck::setFilterAmo
 `blendy_selftest --filter`, exit 0: `{"filter": {"bypassDb": 0.0000, "lowPass8kDb": -42.20, "lowPass200Db": 0.37, "highPass200Db": -18.47, "highPass8kDb": 0.03, "extremePeak": 1.1207, "maxStep": 0.0844, "nsPerSample": 42.6, "bypassTransparent": true, "lowPassCutsHighs": true, "highPassCutsLows": true, "extremesStable": true, "noClick": true, "passed": true}}`. At 48 kHz two decks cost about 4 ms per second of audio on the CI machine, well under one percent of a core before his machine is considered.
 
 Not in it: no resonance control, no filter on the master or the cue bus, and the knob is not MIDI-mappable yet (the MIDI target list is indexed per deck, and inserting a target changes the indices of the hot cues behind it; that change wants its own build and its own assertions rather than riding along here).
+
+## M3.2 The echo: the specification and what is built
+
+The second effect is a beat-synced echo on the summed master, in front of the limiter, so its repeats go through the ceiling like everything else.
+
+**Controls (two knobs, no more).** Division and mix. Feedback is not on the faceplate in v1: it is fixed at 0.45, which the harness measures as a 2.25 s tail.
+
+**Divisions**, on the knob, in beats so they follow the deck's tempo including a queue sync: `1/4` = 1 beat, `1/8` = 1/2 beat, `1/8.` = 3/4 beat, `1/2` = 2 beats. Default `1/8`.
+
+**Ranges.** Mix 0..1, where 0 is bit-exact dry. Feedback 0..0.85 in the engine, 0.45 in the app. Damping fixed at 4 kHz in the feedback path, so repeats darken instead of piling up. Tempo comes from the master deck, which is the deck the queue is playing.
+
+**Time changes crossfade, they do not glide.** A division change starts a second read head at the new time and equal-power crossfades over 30 ms. A single gliding pointer was tried first and measured at 1.05 of a sample step at the change, which is a click; the crossfade measures 0.11, which is inside a 1 kHz sine's own step.
+
+**Built and measured** (`--echo`, exit 0): `{"echo": {"delayMsAt124Eighth": 241.94, "delayMsAt60Eighth": 500.00, "firstEchoSample": 12001, "expectedSample": 12000, "decayRatio": 0.485, "ceilingPeak": 2.0757, "ceilingTailSeconds": 10.25, "defaultTailSeconds": 2.25, "maxStep": 0.1142, "steppingPeak": 0.8721, "worstDryDifference": 0.00000000, "nsPerSample": 14.8, "delayMatchesTempo": true, "delayFollowsTempo": true, "echoOnTime": true, "decaysEachRepeat": true, "dryAtZeroMix": true, "ceilingDecays": true, "noClick": true, "passed": true}}`.
+
+The ceiling is proven, not assumed: at the maximum feedback with a sustained full-scale input the echo peaks at 2.08 and its tail falls below -60 dB in 10.25 s, so it is bounded and it dies.
+
+**Not reachable from the faceplate yet.** The engine is wired into the master path, but the two knobs have no home: the middle column has 2 px of slack at 1180x800 and the FX block needs 72 px, which would mean shrinking the transition well below its 96 px minimum. That is a layout decision, and it is with the parent.

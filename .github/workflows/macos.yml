@@ -55,6 +55,7 @@ jobs:
           "$SELFTEST" --limiter | tee limiter.json
           "$SELFTEST" --queue | tee queue.json
           "$SELFTEST" --filter | tee filter.json
+          "$SELFTEST" --echo | tee echo.json
 
       - name: Report the binary's architectures
         run: |
@@ -93,6 +94,7 @@ jobs:
             limiter.json
             queue.json
             filter.json
+            echo.json
             selftest-out/transition-mix.wav
             capture-1440x900.png
             capture-1180x800.png

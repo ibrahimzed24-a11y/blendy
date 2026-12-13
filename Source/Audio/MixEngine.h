@@ -6,6 +6,7 @@
 #include <atomic>
 
 #include "Audio/Deck.h"
+#include "Audio/DeckEcho.h"
 #include "Audio/MasterLimiter.h"
 #include "Audio/TransitionRack.h"
 
@@ -68,6 +69,16 @@ public:
     }
     float getMasterPeak() const noexcept { return masterPeakAtomic.load (std::memory_order_relaxed); }
 
+    // ---- master echo ----------------------------------------------------
+    void setEchoMix (float mix) noexcept { echoMixAtomic.store (mix, std::memory_order_relaxed); }
+    float getEchoMix() const noexcept { return echoMixAtomic.load (std::memory_order_relaxed); }
+    void setEchoDivision (int division) noexcept { echoDivisionAtomic.store (division, std::memory_order_relaxed); }
+    int getEchoDivision() const noexcept { return echoDivisionAtomic.load (std::memory_order_relaxed); }
+    void setEchoFeedback (float feedback) noexcept { echoFeedbackAtomic.store (feedback, std::memory_order_relaxed); }
+    float getEchoFeedback() const noexcept { return echoFeedbackAtomic.load (std::memory_order_relaxed); }
+    /** The delay the echo is running at right now, for the readout and the tests. */
+    double getEchoDelaySeconds() const noexcept { return echo.getDelaySeconds(); }
+
     // ---- master limiter -------------------------------------------------
     void setLimiterEnabled (bool on) noexcept { limiter.setEnabled (on); }
     bool isLimiterEnabled() const noexcept { return limiter.isEnabled(); }
@@ -116,6 +127,7 @@ private:
     std::array<Deck, maxDecks> decks;
     TransitionRack rack;
     MasterLimiter limiter;
+    DeckEcho echo;
     juce::AudioBuffer<float> scratch;
     juce::AudioBuffer<float> deckBus;
 
@@ -137,6 +149,9 @@ private:
     std::atomic<float> progressAtomic { 0.0f };
     std::atomic<int> outgoingAtomic { -1 };
     std::atomic<double> masterBpmAtomic { 0.0 };
+    std::atomic<float> echoMixAtomic { 0.0f };
+    std::atomic<int> echoDivisionAtomic { 1 };
+    std::atomic<float> echoFeedbackAtomic { 0.45f };
     std::atomic<double> beatPositionAtomic { 0.0 };
     std::atomic<juce::int64> startSampleAtomic { -1 };
     std::atomic<juce::int64> renderedSamplesAtomic { 0 };

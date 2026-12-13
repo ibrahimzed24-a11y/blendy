@@ -1187,6 +1187,29 @@ void MainComponent::driveAutoMix()
 
     const int index = queue.getCurrentIndex();
     const auto plan = queue.planFor (index);
+
+    // The deck that actually holds the queue's current track is the one that plays it,
+    // whatever the outgoing pointer says. Trusting that pointer when it was stale left
+    // both decks stopped with nothing loading, and the set sat in silence until
+    // something unrelated moved.
+    {
+        const auto currentPath = queue.getTrack (index).path;
+        int holder = -1;
+
+        for (int d = 0; d < 2; ++d)
+        {
+            const auto track = engine.deck (d).getTrack();
+
+            if (track != nullptr && track->info.filePath == currentPath)
+                holder = d;
+        }
+
+        if (holder < 0)
+            return;                 // the load has not landed yet
+
+        outgoingDeck = holder;
+    }
+
     auto& outDeck = engine.deck (outgoingDeck);
 
     // The strip carries the mix-out marker of whatever queued track a deck holds,

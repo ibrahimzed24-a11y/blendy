@@ -453,6 +453,48 @@ void DeckView::fileDragExit (const juce::StringArray&)
     repaint();
 }
 
+namespace
+{
+/** "library:12" carries a library row's index between the panel and a deck. */
+int libraryIndexFromDescription (const juce::var& description)
+{
+    const auto text = description.toString();
+
+    if (! text.startsWith ("library:"))
+        return -1;
+
+    return text.fromFirstOccurrenceOf ("library:", false, false).getIntValue();
+}
+} // namespace
+
+bool DeckView::isInterestedInDragSource (const SourceDetails& details)
+{
+    return libraryIndexFromDescription (details.description) >= 0;
+}
+
+void DeckView::itemDragEnter (const SourceDetails&)
+{
+    dragHighlight = true;
+    repaint();
+}
+
+void DeckView::itemDragExit (const SourceDetails&)
+{
+    dragHighlight = false;
+    repaint();
+}
+
+void DeckView::itemDropped (const SourceDetails& details)
+{
+    dragHighlight = false;
+    repaint();
+
+    const int index = libraryIndexFromDescription (details.description);
+
+    if (index >= 0 && onLibraryDropped != nullptr)
+        onLibraryDropped (index);
+}
+
 void DeckView::filesDropped (const juce::StringArray& files, int, int)
 {
     dragHighlight = false;

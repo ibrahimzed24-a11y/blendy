@@ -89,6 +89,11 @@ The window is a fixed frame around a resizable plate. Nothing scrolls, nothing o
 | `size.statusbar` | 28 | Device name, sample rate, buffer, messages |
 | `size.mixer` | 264 | The mixer column between the decks |
 | `size.deck.min` | 420 | Minimum deck width at `size.window.min` |
+| `size.deck.min.height` | 474 | Deck height the library never eats into |
+| `size.library.min` | 140 | Library panel height floor |
+| `size.library.max` | 240 | Library panel height ceiling |
+| `size.library.row` | 34 | One library row |
+| `size.library.thumb` | 96 | Overview waveform in a row |
 | `size.deck.header` | 44 | Track name and meta line |
 | `size.waveform.min` | 120 | Waveform well height |
 | `size.transport` | 56 | Play / sync / load row |
@@ -113,6 +118,8 @@ Layout rules:
 - The mixer column holds, top to bottom: transition button, transition length and mode, progress bar, crossfader, both channel meters.
 - Everything aligns to the 8 px grid. A control that cannot sit on the grid is not drawn.
 - At `size.window.min` the waveform is the only thing that shrinks; controls keep their sizes and the 44 px target.
+- The library is docked along the bottom edge, full width, under the decks and the mixer. Its height is what is left after the decks keep `size.deck.min.height`: 202 px at `size.window.min`, 240 px at the default size, never less than `size.library.min` and never more than `size.library.max`.
+- Nothing is drawn under the library: the decks and the mixer end where it starts.
 
 ---
 
@@ -136,6 +143,8 @@ There are exactly three depths and no shadows.
 ## 6. Components
 
 Each component is specified by tokens only.
+
+**Library panel.** `elevation.1`, `radius.md`, `space.3` padding, docked full width at the bottom. Header row `space.5` tall: `IMPORT FOLDER` at `size.control.min` height less padding, the count in `type.label` at `color.text.tertiary`, and the search field `220` wide on the right at `elevation.well`. Below it a scrolling list of rows `size.library.row` tall, separated by a `size.hairline` `color.line.hairline` rule. A row holds, left to right: the row number in `type.numeric.sm` at `color.text.tertiary`, the overview waveform `size.library.thumb` wide drawn from the cached peaks in `color.wave.unplayed`, the title in `type.body` at `color.text.primary` with its folder at `color.text.tertiary`, then BPM, key and length in `type.numeric.sm`, then the `A` and `B` load buttons. A row under the pointer takes `color.surface.raised`; a row being dragged is the drag image, never a highlight. A missing file draws its title in `color.state.error` with `MISSING` after it. An empty library says so in one line at `color.text.tertiary`: it never shows an empty box.
 
 **Deck panel.** `elevation.1`, `radius.md`, `space.3` padding, min width `size.deck.min`. Contains header, waveform, transport, EQ.
 

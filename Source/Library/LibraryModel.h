@@ -1,0 +1,154 @@
+#pragma once
+
+#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_core/juce_core.h>
+
+#include <atomic>
+#include <vector>
+
+#include "Model/TrackInfo.h"
+
+namespace blendy
+{
+
+/**
+    One row in the library.
+
+    The overview peaks are stored so a row can draw its shape without touching
+    the audio file again: they are cached to disk as base64 bytes and survive a
+    restart, so reopening Blendy never re-decodes a folder.
+*/
+struct LibraryEntry
+{
+    juce::String path;
+    juce::String title;          // file name without extension
+    juce::String folder;         // parent folder name, for the row subtitle
+    double bpm = 0.0;
+    double durationSeconds = 0.0;
+    KeySignature key;
+    double fileModifiedMs = 0.0;
+    juce::int64 fileSize = 0;
+    bool analysed = false;
+    bool missing = false;
+
+    std::vector<float> overviewMin;
+    std::vector<float> overviewMax;
+
+    juce::String bpmText() const
+    {
+        return bpm > 0.0 ? juce::String (bpm, 1) : juce::String ("--");
+    }
+
+    juce::String keyText() const
+    {
+        return key.isValid() ? key.name() + "  " + key.camelot() : juce::String ("--");
+    }
+
+    juce::String durationText() const
+    {
+        if (durationSeconds <= 0.0)
+            return "--";
+
+        const int total = static_cast<int> (durationSeconds + 0.5);
+        return juce::String (total / 60) + ":" + juce::String (total % 60).paddedLeft ('0', 2);
+    }
+};
+
+/**
+    The track library: files on disk, what Blendy knows about them, and a cache
+    so the knowledge survives a restart.
+
+    Nothing here touches the GUI, the audio device or the network. The scanner
+    thread writes through this class under its own lock, so the message thread
+    can read an entry at any time.
+*/
+class LibraryModel
+{
+public:
+    static constexpr int overviewBuckets = 192;
+
+    LibraryModel() = default;
+
+    // ---- files ----------------------------------------------------------
+    /** "*.wav", "*.mp3", ... in the order the file chooser wants them. */
+    static juce::StringArray audioExtensions();      // ".wav", ".mp3", ...
+    static juce::StringArray audioFilePatterns();    // "*.wav", "*.mp3", ...
+    static juce::String audioFileWildcard();
+    static bool isAudioFile (const juce::File& file);
+
+    /** Every audio file under a folder, recursively, sorted by path. */
+    static juce::Array<juce::File> findAudioFiles (const juce::File& root, int maxFiles = 4000);
+
+    // ---- entries --------------------------------------------------------
+    void clear();
+
+    int getNumEntries() const;
+    LibraryEntry getEntry (int index) const;
+
+    /** Adds files that are not already known. Returns the indices that still
+        need analysis: new files, or files whose size or timestamp changed. */
+    juce::Array<int> addFiles (const juce::Array<juce::File>& files);
+
+    /** Decodes and analyses one entry. Blocking, so call it off the message
+        thread. Returns false when the file cannot be read. */
+    bool analyseEntry (int index);
+
+    /** Indices whose title, folder or path contains the query, case
+        insensitive. An empty query returns every entry. */
+    juce::Array<int> search (const juce::String& query) const;
+
+    int countAnalysed() const;
+
+    // ---- cache ----------------------------------------------------------
+    bool loadCache (const juce::File& file);
+    bool saveCache (const juce::File& file) const;
+
+    juce::var toVar() const;
+    void fromVar (const juce::var& value);
+
+    static juce::String defaultCachePath();
+
+private:
+    void buildOverview (const juce::AudioBuffer<float>& audio,
+                        std::vector<float>& minValues, std::vector<float>& maxValues) const;
+
+    mutable juce::CriticalSection lock;
+    std::vector<LibraryEntry> entries;
+    juce::HashMap<juce::String, int> indexByPath;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LibraryModel)
+};
+
+/**
+    Analyses the library queue on a background thread.
+
+    Progress is published through atomics so the UI can poll it from its own
+    timer: no message-thread callback, no allocation on the audio path, and the
+    same code runs headless in the harness.
+*/
+class LibraryScanner final : public juce::Thread
+{
+public:
+    explicit LibraryScanner (LibraryModel& modelToUse);
+    ~LibraryScanner() override;
+
+    /** Queues these entry indices and starts. A scan already running is
+        stopped first, and the new queue replaces it. */
+    void startScan (const juce::Array<int>& indices);
+
+    void run() override;
+
+    int getTotal() const noexcept { return total.load(); }
+    int getDone() const noexcept { return done.load(); }
+    bool isScanning() const noexcept { return isThreadRunning(); }
+
+private:
+    LibraryModel& model;
+    juce::Array<int> queue;
+    std::atomic<int> total { 0 };
+    std::atomic<int> done { 0 };
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LibraryScanner)
+};
+
+} // namespace blendy

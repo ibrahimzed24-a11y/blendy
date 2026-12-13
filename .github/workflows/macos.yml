@@ -48,6 +48,7 @@ jobs:
           cat selftest.json
           "$SELFTEST" --performance | tee performance.json
           "$SELFTEST" --stretch-levels | tee stretch-levels.json
+          "$SELFTEST" --library | tee library.json
 
       - name: Report the binary's architectures
         run: |
@@ -56,8 +57,8 @@ jobs:
 
       - name: Captures at both design sizes, with two tracks loaded
         run: |
-          "$APP/Contents/MacOS/Blendy" --capture capture-1440x900.png --size 1440x900 selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
-          "$APP/Contents/MacOS/Blendy" --capture capture-1180x800.png --size 1180x800 selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
+          "$APP/Contents/MacOS/Blendy" --capture capture-1440x900.png --size 1440x900 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
+          "$APP/Contents/MacOS/Blendy" --capture capture-1180x800.png --size 1180x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           ls -la capture-*.png
           sips -g pixelWidth -g pixelHeight capture-1440x900.png capture-1180x800.png
 
@@ -79,6 +80,7 @@ jobs:
             selftest.json
             performance.json
             stretch-levels.json
+            library.json
             selftest-out/transition-mix.wav
             capture-1440x900.png
             capture-1180x800.png

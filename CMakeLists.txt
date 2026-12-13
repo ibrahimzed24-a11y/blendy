@@ -39,6 +39,7 @@ set(BLENDY_ENGINE_SOURCES
     Source/Audio/SignalsmithTimeStretch.cpp
     Source/Audio/TransitionRack.cpp
     Source/Audio/MixEngine.cpp
+    Source/Library/LibraryModel.cpp
 )
 
 set(BLENDY_ENGINE_INCLUDES
@@ -81,6 +82,7 @@ if(BLENDY_BUILD_APP)
         Source/UI/BlendyLookAndFeel.cpp
         Source/UI/DeckView.cpp
         Source/UI/JogWheel.cpp
+        Source/UI/LibraryView.cpp
         Source/UI/WaveformView.cpp
         ${BLENDY_ENGINE_SOURCES}
     )

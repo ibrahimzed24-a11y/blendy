@@ -317,6 +317,39 @@ MainComponent::MainComponent()
     deckA->onGainChanged = [this] (float db) { engine.deck (0).setGainDb (db); };
     deckB->onGainChanged = [this] (float db) { engine.deck (1).setGainDb (db); };
 
+    libraryView = std::make_unique<LibraryView> (libraryModel, libraryScanner);
+    addAndMakeVisible (*libraryView);
+
+    libraryCacheFile = juce::File (LibraryModel::defaultCachePath());
+    libraryModel.loadCache (libraryCacheFile);
+    libraryView->refresh();
+
+    libraryView->onImportFolder = [this]
+    {
+        auto chooser = std::make_shared<juce::FileChooser> ("Choose a folder of music",
+                                                            juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+                                                            juce::String());
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+                              [this, chooser] (const juce::FileChooser& fc)
+                              {
+                                  const auto folder = fc.getResult();
+                                  if (folder.isDirectory())
+                                      importFolder (folder);
+                              });
+    };
+
+    libraryView->onLoadRequested = [this] (int index, int deck) { loadFromLibrary (index, deck); };
+
+    libraryView->onScanFinished = [this]
+    {
+        libraryModel.saveCache (libraryCacheFile);
+        const int total = libraryModel.getNumEntries();
+        setStatus (juce::String (total) + (total == 1 ? " TRACK" : " TRACKS") + " IN THE LIBRARY");
+    };
+
+    deckA->onLibraryDropped = [this] (int index) { loadFromLibrary (index, 0); };
+    deckB->onLibraryDropped = [this] (int index) { loadFromLibrary (index, 1); };
+
     cueFile = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                   .getChildFile ("Blendy")
                   .getChildFile ("cues.json");
@@ -479,6 +512,49 @@ void MainComponent::handleLoopOff (int deckIndex)
     (deckIndex == 0 ? *deckA : *deckB).setLoopState (false, 0);
 }
 
+void MainComponent::importFolder (const juce::File& folder)
+{
+    const auto files = LibraryModel::findAudioFiles (folder);
+    const auto queued = libraryModel.addFiles (files);
+
+    libraryView->refresh();
+
+    if (files.isEmpty())
+    {
+        setStatus ("NO AUDIO FILES IN " + folder.getFileName().toUpperCase(), true);
+        return;
+    }
+
+    if (queued.isEmpty())
+    {
+        setStatus ("LIBRARY ALREADY HAS THOSE FILES");
+        return;
+    }
+
+    libraryScanner.startScan (queued);
+    setStatus ("ANALYSING " + juce::String (queued.size()) + " OF " + juce::String (files.size()) + " FILES");
+}
+
+void MainComponent::loadFromLibrary (int libraryIndex, int deckIndex)
+{
+    const auto entry = libraryModel.getEntry (libraryIndex);
+
+    if (entry.path.isEmpty())
+        return;
+
+    if (deckIndex < 0)
+    {
+        if (! engine.deck (0).hasTrack())
+            deckIndex = 0;
+        else if (! engine.deck (1).hasTrack())
+            deckIndex = 1;
+        else
+            deckIndex = 0;
+    }
+
+    loadIntoDeck (deckIndex, juce::File (entry.path));
+}
+
 void MainComponent::loadFilesIntoDecks (const juce::StringArray& paths)
 {
     if (paths.size() > 0)
@@ -545,7 +621,7 @@ bool MainComponent::isReadyForCapture()
     const bool decksLoaded = engine.deck (0).hasTrack() && engine.deck (1).hasTrack();
     const bool loadA = loadJobA != nullptr && loadJobA->isThreadRunning();
     const bool loadB = loadJobB != nullptr && loadJobB->isThreadRunning();
-    return decksLoaded && ! loadA && ! loadB;
+    return decksLoaded && ! loadA && ! loadB && ! libraryScanner.isScanning();
 }
 
 void MainComponent::setStatus (const juce::String& message, bool isError)
@@ -627,6 +703,8 @@ void MainComponent::timerCallback()
 
     deckA->refreshFromDeck();
     deckB->refreshFromDeck();
+
+    libraryView->tick();
 }
 
 void MainComponent::paint (juce::Graphics& g)
@@ -640,9 +718,7 @@ void MainComponent::paint (juce::Graphics& g)
     g.fillRect (bounds.removeFromTop (metrics::topBar).removeFromBottom (1));
 
     // Mixer panel.
-    auto mixer = getLocalBounds().reduced (metrics::space4);
-    mixer.removeFromLeft (juce::jmax (metrics::deckMinWidth, (mixer.getWidth() - metrics::mixerWidth) / 2));
-    mixer = mixer.removeFromLeft (metrics::mixerWidth);
+    const auto mixer = mixerBounds;
 
     g.setColour (colour::surfacePanel);
     g.fillRoundedRectangle (mixer.toFloat(), metrics::radiusMedium);
@@ -689,16 +765,25 @@ void MainComponent::resized()
 
     auto content = bounds.reduced (metrics::space4, metrics::space4);
 
+    // The library is docked along the bottom and the decks keep their minimum
+    // height, so nothing is ever clipped at the smallest window.
+    const int libraryHeight = juce::jlimit (metrics::libraryMinHeight,
+                                            metrics::libraryMaxHeight,
+                                            content.getHeight() - metrics::deckMinHeight - metrics::space4);
+    auto libraryArea = content.removeFromBottom (libraryHeight);
+    content.removeFromBottom (metrics::space4);
+    libraryView->setBounds (libraryArea);
+
     const int deckWidth = juce::jmax (metrics::deckMinWidth,
                                       (content.getWidth() - metrics::mixerWidth - metrics::space5 * 2) / 2);
 
     deckA->setBounds (content.removeFromLeft (deckWidth));
     content.removeFromLeft (metrics::space5);
-    auto mixer = content.removeFromLeft (metrics::mixerWidth);
+    mixerBounds = content.removeFromLeft (metrics::mixerWidth);
     content.removeFromLeft (metrics::space5);
     deckB->setBounds (content.removeFromLeft (deckWidth));
 
-    auto controls = mixer.reduced (metrics::space3);
+    auto controls = mixerBounds.reduced (metrics::space3);
 
     // Layout: transition control, then a display well that fills the column, then
     // the length and mode controls, then the crossfader at the base. The display

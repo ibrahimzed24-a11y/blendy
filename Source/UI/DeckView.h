@@ -17,7 +17,8 @@ namespace blendy
 /** One deck: jog, header, waveform, transport, loop row, cue pads, EQ, level. */
 class DeckView final : public juce::Component,
                        private juce::Timer,
-                       public juce::FileDragAndDropTarget
+                       public juce::FileDragAndDropTarget,
+                       public juce::DragAndDropTarget
 {
 public:
     DeckView (int deckIndex, const juce::String& deckName);
@@ -30,6 +31,12 @@ public:
     void filesDropped (const juce::StringArray& files, int x, int y) override;
     void fileDragEnter (const juce::StringArray&, int, int) override;
     void fileDragExit (const juce::StringArray&) override;
+
+    // A drag that starts inside Blendy: a library row.
+    bool isInterestedInDragSource (const SourceDetails&) override;
+    void itemDragEnter (const SourceDetails&) override;
+    void itemDragExit (const SourceDetails&) override;
+    void itemDropped (const SourceDetails&) override;
 
     void setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::vector<float>> peaksMin,
                        std::shared_ptr<const std::vector<float>> peaksMax);
@@ -44,6 +51,7 @@ public:
 
     std::function<void()> onLoad;
     std::function<void (const juce::File&)> onFileDropped;
+    std::function<void (int libraryIndex)> onLibraryDropped;
     std::function<void (bool)> onPlayPause;
     std::function<void()> onSync;
     std::function<void (int band, float db)> onEqChanged;

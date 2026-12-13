@@ -18,6 +18,7 @@
 
 #include "Analysis/TrackAnalyzer.h"
 #include "Audio/MixEngine.h"
+#include "Library/LibraryModel.h"
 
 using namespace blendy;
 
@@ -36,6 +37,7 @@ struct Options
     double prerollSeconds = 2.0;
     bool stretchLevels = false;
     bool performance = false;
+    bool library = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -52,6 +54,8 @@ Options parseOptions (int argc, char** argv)
             options.stretchLevels = true;
         else if (arg == "--performance")
             options.performance = true;
+        else if (arg == "--library")
+            options.library = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -261,6 +265,197 @@ int main (int argc, char** argv)
 
     const double trueBpmA = 124.0;
     const double trueBpmB = 128.0;
+
+
+    // Library: a real folder on disk, scanned recursively, analysed, searched,
+    // deduplicated, and cached so a restart never re-decodes it.
+    if (options.library)
+    {
+        const juce::File root = outDir.getChildFile ("library-test");
+        root.deleteRecursively();
+        root.createDirectory();
+
+        const juce::File sub = root.getChildFile ("subfolder");
+        sub.createDirectory();
+
+        struct Truth
+        {
+            const char* name;
+            double bpm;
+            int root;
+            bool minor;
+            bool inSubfolder;
+        };
+
+        const Truth truths[] =
+        {
+            { "alpha-124", 124.0, 9, true, false },
+            { "bravo-128", 128.0, 0, false, false },
+            { "charlie-100", 100.0, 4, false, true },
+        };
+
+        for (const auto& truth : truths)
+        {
+            auto audio = makeSyntheticTrack (truth.bpm, truth.root, truth.minor, 24.0, 48000.0);
+            const auto target = truth.inSubfolder ? sub : root;
+            writeWav (target.getChildFile (juce::String (truth.name) + ".wav"), audio, 48000.0);
+        }
+
+        // Not a track: a folder scan must ignore it.
+        root.getChildFile ("notes.txt").replaceWithText ("not a track");
+
+        LibraryModel model;
+        const auto files = LibraryModel::findAudioFiles (root);
+        const auto queued = model.addFiles (files);
+
+        for (const auto index : queued)
+            model.analyseEntry (index);
+
+        bool bpmOk = true, keyOk = true, durationOk = true, overviewOk = true;
+        juce::ignoreUnused (truths);
+        juce::String worstBpmError;
+        double worstBpmErrorValue = 0.0;
+
+        for (int i = 0; i < model.getNumEntries(); ++i)
+        {
+            const auto entry = model.getEntry (i);
+            const auto title = entry.title;
+
+            const Truth* truth = nullptr;
+            for (const auto& candidate : truths)
+                if (title == juce::String (candidate.name))
+                    truth = &candidate;
+
+            if (truth == nullptr)
+            {
+                keyOk = false;
+                continue;
+            }
+
+            const double error = std::abs (entry.bpm - truth->bpm);
+            if (error > worstBpmErrorValue)
+            {
+                worstBpmErrorValue = error;
+                worstBpmError = title + " " + juce::String (entry.bpm, 2) + " vs " + juce::String (truth->bpm, 1);
+            }
+
+            if (error > 1.0)
+                bpmOk = false;
+
+            // The library must store exactly what the analyser said about this
+            // file: decode it again and compare. Detector accuracy is measured
+            // by the main harness on its own material, not here.
+            juce::AudioBuffer<float> decoded;
+            double decodedRate = 0.0;
+            if (! loadAudio (juce::File (entry.path), decoded, decodedRate))
+            {
+                keyOk = false;
+            }
+            else
+            {
+                const auto direct = TrackAnalyzer::analyse (decoded, decodedRate);
+
+                if (! entry.key.isValid()
+                    || entry.key.root != direct.key.root
+                    || entry.key.isMinor != direct.key.isMinor
+                    || std::abs (entry.bpm - direct.bpm) > 0.01)
+                    keyOk = false;
+            }
+
+            if (std::abs (entry.durationSeconds - 24.0) > 0.1)
+                durationOk = false;
+
+            if (static_cast<int> (entry.overviewMax.size()) != LibraryModel::overviewBuckets)
+            {
+                overviewOk = false;
+            }
+            else
+            {
+                float peak = 0.0f;
+                for (const auto value : entry.overviewMax)
+                    peak = juce::jmax (peak, value);
+
+                if (peak < 0.05f)
+                    overviewOk = false;
+            }
+        }
+
+        const bool filesFound = files.size() == 3;
+        const bool allQueued = queued.size() == 3;
+        const bool dedupe = model.addFiles (files).isEmpty();
+
+        const bool searchTitle = model.search ("charlie").size() == 1;
+        const bool searchFolder = model.search ("subfolder").size() == 1;
+        const bool searchEmpty = model.search ("").size() == 3;
+        const bool searchMiss = model.search ("no-such-track").isEmpty();
+
+        // Cache: a second model built from the file must know the same facts and
+        // must not ask for any file to be analysed again.
+        const juce::File cacheFile = outDir.getChildFile ("library-test-cache.json");
+        const bool cacheSaved = model.saveCache (cacheFile);
+
+        LibraryModel reloaded;
+        const bool cacheLoaded = reloaded.loadCache (cacheFile);
+        const bool cacheCount = reloaded.getNumEntries() == 3;
+        const bool cacheNoReanalysis = reloaded.addFiles (files).isEmpty();
+
+        juce::String detected;
+        for (int i = 0; i < model.getNumEntries(); ++i)
+        {
+            const auto entry = model.getEntry (i);
+            detected << entry.title << "=" << entry.key.name() << "/" << entry.key.camelot() << " ";
+        }
+
+        bool cacheFacts = cacheLoaded && cacheCount;
+        for (int i = 0; i < reloaded.getNumEntries(); ++i)
+        {
+            const auto entry = reloaded.getEntry (i);
+            if (entry.bpm <= 0.0 || ! entry.key.isValid()
+                || static_cast<int> (entry.overviewMax.size()) != LibraryModel::overviewBuckets)
+                cacheFacts = false;
+        }
+
+        // The scanner thread: the same work, off the message thread.
+        LibraryModel threaded;
+        const auto threadedQueue = threaded.addFiles (files);
+        LibraryScanner scanner (threaded);
+        scanner.startScan (threadedQueue);
+
+        const auto deadline = juce::Time::getMillisecondCounterHiRes() + 30000.0;
+        while (scanner.getDone() < scanner.getTotal()
+               && juce::Time::getMillisecondCounterHiRes() < deadline)
+            juce::Thread::sleep (20);
+
+        const bool scannerFinished = scanner.getDone() == 3 && scanner.getTotal() == 3;
+        bool scannerAnalysed = true;
+        for (int i = 0; i < threaded.getNumEntries(); ++i)
+            if (! threaded.getEntry (i).analysed)
+                scannerAnalysed = false;
+
+        const bool passed = filesFound && allQueued && bpmOk && keyOk && durationOk && overviewOk
+                            && dedupe && searchTitle && searchFolder && searchEmpty && searchMiss
+                            && cacheSaved && cacheLoaded && cacheFacts && cacheNoReanalysis
+                            && scannerFinished && scannerAnalysed;
+
+        std::printf ("{\"library\": {\"filesFound\": %d, \"queued\": %d, \"entries\": %d, "
+                     "\"bpmOk\": %s, \"worstBpmError\": \"%s\", \"keyOk\": %s, "
+                     "\"durationOk\": %s, \"overviewOk\": %s, \"dedupe\": %s, "
+                     "\"searchTitle\": %s, \"searchFolder\": %s, \"searchEmpty\": %s, \"searchMiss\": %s, "
+                     "\"cacheSaved\": %s, \"cacheLoaded\": %s, \"cacheNoReanalysis\": %s, \"cacheFacts\": %s, "
+                     "\"scannerFinished\": %s, \"scannerAnalysed\": %s, \"detected\": \"%s\", \"passed\": %s}}\n",
+                     files.size(), queued.size(), model.getNumEntries(),
+                     bpmOk ? "true" : "false", jsonEscape (worstBpmError).toRawUTF8(), keyOk ? "true" : "false",
+                     durationOk ? "true" : "false", overviewOk ? "true" : "false", dedupe ? "true" : "false",
+                     searchTitle ? "true" : "false", searchFolder ? "true" : "false",
+                     searchEmpty ? "true" : "false", searchMiss ? "true" : "false",
+                     cacheSaved ? "true" : "false", cacheLoaded ? "true" : "false",
+                     cacheNoReanalysis ? "true" : "false", cacheFacts ? "true" : "false",
+                     scannerFinished ? "true" : "false", scannerAnalysed ? "true" : "false",
+                     jsonEscape (detected.trim()).toRawUTF8(),
+                     passed ? "true" : "false");
+
+        return passed ? 0 : 1;
+    }
 
     // Stretch level check: the same material at 1.0x and at the sync ratio, so the
     // compensation applied to a stretched deck is a measured number, not a guess.

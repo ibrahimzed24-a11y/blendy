@@ -110,3 +110,18 @@ Open, in order:
 - the required captures at 1440x900 and 1180x800 did not exist: the runner display is 1024x768, so the app now snapshots its own window at a requested size (`--capture <png> --size 1440x900`) and CI produces both with two tracks loaded;
 - stretch level: measured, 0.02 to 0.48 dB across 0.75x to 1.5x, so no trim is applied;
 - not built yet: jog wheels and scratching, filters outside the rack, effects outside the rack, library, cues, MIDI, recording, light theme, and the v2 surfaces in DESIGN.md.
+
+## M1.8 status (13 December, jog wheels, cues, loops)
+
+Both decks have a jog wheel: scratch while stopped, pitch bend while playing with a snap back in 140 ms. Eight hot cues per deck, saved per file in `~/Library/Application Support/Blendy/cues.json`. Beat-quantized loops of 1, 2, 4 and 8 beats with a LOOP toggle. The offline harness asserts the loop wrap (periodicity 0.9994) and the jog scrub (5.33 ms error), and the CI runner runs it on every push.
+
+## M1.9 status (13 December, library)
+
+The library is docked at the bottom: import a folder (recursive scan on a background thread), search by title, folder or path, drag a row onto a deck, or press its `A` / `B` button. Every track is analysed once on import and cached with its overview peaks in `~/Library/Application Support/Blendy/library.json`, so a restart never re-decodes a folder.
+
+The harness mode `--library` asserts the whole path on a real folder: 3 files found recursively (a `.txt` beside them ignored), all analysed, BPM within 0.03 of the truth, the stored analysis identical to a direct analysis of the same file, the overview 192 buckets with a real peak, deduplication on a second import, search by title, by folder and empty, a cache round trip that needs no re-analysis, and the scanner thread finishing all three.
+
+Open, in order:
+- key detection on a synthetic pad whose third sits only in a quiet high chord: at 48 kHz it reads the relative major (A maj) where 44.1 kHz reads A min. Both are near-ties on that material; a real track with a third in the low register is not affected. Recorded, not fixed.
+- drag and drop between the library and a deck cannot be photographed in a still capture; the `A` / `B` buttons are the same path and are visible.
+- not built yet: MIDI, recording, filters outside the rack, effects outside the rack, light theme, stems, and the v2 surfaces in DESIGN.md.

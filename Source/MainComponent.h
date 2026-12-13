@@ -8,7 +8,9 @@
 #include <memory>
 
 #include "Audio/MixEngine.h"
+#include "Library/LibraryModel.h"
 #include "UI/DeckView.h"
+#include "UI/LibraryView.h"
 
 namespace blendy
 {
@@ -31,6 +33,7 @@ private:
 };
 
 class MainComponent final : public juce::Component,
+                            public juce::DragAndDropContainer,
                             private juce::Timer
 {
 public:
@@ -42,6 +45,12 @@ public:
 
     /** Called by the application with files from the command line or a double click. */
     void loadFilesIntoDecks (const juce::StringArray& paths);
+
+    /** Imports a folder into the library and analyses everything new in it. */
+    void importFolder (const juce::File& folder);
+
+    /** Loads a library row onto a deck. deckIndex -1 picks a free deck. */
+    void loadFromLibrary (int libraryIndex, int deckIndex);
 
     /** True once both decks hold an analysed track and no load is running. */
     bool isReadyForCapture();
@@ -73,6 +82,11 @@ private:
     std::unique_ptr<DeckView> deckA;
     std::unique_ptr<DeckView> deckB;
 
+    LibraryModel libraryModel;
+    LibraryScanner libraryScanner { libraryModel };
+    std::unique_ptr<LibraryView> libraryView;
+    juce::File libraryCacheFile;
+
     juce::TextButton transitionButton { "TRANSITION" };
     juce::TextButton beats4 { "4" };
     juce::TextButton beats8 { "8" };
@@ -86,6 +100,7 @@ private:
     juce::Label transitionValueLabel;
     juce::Rectangle<int> progressBarBounds;
     juce::Rectangle<int> displayBounds;
+    juce::Rectangle<int> mixerBounds;
     juce::Label statusLabel;
     juce::Label crossfaderLabel { {}, "CROSSFADER" };
     juce::Label beatsLabel { {}, "LENGTH" };

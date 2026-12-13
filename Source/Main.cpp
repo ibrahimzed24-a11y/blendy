@@ -13,6 +13,7 @@ namespace
 struct LaunchOptions
 {
     juce::StringArray files;
+    juce::File libraryFolder;
     juce::File captureFile;
     int captureWidth = 0;
     int captureHeight = 0;
@@ -37,6 +38,11 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
             const auto size = tokens[++i];
             options.captureWidth = size.upToFirstOccurrenceOf ("x", false, false).getIntValue();
             options.captureHeight = size.fromFirstOccurrenceOf ("x", false, false).getIntValue();
+        }
+        else if (token == "--library" && i + 1 < tokens.size())
+        {
+            options.libraryFolder = juce::File::getCurrentWorkingDirectory()
+                                        .getChildFile (tokens[++i].unquoted());
         }
         else if (! token.startsWith ("-"))
         {
@@ -72,6 +78,9 @@ public:
             captureComponent = std::make_unique<MainComponent>();
             captureComponent->setSize (options.captureWidth > 0 ? options.captureWidth : 1440,
                                        options.captureHeight > 0 ? options.captureHeight : 900);
+            if (options.libraryFolder.isDirectory())
+                captureComponent->importFolder (options.libraryFolder);
+
             captureComponent->loadFilesIntoDecks (options.files);
             capture = std::make_unique<CaptureRunner> (*this, *captureComponent, options.captureFile);
         }

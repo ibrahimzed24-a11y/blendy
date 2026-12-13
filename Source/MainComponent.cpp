@@ -833,6 +833,8 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
 
     auto onReady = [this] (int index, Deck::LoadedTrack* loaded)
     {
+        (index == 0 ? loadsA : loadsB) += 1;
+
         auto& deck = engine.deck (index);
         deck.setPlaying (false);
         deck.setTrack (std::shared_ptr<const Deck::LoadedTrack> (loaded));
@@ -1782,6 +1784,8 @@ void MainComponent::soakStep (int second)
                  << ", \"mixWaitTicks\": " << mixWaitTicks
                  << ", \"engineOutgoing\": " << engine.getOutgoingDeck()
                  << ", \"engineProgress\": " << juce::String (engine.getTransitionProgress(), 3)
+                 << ", \"loadsA\": " << loadsA
+                 << ", \"loadsB\": " << loadsB
                  << ", \"deckA\": {\"track\": \"" << pathOf (engine.deck (0))
                  << "\", \"pos\": " << juce::String (engine.deck (0).getPositionSeconds(), 2)
                  << ", \"dur\": " << juce::String (engine.deck (0).getDurationSeconds(), 2)

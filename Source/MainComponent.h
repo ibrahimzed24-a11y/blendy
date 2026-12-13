@@ -194,6 +194,8 @@ private:
     int mixWaitTicks = 0;
     int loadsA = 0;
     int loadsB = 0;
+    int startCalls = 0;
+    int lastIncoming = -1;
     MixEngine::TransitionState soakLastTransition = MixEngine::TransitionState::idle;
     bool libraryCaptureLoadPending = false;
 

@@ -1283,7 +1283,11 @@ void MainComponent::driveAutoMix()
             // deck that never moves. Wait until it is actually running, and keep
             // starting it, but do not wait for ever.
             if (! inDeck.isPlaying())
+            {
                 inDeck.setPlaying (true);
+                ++startCalls;
+                lastIncoming = incomingDeck;
+            }
 
             if (inDeck.getPositionSeconds() <= 0.05 && mixWaitTicks < 30)
             {
@@ -1786,6 +1790,9 @@ void MainComponent::soakStep (int second)
                  << ", \"engineProgress\": " << juce::String (engine.getTransitionProgress(), 3)
                  << ", \"loadsA\": " << loadsA
                  << ", \"loadsB\": " << loadsB
+                 << ", \"startCalls\": " << startCalls
+                 << ", \"lastIncoming\": " << lastIncoming
+                 << ", \"incomingDeckNow\": " << (1 - outgoingDeck)
                  << ", \"deckA\": {\"track\": \"" << pathOf (engine.deck (0))
                  << "\", \"pos\": " << juce::String (engine.deck (0).getPositionSeconds(), 2)
                  << ", \"dur\": " << juce::String (engine.deck (0).getDurationSeconds(), 2)

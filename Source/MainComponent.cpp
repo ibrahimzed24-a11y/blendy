@@ -1240,15 +1240,17 @@ void MainComponent::driveAutoMix()
         }
 
         // A track that ran out before its mix-out leaves the queue waiting for a deck
-        // that will never play again, and the set sits in silence with the status line
-        // still promising a transition. Put it back at its mix-out so the transition
-        // fires with audio on both decks instead.
+        // that will never play again. Start it from the top and let it play, rather
+        // than mixing out of silence into a deck that is not running either: a rack
+        // with no audio on either side is exactly the four to seven second hole in the
+        // recording.
         const auto duration = outDeck.getDurationSeconds();
 
         if (! outDeck.isPlaying() && duration > 0.0 && outDeck.getPositionSeconds() >= duration - 0.05)
         {
-            outDeck.seekSeconds (juce::jlimit (0.0, juce::jmax (0.0, duration - 0.5), plan.startSeconds));
+            outDeck.seekSeconds (0.0);
             outDeck.setPlaying (true);
+            return;
         }
 
         // Loading a track leaves the deck stopped, so the queue starts it here.

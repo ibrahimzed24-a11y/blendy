@@ -1750,39 +1750,6 @@ void MainComponent::soakStep (int second)
 
     // The controls a performer moves while it plays, through the same handlers the
     // knobs and buttons use.
-    // When the queue runs out a person starts the next one, so the soak does the
-    // same, just before the last track ends rather than after the silence.
-    // Not while a load is running: restarting the queue mid-load stops the load that
-    // is already going, and the next attempt stops that one too, so nothing ever
-    // lands and the session sits in silence for as long as the attempts continue.
-    const bool loading = (loadJobA != nullptr && loadJobA->isThreadRunning())
-                         || (loadJobB != nullptr && loadJobB->isThreadRunning());
-
-    if (! autoMixRunning
-        && ! loading
-        && engine.getTransitionState() == MixEngine::TransitionState::idle
-        && queue.getNumTracks() > 1)
-    {
-        double remaining = 1.0e9;
-        bool anyPlaying = false;
-
-        for (int d = 0; d < 2; ++d)
-        {
-            auto& deck = engine.deck (d);
-            const auto track = deck.getTrack();
-
-            if (track != nullptr && deck.isPlaying())
-            {
-                anyPlaying = true;
-                remaining = juce::jmin (remaining, track->info.durationSeconds - deck.getPositionSeconds());
-            }
-        }
-
-        // Just before the last track ends, or once both decks have stopped, whichever
-        // comes first: a session must not sit in silence waiting for a person.
-        if (! anyPlaying || remaining < 2.0)
-            startAutoMix();
-    }
 
     // A stall is the thing worth catching: both decks stopped with nothing loading.
     // Printed the moment it happens, at most every three seconds, with everything

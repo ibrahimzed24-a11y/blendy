@@ -1194,6 +1194,18 @@ void MainComponent::driveAutoMix()
     // whatever the outgoing pointer says. Trusting that pointer when it was stale left
     // both decks stopped with nothing loading, and the set sat in silence until
     // something unrelated moved.
+    // Two files can carry the same track under paths that differ by a prefix or a
+    // normalisation, and a strict compare then leaves the queue waiting for a deck
+    // that is holding the track already.
+    const auto sameTrack = [] (const juce::String& a, const juce::String& b)
+    {
+        if (a == b)
+            return true;
+
+        return a.isNotEmpty() && b.isNotEmpty()
+               && juce::File (a).getFileName() == juce::File (b).getFileName();
+    };
+
     {
         const auto currentPath = queue.getTrack (index).path;
         int holder = -1;
@@ -1202,12 +1214,27 @@ void MainComponent::driveAutoMix()
         {
             const auto track = engine.deck (d).getTrack();
 
-            if (track != nullptr && track->info.filePath == currentPath)
+            if (track != nullptr && sameTrack (track->info.filePath, currentPath))
                 holder = d;
         }
 
         if (holder < 0)
-            return;                 // the load has not landed yet
+        {
+            // The queue's current track is on neither deck: put it on the deck that is
+            // not playing, rather than waiting for a load that was never asked for.
+            const bool loadingNow = (loadJobA != nullptr && loadJobA->isThreadRunning())
+                                    || (loadJobB != nullptr && loadJobB->isThreadRunning());
+
+            if (! loadingNow)
+            {
+                const int target = engine.deck (0).isPlaying() ? 1 : 0;
+
+                if (! engine.deck (target).isPlaying())
+                    loadIntoDeck (target, juce::File (currentPath));
+            }
+
+            return;
+        }
 
         outgoingDeck = holder;
     }
@@ -1226,7 +1253,7 @@ void MainComponent::driveAutoMix()
         // Wait until the deck holds the queue's own track. Until the load lands
         // the deck may still be holding the previous one, and starting or
         // measuring that one would fire the transition in the wrong place.
-        if (held == nullptr || held->info.filePath != queue.getTrack (index).path)
+        if (held == nullptr || ! sameTrack (held->info.filePath, queue.getTrack (index).path))
             return;
 
         if (outDeck.getBpm() <= 0.0)
@@ -1775,6 +1802,7 @@ void MainComponent::soakStep (int second)
             line << "{\"stall\": {\"second\": " << second
                  << ", \"queueIndex\": " << index
                  << ", \"queueRunning\": " << (autoMixRunning ? "true" : "false")
+                 << ", \"queueTrack\": \"" << juce::File (queue.getTrack (index).path).getFileName() << "\
                  << ", \"transition\": " << static_cast<int> (engine.getTransitionState())
                  << ", \"planStart\": " << juce::String (plan.startSeconds, 2)
                  << ", \"transitionFired\": " << (transitionFired ? "true" : "false")

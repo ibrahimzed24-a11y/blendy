@@ -128,9 +128,15 @@ public:
             {
                 // One extra tick, so the seeks have been rendered before the shot.
                 component.stageForCapture();
+                component.stageQueueForCapture();
                 staged = true;
                 return;
             }
+
+            // A queue capture is only worth taking while the rack is actually
+            // running, so the shot waits for the transition.
+            if (staged && ! component.isCapturingTransition() && attempts < 60)
+                return;
 
             std::printf ("state: %s after %d checks\n", component.captureState().toRawUTF8(), attempts);
 

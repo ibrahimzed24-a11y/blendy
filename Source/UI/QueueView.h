@@ -1,0 +1,67 @@
+#pragma once
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <functional>
+#include <memory>
+
+#include "Queue/AutoMixQueue.h"
+
+namespace blendy
+{
+
+/**
+    The queue panel: the run of tracks the app will play, with the rule each
+    transition will use and the clash markers from PLAN.md M2.0.
+
+    It draws the plan; it does not decide anything. Every rule lives in
+    AutoMixQueue so the harness can test it without a window.
+*/
+class QueueView final : public juce::Component
+{
+public:
+    explicit QueueView (AutoMixQueue& queueToUse);
+    ~QueueView() override;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+    void refresh();
+
+    std::function<void()> onAdd;         // add the library's selected track
+    std::function<void()> onStart;
+    std::function<void()> onStop;
+
+    /** Called whenever the rows change, so the panel can be rebuilt. */
+    void setRunning (bool running);
+
+private:
+    class Row;
+
+    void rebuildRows();
+    void updateControls();
+    juce::String headerText() const;
+
+    AutoMixQueue& queue;
+
+    juce::TextButton addButton { "ADD" };
+    juce::TextButton removeButton { "REMOVE" };
+    juce::TextButton upButton { "UP" };
+    juce::TextButton downButton { "DOWN" };
+    juce::TextButton clearButton { "CLEAR" };
+    juce::TextButton startButton { "START" };
+    juce::TextButton bars4 { "4" }, bars8 { "8" }, bars16 { "16" };
+    juce::Label barsLabel { {}, "BARS" };
+    juce::Label headerLabel;
+    juce::Label emptyLabel;
+
+    juce::Viewport viewport;
+    juce::Component content;
+    juce::OwnedArray<Row> rows;
+
+    bool running = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (QueueView)
+};
+
+} // namespace blendy

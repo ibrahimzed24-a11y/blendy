@@ -46,14 +46,26 @@ public:
         repaint();
     }
 
+    void setSelected (bool shouldBeSelected)
+    {
+        selected = shouldBeSelected;
+        repaint();
+    }
+
     void paint (juce::Graphics& g) override
     {
         auto bounds = getLocalBounds();
 
-        if (hover)
+        if (selected || hover)
         {
             g.setColour (colour::surfaceRaised);
             g.fillRect (bounds);
+        }
+
+        if (selected)
+        {
+            g.setColour (colour::accentDim);
+            g.fillRect (getLocalBounds().removeFromLeft (2));
         }
 
         g.setColour (colour::lineHairline);
@@ -160,6 +172,11 @@ public:
     void mouseEnter (const juce::MouseEvent&) override { hover = true; repaint(); }
     void mouseExit (const juce::MouseEvent&) override { hover = false; repaint(); }
 
+    void mouseDown (const juce::MouseEvent&) override
+    {
+        owner.selectRow (entryIndex);
+    }
+
     void mouseDoubleClick (const juce::MouseEvent&) override
     {
         owner.handleRowClicked (entryIndex, -1);
@@ -188,6 +205,7 @@ private:
     int rowNumber = 0;
     LibraryEntry entry;
     bool hover = false;
+    bool selected = false;
     bool dragStarted = false;
 
     juce::TextButton loadA { "A" };
@@ -274,6 +292,9 @@ void LibraryView::rebuildRows()
     lastAnalysed = model.countAnalysed();
     lastTotal = model.getNumEntries();
 
+    for (int i = 0; i < rows.size() && i < visible.size(); ++i)
+        rows[i]->setSelected (visible[i] == selectedIndex);
+
     const bool empty = rows.isEmpty();
     emptyLabel.setVisible (empty && model.getNumEntries() == 0);
     emptyLabel.toFront (false);
@@ -285,6 +306,14 @@ void LibraryView::rebuildRows()
 void LibraryView::refresh()
 {
     rebuildRows();
+}
+
+void LibraryView::selectRow (int index)
+{
+    selectedIndex = index;
+
+    for (int i = 0; i < rows.size() && i < visible.size(); ++i)
+        rows[i]->setSelected (visible[i] == selectedIndex);
 }
 
 void LibraryView::updateCountLabel()

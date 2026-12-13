@@ -20,6 +20,7 @@
 #include "Audio/MixEngine.h"
 #include "Library/LibraryModel.h"
 #include "Midi/MidiMapping.h"
+#include "Queue/AutoMixQueue.h"
 
 using namespace blendy;
 
@@ -43,6 +44,7 @@ struct Options
     bool record = false;
     bool cue = false;
     bool limiter = false;
+    bool queue = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -69,6 +71,8 @@ Options parseOptions (int argc, char** argv)
             options.cue = true;
         else if (arg == "--limiter")
             options.limiter = true;
+        else if (arg == "--queue")
+            options.queue = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -283,6 +287,136 @@ int main (int argc, char** argv)
 
 
 
+
+
+    // The auto-mix queue: every rule in PLAN.md M2.0, checked without a GUI.
+    if (options.queue)
+    {
+        auto makeTrack = [] (const juce::String& title, double bpm, int keyRoot, bool keyMinor, double duration)
+        {
+            QueueTrack track;
+            track.title = title;
+            track.path = "/tmp/" + title + ".wav";
+            track.bpm = bpm;
+            track.durationSeconds = duration;
+            track.firstBeatSeconds = 0.0;
+            track.key.root = keyRoot;
+            track.key.isMinor = keyMinor;
+            return track;
+        };
+
+        AutoMixQueue queue;
+        queue.setBars (8);
+
+        // 124 A min (8A), 128 C maj (8B), 160 F# min (11A), 100 E maj (12B).
+        queue.addTrack (makeTrack ("a-124", 124.0, 9, true, 240.0));
+        queue.addTrack (makeTrack ("b-128", 128.0, 0, false, 200.0));
+        queue.addTrack (makeTrack ("c-160", 160.0, 6, true, 180.0));
+        queue.addTrack (makeTrack ("d-100", 100.0, 4, false, 300.0));
+
+        const auto planAB = queue.planFor (0);
+        const auto planBC = queue.planFor (1);
+        const auto planCD = queue.planFor (2);
+
+        const double beatA = 60.0 / 124.0;
+        const double expectedLengthA = 32.0 * beatA;
+
+        const bool lengthIsBars = std::abs (planAB.lengthSeconds - expectedLengthA) < 1.0e-6;
+        const bool endsAtTrackEnd = std::abs (planAB.startSeconds + planAB.lengthSeconds - 240.0) < 0.02;
+        const bool onTheBeatGrid = [&planAB, beatA]
+        {
+            const double beats = planAB.startSeconds / beatA;
+            return std::abs (beats - std::round (beats)) < 1.0e-6;
+        }();
+
+        const bool tempoMatched = planAB.tempo == TempoVerdict::matched && planAB.canAutoMix;
+        const bool rateIsRatio = std::abs (planAB.rateRatio - (124.0 / 128.0)) < 1.0e-9;
+
+        // 128 -> 160 is 0.8x, inside the window; 160 -> 100 is 1.6x, outside it.
+        const bool insideWindow = planBC.tempo == TempoVerdict::matched;
+        const bool outsideRefused = planCD.tempo == TempoVerdict::outsideWindow && ! planCD.canAutoMix
+                                    && planCD.reason.containsIgnoreCase ("OUTSIDE");
+
+        const bool sameKey = AutoMixQueue::keyVerdict (queue.getTrack (0).key, queue.getTrack (0).key) == KeyVerdict::same;
+        const bool relativeKey = AutoMixQueue::keyVerdict (queue.getTrack (0).key, queue.getTrack (1).key) == KeyVerdict::relative;
+        const bool clashKey = AutoMixQueue::keyVerdict (queue.getTrack (0).key, queue.getTrack (3).key) == KeyVerdict::clash;
+
+        KeySignature aMinorNeighbour;
+        aMinorNeighbour.root = 4;   // E min = 9A, one step from 8A
+        aMinorNeighbour.isMinor = true;
+        const bool neighbourKey = AutoMixQueue::keyVerdict (queue.getTrack (0).key, aMinorNeighbour) == KeyVerdict::neighbour;
+
+        // A short track cannot start before zero.
+        auto shortTrack = makeTrack ("short", 128.0, 0, false, 6.0);
+        AutoMixQueue shortQueue;
+        shortQueue.addTrack (shortTrack);
+        shortQueue.addTrack (makeTrack ("next", 128.0, 0, false, 200.0));
+        const auto shortPlan = shortQueue.planFor (0);
+        const bool shortTrackClamped = shortPlan.startSeconds >= 0.0;
+
+        // Bars: 4, 8 and 16 are accepted, anything else settles on 8.
+        AutoMixQueue barsQueue;
+        barsQueue.setBars (16);
+        const bool barsSixteen = barsQueue.getBars() == 16;
+        barsQueue.setBars (5);
+        const bool barsFallback = barsQueue.getBars() == 8;
+
+        // Advance through the queue and stop at the end.
+        queue.setCurrentIndex (0);
+        const bool advanceOne = queue.advance() && queue.getCurrentIndex() == 1;
+        const bool advanceTwo = queue.advance() && queue.getCurrentIndex() == 2;
+        const bool advanceThree = queue.advance() && queue.getCurrentIndex() == 3;
+        const bool stopsAtEnd = ! queue.advance() && queue.isFinished() && queue.getCurrentIndex() == 3;
+
+        // Reordering keeps every track, and removing shrinks it.
+        AutoMixQueue editQueue;
+        for (int i = 0; i < 4; ++i)
+            editQueue.addTrack (makeTrack ("t" + juce::String (i), 124.0, 9, true, 200.0));
+
+        editQueue.moveTrack (0, 2);
+        const bool reordered = editQueue.getTrack (2).title == "t0" && editQueue.getTrack (0).title == "t1";
+        editQueue.removeTrack (0);
+        const bool removed = editQueue.getNumTracks() == 3;
+
+        // The cue marker overrides the bar count when it is set.
+        auto markedTrack = makeTrack ("marked", 124.0, 9, true, 240.0);
+        markedTrack.cueMarkerSet = true;
+        markedTrack.cueMarkerSeconds = 224.0;
+        AutoMixQueue markedQueue;
+        markedQueue.addTrack (markedTrack);
+        markedQueue.addTrack (makeTrack ("after", 124.0, 9, true, 200.0));
+        const auto markedPlan = markedQueue.planFor (0);
+        const bool markerUsed = markedPlan.usesCueMarker && std::abs (markedPlan.startSeconds - 224.0) < 0.5;
+
+        const bool passed = lengthIsBars && endsAtTrackEnd && onTheBeatGrid && tempoMatched && rateIsRatio
+                            && insideWindow && outsideRefused && sameKey && relativeKey && clashKey
+                            && neighbourKey && shortTrackClamped && barsSixteen && barsFallback
+                            && advanceOne && advanceTwo && advanceThree && stopsAtEnd
+                            && reordered && removed && markerUsed;
+
+        std::printf ("{\"queue\": {\"tracks\": %d, \"bars\": %d, \"planAB\": \"%s\", \"planCD\": \"%s\", "
+                     "\"lengthIsBars\": %s, \"endsAtTrackEnd\": %s, \"onTheBeatGrid\": %s, "
+                     "\"tempoMatched\": %s, \"rateIsRatio\": %s, \"insideWindow\": %s, "
+                     "\"outsideRefused\": %s, \"sameKey\": %s, \"relativeKey\": %s, \"neighbourKey\": %s, "
+                     "\"clashKey\": %s, \"shortTrackClamped\": %s, \"barsSixteen\": %s, \"barsFallback\": %s, "
+                     "\"advanceOne\": %s, \"advanceTwo\": %s, \"advanceThree\": %s, \"stopsAtEnd\": %s, "
+                     "\"reordered\": %s, \"removed\": %s, \"markerUsed\": %s, \"passed\": %s}}\n",
+                     queue.getNumTracks(), queue.getBars(),
+                     jsonEscape (planAB.describe()).toRawUTF8(), jsonEscape (planCD.describe()).toRawUTF8(),
+                     lengthIsBars ? "true" : "false", endsAtTrackEnd ? "true" : "false",
+                     onTheBeatGrid ? "true" : "false", tempoMatched ? "true" : "false",
+                     rateIsRatio ? "true" : "false", insideWindow ? "true" : "false",
+                     outsideRefused ? "true" : "false", sameKey ? "true" : "false",
+                     relativeKey ? "true" : "false", neighbourKey ? "true" : "false",
+                     clashKey ? "true" : "false", shortTrackClamped ? "true" : "false",
+                     barsSixteen ? "true" : "false", barsFallback ? "true" : "false",
+                     advanceOne ? "true" : "false", advanceTwo ? "true" : "false",
+                     advanceThree ? "true" : "false", stopsAtEnd ? "true" : "false",
+                     reordered ? "true" : "false", removed ? "true" : "false",
+                     markerUsed ? "true" : "false", passed ? "true" : "false");
+
+        return passed ? 0 : 1;
+    }
 
     // Limiter: the ceiling is a measurement, not a hope. A loud mix is pushed
     // through and the output peak, the gain reduction and the samples the clamp

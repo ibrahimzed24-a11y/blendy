@@ -11,6 +11,8 @@
 #include "Audio/MixEngine.h"
 #include "Library/LibraryModel.h"
 #include "Midi/MidiMapping.h"
+#include "Queue/AutoMixQueue.h"
+#include "UI/QueueView.h"
 #include "UI/DeckView.h"
 #include "UI/LibraryView.h"
 
@@ -68,6 +70,11 @@ public:
         with cue markers and a loop on the strip. Capture mode only. */
     void stageForCapture();
 
+    /** Fills the queue from the library and drives it into a running transition,
+        so a still can show the queue mid-mix. Capture mode only. */
+    void stageQueueForCapture();
+    bool isCapturingTransition() const;
+
     /** One line for the capture log: what the app thinks it is showing. */
     juce::String captureState();
 
@@ -116,6 +123,19 @@ private:
     LibraryModel libraryModel;
     LibraryScanner libraryScanner { libraryModel };
     std::unique_ptr<LibraryView> libraryView;
+    std::unique_ptr<QueueView> queueView;
+    AutoMixQueue queue;
+    juce::TextButton libraryTab { "LIBRARY" };
+    juce::TextButton queueTab { "QUEUE" };
+    bool autoMixRunning = false;
+    bool transitionFired = false;
+    int outgoingDeck = 0;
+
+    void showTab (int index);
+    void addSelectedToQueue();
+    void startAutoMix();
+    void stopAutoMix();
+    void driveAutoMix();
     juce::File libraryCacheFile;
 
     juce::TextButton transitionButton { "TRANSITION" };

@@ -454,6 +454,26 @@ MainComponent::MainComponent()
 
     libraryView->onLoadRequested = [this] (int index, int deck) { loadFromLibrary (index, deck); };
 
+    queueView = std::make_unique<QueueView> (queue);
+    addChildComponent (*queueView);
+
+    for (auto* tab : { &libraryTab, &queueTab })
+    {
+        tab->setClickingTogglesState (true);
+        tab->setRadioGroupId (9300);
+        tab->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+        tab->setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+        addAndMakeVisible (*tab);
+    }
+
+    libraryTab.setToggleState (true, juce::dontSendNotification);
+    libraryTab.onClick = [this] { showTab (0); };
+    queueTab.onClick = [this] { showTab (1); };
+
+    queueView->onAdd = [this] { addSelectedToQueue(); };
+    queueView->onStart = [this] { startAutoMix(); };
+    queueView->onStop = [this] { stopAutoMix(); };
+
     libraryView->onScanFinished = [this]
     {
         libraryModel.saveCache (libraryCacheFile);
@@ -839,6 +859,148 @@ void MainComponent::stopRecording()
     }
 }
 
+void MainComponent::showTab (int index)
+{
+    const bool showQueue = index == 1;
+
+    libraryView->setVisible (! showQueue);
+    queueView->setVisible (showQueue);
+    libraryTab.setToggleState (! showQueue, juce::dontSendNotification);
+    queueTab.setToggleState (showQueue, juce::dontSendNotification);
+}
+
+void MainComponent::addSelectedToQueue()
+{
+    const int index = libraryView->getSelectedIndex();
+
+    if (index < 0)
+    {
+        setStatus ("SELECT A LIBRARY TRACK FIRST", true);
+        return;
+    }
+
+    const auto entry = libraryModel.getEntry (index);
+
+    if (entry.path.isEmpty())
+        return;
+
+    QueueTrack track;
+    track.path = entry.path;
+    track.title = entry.title;
+    track.bpm = entry.bpm;
+    track.firstBeatSeconds = 0.0;
+    track.durationSeconds = entry.durationSeconds;
+    track.key = entry.key;
+
+    queue.addTrack (track);
+
+    if (queue.getCurrentIndex() < 0)
+        queue.setCurrentIndex (0);
+
+    queueView->refresh();
+    setStatus ("QUEUE: " + juce::String (queue.getNumTracks()) + " TRACKS");
+}
+
+void MainComponent::startAutoMix()
+{
+    if (queue.getNumTracks() < 2)
+    {
+        setStatus ("QUEUE NEEDS AT LEAST TWO TRACKS", true);
+        queueView->setRunning (false);
+        return;
+    }
+
+    const auto first = queue.planFor (0);
+
+    if (! first.canAutoMix)
+    {
+        setStatus ("CANNOT AUTO-MIX THE FIRST PAIR: " + first.reason, true);
+        queueView->setRunning (false);
+        return;
+    }
+
+    queue.setCurrentIndex (0);
+    outgoingDeck = 0;
+    transitionFired = false;
+
+    loadIntoDeck (0, juce::File (queue.getTrack (0).path));
+    loadIntoDeck (1, juce::File (queue.getTrack (1).path));
+
+    autoMixRunning = true;
+    queueView->setRunning (true);
+    showTab (1);
+
+    setStatus ("AUTO-MIX: " + queue.getTrack (0).title.toUpperCase() + " -> "
+               + queue.getTrack (1).title.toUpperCase());
+}
+
+void MainComponent::stopAutoMix()
+{
+    autoMixRunning = false;
+    transitionFired = false;
+    queueView->setRunning (false);
+    setStatus ("AUTO-MIX STOPPED");
+}
+
+void MainComponent::driveAutoMix()
+{
+    if (! autoMixRunning)
+        return;
+
+    const int index = queue.getCurrentIndex();
+    const auto plan = queue.planFor (index);
+    auto& outDeck = engine.deck (outgoingDeck);
+    const int incomingDeck = 1 - outgoingDeck;
+
+    if (! transitionFired)
+    {
+        if (! outDeck.hasTrack() || outDeck.getBpm() <= 0.0)
+            return;
+
+        // The outgoing deck plays until the mix-out point, then the incoming deck
+        // starts and the rack takes over on the next beat.
+        if (outDeck.getPositionSeconds() >= plan.startSeconds)
+        {
+            engine.setTransitionBeats (juce::roundToInt (queue.getTransitionBeats()));
+            engine.deck (incomingDeck).setPlaying (true);
+            engine.startTransition();
+            transitionFired = true;
+
+            setStatus ("TRANSITION: " + queue.getTrack (index).title.toUpperCase() + " -> "
+                       + queue.getTrack (index + 1).title.toUpperCase()
+                       + "  " + AutoMixQueue::keyVerdictName (plan.key));
+        }
+
+        return;
+    }
+
+    // The engine returns to idle once the rack has finished and its tail has gone.
+    if (engine.getTransitionState() != MixEngine::TransitionState::idle)
+        return;
+
+    transitionFired = false;
+
+    const int finishedIndex = queue.getCurrentIndex();
+
+    if (! queue.advance())
+    {
+        autoMixRunning = false;
+        queueView->setRunning (false);
+        setStatus ("QUEUE FINISHED: " + queue.getTrack (finishedIndex).title.toUpperCase());
+        return;
+    }
+
+    // The deck that just finished loads the track after the one now playing.
+    outgoingDeck = incomingDeck;
+    const int nextIndex = queue.getCurrentIndex() + 1;
+
+    if (nextIndex < queue.getNumTracks())
+        loadIntoDeck (1 - outgoingDeck, juce::File (queue.getTrack (nextIndex).path));
+
+    queueView->refresh();
+    setStatus ("NOW PLAYING: " + queue.getTrack (queue.getCurrentIndex()).title.toUpperCase());
+}
+
 void MainComponent::populateMidiTargets()
 {
     midiTargetBox.clear (juce::dontSendNotification);
@@ -1093,6 +1255,45 @@ void MainComponent::applyMidiTarget (const MidiTarget& target, int rawValue, boo
     }
 }
 
+void MainComponent::stageQueueForCapture()
+{
+    const int count = juce::jmin (4, libraryModel.getNumEntries());
+
+    if (count < 2)
+        return;
+
+    queue.clear();
+
+    for (int i = 0; i < count; ++i)
+    {
+        const auto entry = libraryModel.getEntry (i);
+
+        QueueTrack track;
+        track.path = entry.path;
+        track.title = entry.title;
+        track.bpm = entry.bpm;
+        track.durationSeconds = entry.durationSeconds;
+        track.key = entry.key;
+        queue.addTrack (track);
+    }
+
+    queue.setBars (8);
+    startAutoMix();
+
+    // Put the outgoing deck a second before its mix-out point, so the transition
+    // is running by the time the shot is taken.
+    const auto plan = queue.planFor (0);
+    const double seekTo = juce::jmax (0.0, plan.startSeconds - 1.0);
+
+    engine.deck (0).seekSeconds (seekTo);
+    engine.deck (0).setPlaying (true);
+}
+
+bool MainComponent::isCapturingTransition() const
+{
+    return engine.getTransitionState() == MixEngine::TransitionState::running;
+}
+
 void MainComponent::stageForCapture()
 {
     auto& deckZero = engine.deck (0);
@@ -1232,6 +1433,7 @@ void MainComponent::timerCallback()
     deckB->refreshFromDeck();
 
     libraryView->tick();
+    driveAutoMix();
 
     const float reduction = engine.getLimiterReductionDb();
 
@@ -1324,7 +1526,17 @@ void MainComponent::resized()
                                          * metrics::libraryRow;
     auto libraryArea = content.removeFromBottom (libraryHeight);
     content.removeFromBottom (metrics::space4);
+
+    // The tab rail sits to the left of the bottom panel, so neither panel has to
+    // give up part of its own header for it.
+    auto tabRail = libraryArea.removeFromLeft (150);
     libraryView->setBounds (libraryArea);
+    queueView->setBounds (libraryArea);
+
+    auto tabs = tabRail.withTrimmedTop (metrics::space3);
+    libraryTab.setBounds (tabs.removeFromTop (metrics::libraryHeader).removeFromLeft (140));
+    tabs.removeFromTop (metrics::space1);
+    queueTab.setBounds (tabs.removeFromTop (metrics::libraryHeader).removeFromLeft (140));
 
     const int deckWidth = juce::jmax (metrics::deckMinWidth,
                                       (content.getWidth() - metrics::mixerWidth - metrics::space5 * 2) / 2);

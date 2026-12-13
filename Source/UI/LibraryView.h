@@ -34,6 +34,10 @@ public:
 
     juce::String getQuery() const;
 
+    /** The row the user last clicked, which is what ADD in the queue panel takes. */
+    int getSelectedIndex() const noexcept { return selectedIndex; }
+    void selectRow (int index);
+
     std::function<void()> onImportFolder;
     std::function<void (int index, int deck)> onLoadRequested;   // deck -1: pick one
     std::function<void()> onScanFinished;
@@ -58,6 +62,7 @@ private:
     juce::OwnedArray<Row> rows;
 
     juce::Array<int> visible;
+    int selectedIndex = -1;
     int lastAnalysed = -1;
     int lastTotal = -1;
     bool wasScanning = false;

@@ -42,6 +42,7 @@ set(BLENDY_ENGINE_SOURCES
     Source/Audio/MasterLimiter.cpp
     Source/Library/LibraryModel.cpp
     Source/Midi/MidiMapping.cpp
+    Source/Queue/AutoMixQueue.cpp
 )
 
 set(BLENDY_ENGINE_INCLUDES
@@ -86,6 +87,7 @@ if(BLENDY_BUILD_APP)
         Source/UI/JogWheel.cpp
         Source/UI/LibraryView.cpp
         Source/UI/LevelMeter.cpp
+        Source/UI/QueueView.cpp
         Source/UI/WaveformView.cpp
         ${BLENDY_ENGINE_SOURCES}
     )

@@ -158,6 +158,12 @@ A limiter sits on the summed master at -0.3 dBFS, which is the buffer the device
 
 Measured by `--limiter`: a mix 6 dB over full scale (peak 2.000) comes out at 0.9661, exactly the ceiling, with -6.31 dB of reduction. The clamp still catches 7.5% of samples but by at most 0.056 dB, so it is rounding rather than the mechanism. Quiet material comes out bit-identical after the delay, the gain returns to unity within 100 ms of a burst ending, and two decks lifted 12 dB each still come out at 0.9661. Without look-ahead the same test clamped 27% of samples by up to 2.3 dB, which is why the 1.5 ms is paid.
 
+## M2.1 status (13 December, auto-mix queue)
+
+Built to the M2.0 specification. The queue is a second tab beside the library: `ADD` takes the selected library track, `REMOVE`, `UP`, `DOWN` and `CLEAR` edit the run, `BARS` sets the transition length, and `START` loads the first two tracks, plays the first and fires the rack at the mix-out point of each track, hands free, until the queue ends.
+
+Every rule is in `AutoMixQueue`, which has no GUI and no device, so the harness tests the rules themselves. `blendy_selftest --queue`, exit 0: the plan for a 240 s track at 124 BPM with 8 bars is 15.5 s starting at 224.5 s, which is on that track's beat grid and ends exactly at its end; the incoming deck's ratio is 0.969x; 128 into 160 BPM is inside the window; 160 into 100 BPM is 1.60x and is refused with the reason in the plan; keys classify as same, relative, neighbour and clash; a 6 s track clamps its start at zero; bars accept 4, 8 and 16 and settle on 8 otherwise; advancing stops at the last track; reordering and removing keep the queue consistent; and a cue marker overrides the bar count.
+
 ## M2.0 Auto-mix queue: the specification
 
 The queue is the feature the product rests on: he loads a run of tracks, presses one control, and Blendy plays them in order, firing the transition rack at a point in each track without him touching anything. Everything below is decided before any code is written, because the three questions it raises decide whether it feels like a DJ or like a shuffle button.

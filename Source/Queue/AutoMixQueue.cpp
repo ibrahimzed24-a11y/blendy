@@ -1,0 +1,250 @@
+#include "Queue/AutoMixQueue.h"
+
+#include <cmath>
+
+namespace blendy
+{
+
+namespace
+{
+/** Camelot number of a key, 1-12, or -1 when there is no key. */
+int camelotNumber (const KeySignature& key)
+{
+    if (! key.isValid())
+        return -1;
+
+    return key.camelot().dropLastCharacters (1).getIntValue();
+}
+
+char camelotLetter (const KeySignature& key)
+{
+    return key.isValid() ? key.camelot().getLastCharacter() : '-';
+}
+
+int wrapNumber (int number)
+{
+    if (number < 1)
+        return 12;
+
+    if (number > 12)
+        return 1;
+
+    return number;
+}
+} // namespace
+
+juce::String MixPlan::describe() const
+{
+    juce::String text;
+
+    text << juce::String (lengthSeconds, 1) << " S FROM " << juce::String (startSeconds, 1)
+         << " S  " << juce::String (rateRatio, 3) << "x  " << AutoMixQueue::tempoVerdictName (tempo)
+         << "  " << AutoMixQueue::keyVerdictName (key);
+
+    if (reason.isNotEmpty())
+        text << "  (" << reason << ")";
+
+    return text;
+}
+
+// ---------------------------------------------------------------------------
+// Queue contents
+// ---------------------------------------------------------------------------
+void AutoMixQueue::clear()
+{
+    tracks.clear();
+    currentIndex = -1;
+}
+
+QueueTrack AutoMixQueue::getTrack (int index) const
+{
+    if (index < 0 || index >= static_cast<int> (tracks.size()))
+        return {};
+
+    return tracks[static_cast<size_t> (index)];
+}
+
+void AutoMixQueue::addTrack (const QueueTrack& track)
+{
+    tracks.push_back (track);
+}
+
+void AutoMixQueue::removeTrack (int index)
+{
+    if (index < 0 || index >= static_cast<int> (tracks.size()))
+        return;
+
+    tracks.erase (tracks.begin() + index);
+
+    if (currentIndex >= static_cast<int> (tracks.size()))
+        currentIndex = static_cast<int> (tracks.size()) - 1;
+}
+
+void AutoMixQueue::moveTrack (int fromIndex, int toIndex)
+{
+    const int count = static_cast<int> (tracks.size());
+
+    if (fromIndex < 0 || fromIndex >= count || toIndex < 0 || toIndex >= count || fromIndex == toIndex)
+        return;
+
+    const auto track = tracks[static_cast<size_t> (fromIndex)];
+    tracks.erase (tracks.begin() + fromIndex);
+    tracks.insert (tracks.begin() + toIndex, track);
+}
+
+void AutoMixQueue::setBars (int newBars)
+{
+    // Four, eight or sixteen: a phrase, two phrases, four phrases.
+    bars = (newBars == 4 || newBars == 16) ? newBars : 8;
+}
+
+void AutoMixQueue::setCurrentIndex (int index)
+{
+    currentIndex = juce::jlimit (-1, static_cast<int> (tracks.size()) - 1, index);
+}
+
+bool AutoMixQueue::advance()
+{
+    if (tracks.empty())
+        return false;
+
+    if (currentIndex < 0)
+    {
+        currentIndex = 0;
+        return true;
+    }
+
+    if (currentIndex + 1 >= static_cast<int> (tracks.size()))
+    {
+        currentIndex = static_cast<int> (tracks.size()) - 1;
+        return false;
+    }
+
+    ++currentIndex;
+    return true;
+}
+
+bool AutoMixQueue::isFinished() const noexcept
+{
+    return ! tracks.empty() && currentIndex >= static_cast<int> (tracks.size()) - 1;
+}
+
+// ---------------------------------------------------------------------------
+// Planning
+// ---------------------------------------------------------------------------
+TempoVerdict AutoMixQueue::tempoVerdict (double outgoingBpm, double incomingBpm)
+{
+    if (outgoingBpm <= 0.0 || incomingBpm <= 0.0)
+        return TempoVerdict::outsideWindow;
+
+    const double ratio = outgoingBpm / incomingBpm;
+
+    return (ratio >= minRate && ratio <= maxRate) ? TempoVerdict::matched : TempoVerdict::outsideWindow;
+}
+
+KeyVerdict AutoMixQueue::keyVerdict (const KeySignature& outgoing, const KeySignature& incoming)
+{
+    if (! outgoing.isValid() || ! incoming.isValid())
+        return KeyVerdict::clash;
+
+    const int outgoingNumber = camelotNumber (outgoing);
+    const int incomingNumber = camelotNumber (incoming);
+    const char outgoingLetter = camelotLetter (outgoing);
+    const char incomingLetter = camelotLetter (incoming);
+
+    if (outgoingNumber == incomingNumber && outgoingLetter == incomingLetter)
+        return KeyVerdict::same;
+
+    if (outgoingNumber == incomingNumber)
+        return KeyVerdict::relative;
+
+    if (outgoingLetter == incomingLetter
+        && (incomingNumber == wrapNumber (outgoingNumber + 1) || incomingNumber == wrapNumber (outgoingNumber - 1)))
+        return KeyVerdict::neighbour;
+
+    return KeyVerdict::clash;
+}
+
+juce::String AutoMixQueue::keyVerdictName (KeyVerdict verdict)
+{
+    switch (verdict)
+    {
+        case KeyVerdict::same:      return "SAME KEY";
+        case KeyVerdict::neighbour: return "NEIGHBOUR KEY";
+        case KeyVerdict::relative:  return "RELATIVE KEY";
+        case KeyVerdict::clash:     return "KEY CLASH";
+    }
+
+    return "KEY";
+}
+
+juce::String AutoMixQueue::tempoVerdictName (TempoVerdict verdict)
+{
+    return verdict == TempoVerdict::matched ? "TEMPO OK" : "TEMPO CLASH";
+}
+
+MixPlan AutoMixQueue::planFor (int index) const
+{
+    MixPlan plan;
+
+    const auto outgoing = getTrack (index);
+    const auto incoming = getTrack (index + 1);
+
+    if (outgoing.durationSeconds <= 0.0 || outgoing.bpm <= 0.0)
+    {
+        plan.canAutoMix = false;
+        plan.reason = "OUTGOING TRACK HAS NO TEMPO";
+        return plan;
+    }
+
+    const double beatSeconds = 60.0 / outgoing.bpm;
+
+    // The transition is the outro: it starts a bar count before the end and runs
+    // until the track ends, so nothing is cut short.
+    double length = getTransitionBeats() * beatSeconds;
+
+    if (outgoing.cueMarkerSet && outgoing.cueMarkerSeconds > 0.0)
+    {
+        // v2 override: a marker sets the start, and the length runs from there.
+        const double fromMarker = outgoing.durationSeconds - outgoing.cueMarkerSeconds;
+
+        if (fromMarker > 0.5)
+        {
+            length = fromMarker;
+            plan.usesCueMarker = true;
+        }
+    }
+
+    double start = outgoing.durationSeconds - length;
+
+    // Snap the start to the outgoing track's beat grid, so the transition lands on
+    // a beat rather than wherever the arithmetic fell.
+    const double beatsFromFirst = (start - outgoing.firstBeatSeconds) / beatSeconds;
+    const double snappedBeats = std::floor (beatsFromFirst + 0.5);
+    start = outgoing.firstBeatSeconds + snappedBeats * beatSeconds;
+
+    if (start < 0.0)
+        start = 0.0;
+
+    plan.startSeconds = start;
+    plan.lengthSeconds = juce::jmin (length, outgoing.durationSeconds);
+    plan.tempo = tempoVerdict (outgoing.bpm, incoming.bpm);
+    plan.key = keyVerdict (outgoing.key, incoming.key);
+    plan.rateRatio = incoming.bpm > 0.0 ? outgoing.bpm / incoming.bpm : 1.0;
+
+    if (plan.tempo == TempoVerdict::outsideWindow)
+    {
+        plan.canAutoMix = false;
+        plan.reason = juce::String (incoming.bpm, 1) + " BPM INTO " + juce::String (outgoing.bpm, 1)
+                      + " BPM IS " + juce::String (plan.rateRatio, 2) + "x, OUTSIDE "
+                      + juce::String (minRate, 2) + "-" + juce::String (maxRate, 2) + "x";
+        return plan;
+    }
+
+    if (plan.key == KeyVerdict::clash)
+        plan.reason = "KEY CLASH: PLAYS ANYWAY";
+
+    return plan;
+}
+
+} // namespace blendy

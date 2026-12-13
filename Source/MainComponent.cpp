@@ -1660,6 +1660,7 @@ void MainComponent::soakStep (int second)
         && queue.getNumTracks() > 1)
     {
         double remaining = 1.0e9;
+        bool anyPlaying = false;
 
         for (int d = 0; d < 2; ++d)
         {
@@ -1667,10 +1668,15 @@ void MainComponent::soakStep (int second)
             const auto track = deck.getTrack();
 
             if (track != nullptr && deck.isPlaying())
+            {
+                anyPlaying = true;
                 remaining = juce::jmin (remaining, track->info.durationSeconds - deck.getPositionSeconds());
+            }
         }
 
-        if (remaining < 2.0)
+        // Just before the last track ends, or once both decks have stopped, whichever
+        // comes first: a session must not sit in silence waiting for a person.
+        if (! anyPlaying || remaining < 2.0)
             startAutoMix();
     }
 

@@ -1,0 +1,28 @@
+Blendy
+Copyright (C) 2026 Ibrahim Zid
+
+Blendy is free software under the GNU General Public License, version 3 or (at your option) any later version. The full text is in LICENSE.
+
+Because Blendy links JUCE under JUCE's free GPLv3 licence, the complete source of any binary distributed must be made available under the GPLv3, and anyone who receives the binary may redistribute it under the same terms. Blendy may be sold; it may not be distributed as closed source. Closing it would require a commercial JUCE licence.
+
+----
+JUCE (application framework, audio devices, DSP, GUI)
+Copyright (c) Raw Material Software Limited.
+GNU General Public License, version 3. https://github.com/juce-framework/JUCE
+Fetched at build time by CMake (tag 8.0.4); not vendored in this repository.
+
+----
+GridTransitionRack (automated transition engine)
+Copyright (c) 2026 Ibrahim Zid.
+Vendored unmodified in third_party/GridTransitionRack and linked into the application.
+
+----
+Signalsmith Stretch (time-stretching and pitch-shifting, v1)
+Copyright (c) 2022 Geraint Luff / Signalsmith Audio Ltd.
+MIT License. Full text to ship beside the source when the engine is linked, and in the installer.
+
+----
+Not used, recorded so nobody has to ask again: Rubber Band Library (free licence is the GPL, commercial licence costs money), zplane élastique (commercial SDK), and any streaming or account service. Blendy makes no network calls in v1 or v2.
+
+----
+No fonts are bundled. The application uses fonts already installed by the operating system.

@@ -251,6 +251,10 @@ The v1 faceplate does not draw empty space. It reserves room through the grid:
 - The channel fader already occupies the `size.stemstrip` column on the deck's inner edge. v2 adds strips beside it in the same column, so the mixer and the outer edges never move.
 - The section band and meter are absent in v1 and appear in space the header and waveform already own, so no layout shifts.
 
+## 14. What is never on screen
+
+No account, no sign-in, no cloud, no streaming, no "upgrade", no trial banner, no telemetry notice, no update check. Blendy is a local application with a zero budget, and no control, label, badge or empty state may suggest a network feature that does not exist. The only network-adjacent thing in the product is nothing.
+
 ## Token map to code
 
 `Source/UI/Tokens.h` is the only place these values exist in C++. Every entry is named after the token above, with dots replaced by underscores.

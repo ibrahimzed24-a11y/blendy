@@ -13,6 +13,20 @@ These are constraints, not preferences. They hold for every line that runs in th
 - **No UI-driven audio.** The callback never waits on a frame, a paint or a promise. If the UI stalls, audio keeps running.
 - **Platform parity behind one abstraction.** CoreAudio and WASAPI/ASIO are reached through one device interface; nothing in the engine may know which platform it is on.
 
+## Licensing and budget (binding)
+
+**His constraint, in his terms: the budget is $0, everything free and open source.** That decides four things, and two of them interact.
+
+**JUCE is GPLv3, and so is Blendy.** The free JUCE licence is the GNU GPL v3. Linking JUCE into Blendy makes the whole application a GPLv3 work: the complete source must be available to anyone who receives the binary, and anyone who receives it may redistribute it under the same terms. He may sell it. He may not sell it as closed source. The repository carries the GPLv3 text in `LICENSE`, and every binary ships with the corresponding source, which is this public repository at the released commit. The only way to close the source later is a JUCE commercial licence, which costs money; that price and that decision are his, not ours, and nothing in this build may quietly assume either answer.
+
+**Time-stretch ships on Signalsmith Stretch (MIT).** Rubber Band's free licence is the GPL and its commercial licence costs £590 or more, so it is out on both counts. Signalsmith Stretch is MIT, so it adds no obligation of its own beyond the GPLv3 that JUCE already imposes, and it is the engine Ibrahim already specified for Gate 31. It sits behind a `TimeStretchEngine` interface so élastique or Rubber Band can drop in if he ever pays for one.
+
+**Stems are Demucs or an ONNX Runtime model, both free, run once per track.** Separation runs at import, on a worker, and the stems are written to a cache beside the library. Nothing separates audio in the callback. On his 2018 Intel MacBook Pro with CPU inference only (no CUDA, no Apple Neural Engine on Intel), the honest estimate for the four-stem model is **5 to 15 minutes for a six-minute track and 2 to 4 GB of peak memory**, measured against nothing yet and to be replaced by a real number the first time it runs on his machine. The import queue is therefore designed for that: imports run one at a time in the background, the app stays fully usable while they run, a track can be played as a full mix the moment its analysis is done, and stems become available when they are ready.
+
+**Local files only, no network in v1 or v2.** MP3, WAV, FLAC, AIFF, and local playlists. No streaming, no accounts, no sign-in, no telemetry, no update check, no network call of any kind in v1 or v2. The library keeps exactly one seam, a `LibrarySource` interface, so a provider could be added later if a licence ever exists; nothing on screen mentions it, and no control, label or empty state may imply it.
+
+**The transition rack is final.** The GridTransitionRack in `third_party/` is the current version and the last one he is sending. It is vendored unmodified and linked in; if something in it needs to change, that is a conversation, not an edit.
+
 ## Thread model
 
 | Thread | Count | Runs | Never does |
@@ -131,9 +145,9 @@ His list, unchanged:
 - a track is not loadable until its stems are ready, and the deck says so instead of loading silently without them;
 - if separation fails or the cache is missing, the deck loads the full mix and marks the track `STEMS UNAVAILABLE`, which is a state, not an error dialog.
 
-**2. Time-stretching ships on Rubber Band.** élastique is a commercial zplane SDK, licensed per product on application, with no public price. Rubber Band Library is dual-licensed: the free licence is the GNU GPL (v2 or later), which would put GPL obligations on the whole app, or a commercial licence from Particular Programs Ltd, which is perpetual, one-time and priced per product: **£590** with prominent attribution, **£1,490** non-attribution for publishers under ten employees, **£9,320** non-attribution for ten or more (prices exclusive of VAT, read from breakfastquay.com/technology/license.html on 13 December 2026). The shipping default is Rubber Band behind a `TimeStretchEngine` interface with `setRate`, `setPitchSemitones`, `process` and `latencySamples`, so élastique can drop in later without touching the decks. Which Rubber Band licence we ship under is Ibrahim's decision, and it is a money decision, not an engineering one.
+**2. Time-stretching ships on Signalsmith Stretch.** Signalsmith Stretch is MIT, which adds no licence obligation beyond the GPLv3 that JUCE already imposes, and it is the engine he specified. Rubber Band was considered and rejected: its free licence is the GPL and its commercial licence starts at £590. élastique is a commercial zplane SDK, priced per product on application. The shipping engine sits behind a `TimeStretchEngine` interface with `setRate`, `setPitchSemitones`, `process` and `latencySamples`, so either paid engine can drop in later without touching the decks.
 
-**3. Streaming is licensing, not code.** No streaming provider is in v1 or v2. The library is designed so a provider can be added behind one `LibrarySource` interface (search, resolve, fetch-to-cache, rights flags), and nothing on screen may claim or imply streaming availability until a licence exists.
+**3. Streaming is licensing, not code.** No streaming provider is in v1 or v2, and no network call of any kind. The library keeps one seam, a `LibrarySource` interface (search, resolve, fetch-to-cache, rights flags), so a provider could be added later if a licence ever exists. Nothing on screen may claim or imply streaming, an account, or a sign-in.
 
 ## Analysis
 

@@ -154,6 +154,10 @@ void MixEngineSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
 
     engine.render (buffer, info.numSamples);
 
+    if (auto* active = writer.load (std::memory_order_acquire))
+        if (! active->write (buffer.getArrayOfReadPointers(), info.numSamples))
+            droppedBlocks.fetch_add (1, std::memory_order_relaxed);
+
     for (int ch = 0; ch < info.buffer->getNumChannels(); ++ch)
     {
         const int srcCh = juce::jmin (ch, buffer.getNumChannels() - 1);
@@ -317,6 +321,18 @@ MainComponent::MainComponent()
     deckA->onGainChanged = [this] (float db) { engine.deck (0).setGainDb (db); };
     deckB->onGainChanged = [this] (float db) { engine.deck (1).setGainDb (db); };
 
+    recordButton.setClickingTogglesState (true);
+    recordButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+    recordButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+    recordButton.onClick = [this]
+    {
+        if (recordButton.getToggleState())
+            startRecording();
+        else
+            stopRecording();
+    };
+    addAndMakeVisible (recordButton);
+
     midiLearnButton.setClickingTogglesState (true);
     midiLearnButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     midiLearnButton.onClick = [this]
@@ -411,6 +427,14 @@ MainComponent::MainComponent()
 MainComponent::~MainComponent()
 {
     stopTimer();
+
+    if (recorderWriter != nullptr)
+    {
+        engineSource->writer.store (nullptr, std::memory_order_release);
+        recorderWriter.reset();
+    }
+
+    recorderThread.stopThread (2000);
     deviceManager.removeAudioCallback (&sourcePlayer);
     sourcePlayer.setSource (nullptr);
 
@@ -655,6 +679,91 @@ bool MainComponent::isReadyForCapture()
                              && libraryModel.countAnalysed() >= libraryModel.getNumEntries();
 
     return decksLoaded && ! loadA && ! loadB && libraryIdle;
+}
+
+juce::String MainComponent::recordingFolder() const
+{
+    return juce::File::getSpecialLocation (juce::File::userMusicDirectory)
+               .getChildFile ("Blendy")
+               .getFullPathName();
+}
+
+void MainComponent::startRecording()
+{
+    if (recorderWriter != nullptr)
+        return;
+
+    if (! deviceOpen || deviceManager.getCurrentAudioDevice() == nullptr)
+    {
+        setStatus ("CANNOT RECORD: NO AUDIO DEVICE", true);
+        recordButton.setToggleState (false, juce::dontSendNotification);
+        return;
+    }
+
+    const auto* device = deviceManager.getCurrentAudioDevice();
+    const double sampleRate = device->getCurrentSampleRate();
+
+    const juce::File folder (recordingFolder());
+    folder.createDirectory();
+
+    const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S");
+    recordingFile = folder.getChildFile ("Blendy " + stamp + ".wav");
+
+    std::unique_ptr<juce::FileOutputStream> stream (recordingFile.createOutputStream());
+
+    if (stream == nullptr)
+    {
+        setStatus ("CANNOT RECORD: " + recordingFile.getFullPathName().toUpperCase(), true);
+        recordButton.setToggleState (false, juce::dontSendNotification);
+        return;
+    }
+
+    juce::WavAudioFormat format;
+    auto* writer = format.createWriterFor (stream.get(), sampleRate, 2, 24, {}, 0);
+
+    if (writer == nullptr)
+    {
+        setStatus ("CANNOT RECORD: WAV WRITER REFUSED", true);
+        recordButton.setToggleState (false, juce::dontSendNotification);
+        return;
+    }
+
+    stream.release();   // the writer owns the stream from here
+
+    recorderThread.startThread();
+    recorderWriter = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (writer, recorderThread,
+                                                                               static_cast<int> (sampleRate * 4.0));
+    engineSource->droppedBlocks.store (0, std::memory_order_relaxed);
+    engineSource->writer.store (recorderWriter.get(), std::memory_order_release);
+
+    recordingStartMs = juce::Time::currentTimeMillis();
+    recordButton.setButtonText ("STOP");
+    setStatus ("RECORDING TO " + recordingFile.getFileName().toUpperCase());
+}
+
+void MainComponent::stopRecording()
+{
+    engineSource->writer.store (nullptr, std::memory_order_release);
+    recorderWriter.reset();     // flushes and closes the file
+
+    recordButton.setButtonText ("RECORD");
+
+    if (recordingFile.existsAsFile())
+    {
+        const auto bytes = recordingFile.getSize();
+        const double seconds = juce::jmax (0.0, (juce::Time::currentTimeMillis() - recordingStartMs) / 1000.0);
+
+        const int dropped = engineSource != nullptr ? engineSource->droppedBlocks.load (std::memory_order_relaxed) : 0;
+
+        juce::String message = "SAVED " + recordingFile.getFileName().toUpperCase() + "  "
+                               + juce::String (seconds, 1) + " S  "
+                               + juce::String (bytes / 1024) + " KB";
+
+        if (dropped > 0)
+            message << "  " << juce::String (dropped) << " BLOCKS DROPPED";
+
+        setStatus (message, dropped > 0);
+    }
 }
 
 void MainComponent::populateMidiTargets()
@@ -1059,6 +1168,8 @@ void MainComponent::resized()
     top.removeFromLeft (metrics::space5);
     transitionStateLabel.setBounds (top.removeFromLeft (240).withSizeKeepingCentre (240, 20));
     top.removeFromLeft (metrics::space4);
+    recordButton.setBounds (top.removeFromLeft (88).withSizeKeepingCentre (88, 22));
+    top.removeFromLeft (metrics::space2);
     midiLearnButton.setBounds (top.removeFromLeft (108).withSizeKeepingCentre (108, 22));
     top.removeFromLeft (metrics::space2);
     midiTargetBox.setBounds (top.removeFromLeft (juce::jmin (196, top.getWidth())).withSizeKeepingCentre (

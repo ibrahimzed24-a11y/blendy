@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_devices/juce_audio_devices.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -21,6 +22,10 @@ class MixEngineSource final : public juce::AudioSource
 {
 public:
     explicit MixEngineSource (MixEngine& engineToUse) : engine (engineToUse) {}
+
+    /** The recorder taps the same buffer the device is playing. */
+    std::atomic<juce::AudioFormatWriter::ThreadedWriter*> writer { nullptr };
+    std::atomic<int> droppedBlocks { 0 };
 
     void prepareToPlay (int samplesPerBlockExpected, double sampleRate) override;
     void releaseResources() override;
@@ -72,6 +77,10 @@ private:
 
     void setUpMidi();
     void handleMidiOnMessageThread (const juce::MidiMessage& message);
+
+    void startRecording();
+    void stopRecording();
+    juce::String recordingFolder() const;
     MidiTarget selectedMidiTarget() const;
     void populateMidiTargets();
     void applyMidiTarget (const MidiTarget& target, int rawValue, bool trigger, bool invert);
@@ -120,6 +129,12 @@ private:
     juce::Rectangle<int> displayBounds;
     juce::Rectangle<int> mixerBounds;
     juce::Label statusLabel;
+    juce::TextButton recordButton { "RECORD" };
+    juce::TimeSliceThread recorderThread { "blendy-recorder" };
+    std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> recorderWriter;
+    juce::File recordingFile;
+    juce::int64 recordingStartMs = 0;
+
     juce::TextButton midiLearnButton { "MIDI LEARN" };
     juce::ComboBox midiTargetBox;
     MidiMapping midiMapping;

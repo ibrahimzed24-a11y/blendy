@@ -41,7 +41,10 @@ struct LibraryEntry
 
     juce::String keyText() const
     {
-        return key.isValid() ? key.name() + "  " + key.camelot() : juce::String ("--");
+        if (! key.isValid())
+            return "--";
+
+        return key.name() + "  " + key.camelot() + (key.isAmbiguous() ? " *" : "");
     }
 
     juce::String keyDetailText() const { return key.detailText(); }

@@ -40,6 +40,7 @@ struct Options
     bool performance = false;
     bool library = false;
     bool midi = false;
+    bool record = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -60,6 +61,8 @@ Options parseOptions (int argc, char** argv)
             options.library = true;
         else if (arg == "--midi")
             options.midi = true;
+        else if (arg == "--record")
+            options.record = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -271,6 +274,114 @@ int main (int argc, char** argv)
     const double trueBpmB = 128.0;
 
 
+
+
+    // Recording: the same writer chain the app taps the master with, fed a known
+    // signal, then read back from the file it produced.
+    if (options.record)
+    {
+        const juce::File file = outDir.getChildFile ("record-test.wav");
+        file.deleteFile();
+
+        constexpr double recordRate = 48000.0;
+        constexpr int recordBlock = 256;
+        constexpr double recordSeconds = 2.0;
+        const float amplitude = 0.5f;
+
+        juce::TimeSliceThread thread ("blendy-record-test");
+        thread.startThread();
+
+        bool wrote = false;
+        int droppedBlocks = 0;
+
+        {
+            std::unique_ptr<juce::FileOutputStream> stream (file.createOutputStream());
+
+            if (stream != nullptr)
+            {
+                juce::WavAudioFormat format;
+                auto* writer = format.createWriterFor (stream.get(), recordRate, 2, 24, {}, 0);
+
+                if (writer != nullptr)
+                {
+                    stream.release();   // the writer owns the stream
+
+                    juce::AudioFormatWriter::ThreadedWriter threaded (writer, thread,
+                                                                     static_cast<int> (recordRate * 4.0));
+
+                    juce::AudioBuffer<float> block (2, recordBlock);
+                    const int blocks = static_cast<int> (recordSeconds * recordRate / recordBlock);
+                    int dropped = 0;
+
+                    for (int b = 0; b < blocks; ++b)
+                    {
+                        for (int i = 0; i < recordBlock; ++i)
+                        {
+                            const double t = (b * recordBlock + i) / recordRate;
+                            const auto value = static_cast<float> (amplitude * std::sin (juce::MathConstants<double>::twoPi * 440.0 * t));
+                            block.setSample (0, i, value);
+                            block.setSample (1, i, value);
+                        }
+
+                        if (! threaded.write (block.getArrayOfReadPointers(), recordBlock))
+                            ++dropped;
+
+                        if ((b % 32) == 0)
+                            juce::Thread::sleep (1);
+                    }
+
+                    droppedBlocks = dropped;
+                    wrote = true;
+                }   // the ThreadedWriter flushes and closes on destruction
+            }
+        }
+
+        thread.stopThread (2000);
+
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+
+        std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+
+        const bool fileExists = file.existsAsFile() && file.getSize() > 0;
+        const bool readable = reader != nullptr;
+        const bool twoChannels = readable && reader->numChannels == 2;
+        const bool rightRate = readable && std::abs (reader->sampleRate - recordRate) < 1.0;
+        const bool rightLength = readable
+                                 && std::abs (static_cast<double> (reader->lengthInSamples) / recordRate - recordSeconds) < 0.02;
+
+        double peak = 0.0;
+
+        if (readable)
+        {
+            const int readSamples = static_cast<int> (juce::jmin (reader->lengthInSamples,
+                                                                   static_cast<juce::int64> (48000)));
+            juce::AudioBuffer<float> readBack (2, juce::jmax (1, readSamples));
+            reader->read (&readBack, 0, readBack.getNumSamples(), 0, true, true);
+            peak = readBack.getMagnitude (0, readBack.getNumSamples());
+        }
+
+        const bool levelRight = std::abs (peak - amplitude) < 0.01;
+
+        const bool noDrops = droppedBlocks == 0;
+        const bool passed = wrote && fileExists && readable && twoChannels && rightRate && rightLength
+                            && levelRight && noDrops;
+
+        std::printf ("{\"record\": {\"wrote\": %s, \"fileExists\": %s, \"bytes\": %lld, \"readable\": %s, "
+                     "\"channels\": %d, \"sampleRate\": %.0f, \"seconds\": %.3f, \"peak\": %.4f, "
+                     "\"twoChannels\": %s, \"rightRate\": %s, \"rightLength\": %s, \"levelRight\": %s, "
+                     "\"droppedBlocks\": %d, \"passed\": %s}}\n",
+                     wrote ? "true" : "false", fileExists ? "true" : "false",
+                     static_cast<long long> (file.getSize()), readable ? "true" : "false",
+                     readable ? static_cast<int> (reader->numChannels) : 0,
+                     readable ? reader->sampleRate : 0.0,
+                     readable ? static_cast<double> (reader->lengthInSamples) / recordRate : 0.0,
+                     peak, twoChannels ? "true" : "false", rightRate ? "true" : "false",
+                     rightLength ? "true" : "false", levelRight ? "true" : "false",
+                     droppedBlocks, passed ? "true" : "false");
+
+        return passed ? 0 : 1;
+    }
 
     // MIDI: a message goes in, a target comes out. No device, no GUI, so this is
     // the whole learn path minus the hardware.

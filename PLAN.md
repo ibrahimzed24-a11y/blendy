@@ -1,0 +1,77 @@
+# PLAN.md
+
+Blendy is a native DJ application for macOS, built on JUCE 8 and C++20, that replaces Gate 31. Gate 31 is reference only: it is not modified, imported or linked.
+
+The engineering method comes from the eighteen skill sources vendored in `skills/` (see `skills/INDEX.md`) and from nothing else. Where none of them covers a decision, the decision is written down under **Decisions the skills do not cover** below, and the smallest option that ships is chosen.
+
+## Define
+
+**Who it serves.** Ibrahim, and the people he is selling to: producers who make tracks with AI or on their own and want to play them as a DJ set without years of deck practice. The product must feel like hardware, not like a web dashboard.
+
+**What milestone one is for.** Prove the engine is real: two decks of decoded audio, analysed on device, playing in sync, mixed with a crossfader and three-band EQ, and handed over by one automated transition driven by the GridTransitionRack engine, quantized to the beat. If those numbers hold on his machine, the rest of the product is features. If they do not, nothing else matters.
+
+**Acceptance criteria** are per milestone below, and every one is checkable by a test, a measured number from `blendy_selftest`, or a screenshot of the running app.
+
+## Milestones
+
+### M0. Repository, method, skills (done)
+
+- Public repo `ibrahimzed24-a11y/blendy`, commit identity `Ibrahim Zid <ibrahimzed24-a11y@users.noreply.github.com>`.
+- All eighteen skill sources vendored as markdown; `AGENTS.md` states the method rule; `skills/INDEX.md` lists all eighteen and records catalogue pulls.
+- GridTransitionRack vendored unmodified under `third_party/GridTransitionRack`.
+- Archive for his Drive: `/downloads/blendy-coding-skills.zip`.
+- **Done looks like:** repo builds nothing yet, but `AGENTS.md`, `PLAN.md`, `ARCHITECTURE.md`, `skills/` and `third_party/` are on `main`.
+
+### M1.1 Engine skeleton and real playback
+
+- `Deck` decodes a file into memory off the audio thread and plays it back at 44.1/48 kHz with a fractional read position.
+- `MixEngine::render` produces the output buffer the device callback consumes.
+- **Done looks like:** `blendy_selftest --synthetic` renders a file end to end; measured output peak is within 0.1 dB of the source peak, and duration matches to within one block.
+
+### M1.2 On-device analysis: tempo, beat phase, key
+
+- Spectral-flux onset envelope, autocorrelation with a log-tempo prior, comb refinement, beat-phase search.
+- Chromagram plus Krumhansl-Kessler profile correlation for key, with Camelot code.
+- **Done looks like:** a synthetic click track at a known tempo is detected within 0.2 BPM; a C major triad is reported as C maj 8B; a track analysed from a 30 s excerpt and from its full length agree within 0.2 BPM. Analysis of a 6 minute track finishes in under 3 s.
+
+### M1.3 Two decks in sync, EQ and crossfader
+
+- `SYNC` sets the other deck's rate so its BPM matches the master and nudges its beat phase into line.
+- Three-band EQ per deck (low shelf, mid peak, high shelf), +/-12 dB.
+- Equal-power crossfader.
+- **Done looks like:** with two tracks of different BPM, the measured output beat rate after `SYNC` equals the master BPM within 0.1%; a -12 dB low shelf measurably cuts 60 Hz band energy by at least 8 dB; the crossfader is monotonic in each deck's gain and equal-power at centre (-3 dB each).
+
+### M1.4 The automated transition
+
+- One control arms a transition, quantized to the next beat of the master deck.
+- The rack's `MacroCurveMapper` drives `DJFilter`, `StereoWidth`, `BeatDelay`, `WashReverb` and `TapeStop` on the outgoing deck's post-fader bus, in the same order the rack's own processor uses.
+- The crossfader is driven from its current position to the incoming deck over the transition length, equal-power.
+- After the crossfade, the rack keeps running for a 1.6 s tail so delay and reverb ring out instead of being cut.
+- **Done looks like:** measured start lands within 1 ms of the beat boundary; progress is monotonic 0 to 1; no sample-to-sample discontinuity at start or end above 1.5x the track's own baseline; the tail is present (energy above -60 dBFS for at least 300 ms after the crossfade completes); the rack's filter measurably lowers spectral centroid during the transition.
+
+### M1.5 The window and the controls
+
+- One window, minimum 1180x800, resizable; dark, hardware-like layout: deck A, mixer, deck B.
+- Import two files from disk (file chooser and drag-and-drop); each deck shows waveform, BPM, key, tempo, EQ, play/pause, sync.
+- Every visible control does something.
+- **Done looks like:** screenshots at 1440x900 and 1180x800, with two tracks loaded and with none; the deck reads as a deck, not as a card.
+
+### M1.6 Packaging and release
+
+- CI builds a universal macOS binary (`x86_64;arm64`) on a macOS runner, runs `blendy_selftest` there, packages an unsigned dmg, and publishes it as a release with a checksum.
+- **Done looks like:** a dmg asset URL that downloads, plus the selftest JSON pasted into the release notes.
+
+### M1.7 Report
+
+- The measured numbers, the dmg link, and a plain list of what is not in it.
+
+## Out of scope for milestone one
+
+Key lock and time-stretching (sync changes pitch, like vinyl varispeed); loops and hot cues; library, playlists and search; MIDI controllers; recording and set export; Studio / arranger / Harmonize; phrase or bar-level quantization; waveform zoom and scrolling; light theme.
+
+## Decisions the skills do not cover
+
+- **Whole file decoded into memory** rather than streamed from disk. A 6 minute stereo track is about 125 MB as float; two decks about 250 MB. Chosen because the audio thread must never touch the filesystem and there is no prefetch layer yet. Revisit at M2 with a paged reader.
+- **Tempo sync by resampling** (varispeed). It is what a turntable does and it is honest about the missing key lock. Time-stretch is M2.
+- **The rack runs on the outgoing deck's post-fader bus** rather than as a master insert, so the filter and echo hit only the track being taken out. The rack's own transport sync is not used: it expects a DAW playhead, and Blendy already owns a sample-accurate beat clock, so the app drives the rack's macro directly.
+- **Beat quantization, not phrase quantization**, for the transition start. Eight bars of phrase awareness is M2.

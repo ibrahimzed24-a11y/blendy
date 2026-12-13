@@ -67,10 +67,10 @@ void Deck::reset() noexcept
 
 void Deck::setTrack (std::shared_ptr<const LoadedTrack> newTrack)
 {
-    {
-        const juce::SpinLock::ScopedLockType lock (trackLock);
-        currentTrack = std::move (newTrack);
-    }
+    if (newTrack != nullptr)
+        keepAlive.push_back (newTrack);
+
+    liveTrack.store (newTrack.get(), std::memory_order_release);
 
     positionSamples = 0.0;
     seekRequest.store (-1.0);
@@ -79,11 +79,11 @@ void Deck::setTrack (std::shared_ptr<const LoadedTrack> newTrack)
     if (stretch != nullptr)
         stretch->reset();
 
-    if (currentTrack != nullptr)
+    if (newTrack != nullptr)
     {
-        publishedBpm.store (currentTrack->info.bpm);
-        publishedFirstBeat.store (currentTrack->info.firstBeatSeconds);
-        publishedDuration.store (currentTrack->info.durationSeconds);
+        publishedBpm.store (newTrack->info.bpm);
+        publishedFirstBeat.store (newTrack->info.firstBeatSeconds);
+        publishedDuration.store (newTrack->info.durationSeconds);
         publishedPosition.store (0.0);
     }
     else
@@ -139,8 +139,12 @@ void Deck::nudgeSeconds (double delta) noexcept
 
 std::shared_ptr<const Deck::LoadedTrack> Deck::getTrack() const
 {
-    const juce::SpinLock::ScopedLockType lock (trackLock);
-    return currentTrack;
+    return keepAlive.empty() ? nullptr : keepAlive.back();
+}
+
+void Deck::clearKeepAlive()
+{
+    keepAlive.clear();
 }
 
 void Deck::updateCoefficients (bool force) noexcept
@@ -184,11 +188,7 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
 
     dest.clear();
 
-    const juce::SpinLock::ScopedTryLockType lock (trackLock);
-    if (! lock.isLocked())
-        return;
-
-    const auto* track = currentTrack.get();
+    const auto* track = liveTrack.load (std::memory_order_acquire);
     if (track == nullptr || track->audio == nullptr)
         return;
 

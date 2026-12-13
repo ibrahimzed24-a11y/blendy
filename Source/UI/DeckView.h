@@ -1,0 +1,82 @@
+#pragma once
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <functional>
+#include <memory>
+#include <vector>
+
+#include "Audio/Deck.h"
+#include "UI/WaveformView.h"
+
+namespace blendy
+{
+
+/** One deck: header, waveform, transport row, three-band EQ and channel fader. */
+class DeckView final : public juce::Component,
+                       public juce::FileDragAndDropTarget
+{
+public:
+    DeckView (int deckIndex, const juce::String& deckName);
+    ~DeckView() override;
+
+    void resized() override;
+    void paint (juce::Graphics&) override;
+
+    // File drop
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void filesDropped (const juce::StringArray& files, int x, int y) override;
+    void fileDragEnter (const juce::StringArray&, int, int) override;
+    void fileDragExit (const juce::StringArray&) override;
+
+    // Driven by MainComponent
+    void setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::vector<float>> peaksMin,
+                       std::shared_ptr<const std::vector<float>> peaksMax);
+    void setAnalysing (bool isAnalysing, float progress, const juce::String& message);
+    void setError (const juce::String& message);
+    void setPlayingState (bool isPlaying);
+    void setRate (double rate);
+    void setSyncEnabled (bool canSync);
+    void refreshFromDeck();
+
+    // Callbacks
+    std::function<void()> onLoad;
+    std::function<void (const juce::File&)> onFileDropped;
+    std::function<void (bool)> onPlayPause;
+    std::function<void()> onSync;
+    std::function<void (int band, float db)> onEqChanged;
+    std::function<void (float db)> onGainChanged;
+
+    Deck* deck = nullptr;
+
+private:
+    void paintHeader (juce::Graphics&, juce::Rectangle<int>);
+
+    int index = 0;
+    juce::String name;
+
+    WaveformView waveform;
+    juce::TextButton loadButton { "LOAD" };
+    juce::TextButton playButton { "PLAY" };
+    juce::TextButton syncButton { "SYNC" };
+    juce::Label titleLabel;
+    juce::Label bpmLabel;
+    juce::Label keyLabel;
+    juce::Label stateLabel;
+
+    juce::Slider eqLow { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+    juce::Slider eqMid { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+    juce::Slider eqHigh { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+    juce::Slider channelFader { juce::Slider::LinearVertical, juce::Slider::NoTextBox };
+
+    juce::Label eqLowLabel, eqMidLabel, eqHighLabel;
+    juce::Label eqLowValue, eqMidValue, eqHighValue;
+
+    bool analysing = false;
+    float analyseProgress = 0.0f;
+    bool dragHighlight = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeckView)
+};
+
+} // namespace blendy

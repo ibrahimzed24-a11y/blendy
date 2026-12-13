@@ -1,0 +1,105 @@
+name: macOS build
+
+permissions:
+  contents: write
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-14
+    timeout-minutes: 60
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          cmake --version
+          xcodebuild -version
+          sw_vers
+
+      - name: Configure (universal, Release)
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build app and harness
+        run: cmake --build build --config Release -j 4
+
+      - name: Locate the built binaries
+        run: |
+          find build -maxdepth 4 -type f \( -name blendy_selftest -o -name Blendy \) | tee binaries.txt
+          SELFTEST=$(find build -type f -name blendy_selftest | head -1)
+          APP=$(find build -type d -name Blendy.app | head -1)
+          echo "SELFTEST=$SELFTEST" >> "$GITHUB_ENV"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          test -n "$SELFTEST" && test -n "$APP"
+
+      - name: Offline harness (synthetic pair)
+        run: |
+          mkdir -p selftest-out
+          "$SELFTEST" --synthetic --out selftest-out | tee selftest.json
+          cat selftest.json
+
+      - name: Report the binary's architectures
+        run: |
+          lipo -info "$APP/Contents/MacOS/Blendy"
+          otool -l "$APP/Contents/MacOS/Blendy" | grep -A2 LC_BUILD_VERSION | head -6
+
+      - name: Launch the app and capture the window
+        continue-on-error: true
+        run: |
+          open "$APP"
+          sleep 6
+          screencapture -x window.png || screencapture -x window.png
+          ls -la window.png || true
+
+      - name: Package unsigned dmg
+        run: |
+          codesign --force --deep --sign - "$APP" || true
+          mkdir -p dist
+          hdiutil create -volname Blendy -srcfolder "$APP" -ov -format UDZO "dist/Blendy-0.1.0-macOS-universal.dmg"
+          shasum -a 256 dist/*.dmg | tee dist/SHA256SUMS.txt
+          ls -la dist
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: blendy-macos
+          path: |
+            dist/*.dmg
+            dist/SHA256SUMS.txt
+            selftest.json
+            selftest-out/transition-mix.wav
+            window.png
+          if-no-files-found: warn
+
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="v0.1.0-${GITHUB_SHA::7}"
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "release $TAG already exists; uploading assets only"
+          else
+            {
+              echo "Blendy 0.1.0, milestone one, unsigned, universal (Intel + Apple Silicon)."
+              echo ""
+              echo "First launch on macOS: right-click Blendy, choose Open, then Open again. If macOS says the app is damaged:"
+              echo '  xattr -dr com.apple.quarantine /Applications/Blendy.app'
+              echo ""
+              echo "Measured on the runner (see selftest.json in this release):"
+              echo '```'
+              cat selftest.json
+              echo '```'
+            } > notes.md
+            gh release create "$TAG" dist/Blendy-0.1.0-macOS-universal.dmg dist/SHA256SUMS.txt selftest.json \
+              --repo "${{ github.repository }}" --prerelease \
+              --title "Blendy 0.1.0 (macOS universal, unsigned)" --notes-file notes.md
+          fi

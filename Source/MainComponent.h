@@ -1,0 +1,86 @@
+#pragma once
+
+#include <juce_audio_devices/juce_audio_devices.h>
+#include <juce_audio_utils/juce_audio_utils.h>
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <memory>
+
+#include "Audio/MixEngine.h"
+#include "UI/DeckView.h"
+
+namespace blendy
+{
+
+/** Bridges the audio device callback to the engine. */
+class MixEngineSource final : public juce::AudioSource
+{
+public:
+    explicit MixEngineSource (MixEngine& engineToUse) : engine (engineToUse) {}
+
+    void prepareToPlay (int samplesPerBlockExpected, double sampleRate) override;
+    void releaseResources() override;
+    void getNextAudioBlock (const juce::AudioSourceChannelInfo& info) override;
+
+private:
+    MixEngine& engine;
+    juce::AudioBuffer<float> buffer;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MixEngineSource)
+};
+
+class MainComponent final : public juce::Component,
+                            private juce::Timer
+{
+public:
+    MainComponent();
+    ~MainComponent() override;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+    /** Called by the application with files from the command line or a double click. */
+    void loadFilesIntoDecks (const juce::StringArray& paths);
+
+private:
+    void timerCallback() override;
+
+    void loadIntoDeck (int deckIndex, const juce::File& file);
+    void setStatus (const juce::String& message, bool isError = false);
+    void updateTransitionUi();
+
+    class LoadJob;
+
+    MixEngine engine;
+    juce::AudioDeviceManager deviceManager;
+    juce::AudioSourcePlayer sourcePlayer;
+    std::unique_ptr<MixEngineSource> engineSource;
+
+    std::unique_ptr<DeckView> deckA;
+    std::unique_ptr<DeckView> deckB;
+
+    juce::TextButton transitionButton { "TRANSITION" };
+    juce::ComboBox beatsBox;
+    juce::ComboBox modeBox;
+    juce::Slider crossfader { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+
+    juce::Label wordmark;
+    juce::Label masterBpmLabel;
+    juce::Label transitionStateLabel;
+    juce::Label statusLabel;
+    juce::Label crossfaderLabel { {}, "CROSSFADER" };
+    juce::Label beatsLabel { {}, "LENGTH" };
+    juce::Label modeLabel { {}, "MODE" };
+
+    double transitionProgress = 0.0;
+
+    std::unique_ptr<LoadJob> loadJobA;
+    std::unique_ptr<LoadJob> loadJobB;
+
+    juce::String deviceDescription;
+    bool deviceOpen = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
+};
+
+} // namespace blendy

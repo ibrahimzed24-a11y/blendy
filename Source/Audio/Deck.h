@@ -66,6 +66,7 @@ public:
 
     /** Message thread only. */
     std::shared_ptr<const LoadedTrack> getTrack() const;
+    void clearKeepAlive();
 
 private:
     void updateCoefficients (bool force) noexcept;
@@ -73,8 +74,10 @@ private:
     double engineSampleRate = 48000.0;
     int blockSize = 256;
 
-    mutable juce::SpinLock trackLock;
-    std::shared_ptr<const LoadedTrack> currentTrack;
+    // Lock-free handover: the loader publishes a raw pointer and keeps the owning
+    // shared_ptr alive here; the audio thread only ever does one atomic load.
+    std::atomic<const LoadedTrack*> liveTrack { nullptr };
+    std::vector<std::shared_ptr<const LoadedTrack>> keepAlive;
 
     std::atomic<bool> playing { false };
     std::atomic<double> rate { 1.0 };

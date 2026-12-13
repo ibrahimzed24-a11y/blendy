@@ -1,0 +1,546 @@
+#include "MainComponent.h"
+
+#include "Analysis/TrackAnalyzer.h"
+#include "UI/Tokens.h"
+
+namespace blendy
+{
+
+using namespace tokens;
+
+// ---------------------------------------------------------------------------
+// Load job: decode, analyse, build peaks, then hand the finished track over.
+// ---------------------------------------------------------------------------
+class MainComponent::LoadJob final : public juce::Thread
+{
+public:
+    LoadJob (MainComponent& ownerToUse, int deckIndex, juce::File fileToLoad,
+             std::function<void (int, Deck::LoadedTrack*)> onReadyToUse,
+             std::function<void (int, const juce::String&)> onFailedToUse)
+        : juce::Thread ("blendy-load"),
+          owner (ownerToUse),
+          index (deckIndex),
+          file (std::move (fileToLoad)),
+          onReady (std::move (onReadyToUse)),
+          onFailed (std::move (onFailedToUse))
+    {
+    }
+
+    void run() override
+    {
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+
+        std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+
+        if (reader == nullptr)
+        {
+            finishWithError ("CANNOT PLAY " + file.getFileName().toUpperCase() + ": UNREADABLE FORMAT");
+            return;
+        }
+
+        const auto lengthSamples = static_cast<juce::int64> (reader->lengthInSamples);
+
+        if (lengthSamples <= 0 || lengthSamples > static_cast<juce::int64> (reader->sampleRate * 60.0 * 30.0))
+        {
+            finishWithError ("CANNOT PLAY " + file.getFileName().toUpperCase() + ": LENGTH OUT OF RANGE");
+            return;
+        }
+
+        auto loaded = std::make_unique<Deck::LoadedTrack>();
+        loaded->audio = std::make_shared<juce::AudioBuffer<float>> (2, static_cast<int> (lengthSamples));
+        loaded->audio->clear();
+
+        if (! reader->read (loaded->audio.get(), 0, static_cast<int> (lengthSamples), 0, true, true))
+        {
+            finishWithError ("CANNOT PLAY " + file.getFileName().toUpperCase() + ": READ FAILED");
+            return;
+        }
+
+        if (threadShouldExit())
+            return;
+
+        const double sampleRate = reader->sampleRate;
+        const auto analysis = TrackAnalyzer::analyse (*loaded->audio, sampleRate);
+
+        TrackInfo info;
+        info.title = file.getFileNameWithoutExtension();
+        info.filePath = file.getFullPathName();
+        info.bpm = analysis.bpm;
+        info.bpmConfidence = analysis.bpmConfidence;
+        info.firstBeatSeconds = analysis.firstBeatSeconds;
+        info.key = analysis.key;
+        info.durationSeconds = static_cast<double> (lengthSamples) / sampleRate;
+        info.sampleRate = sampleRate;
+        info.numChannels = loaded->audio->getNumChannels();
+        loaded->info = info;
+
+        // Peaks for the waveform.
+        loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+        loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+
+        const int numSamples = loaded->audio->getNumSamples();
+        const int samplesPerPeak = juce::jmax (1, numSamples / Deck::numPeaks);
+
+        for (int bucket = 0; bucket < Deck::numPeaks; ++bucket)
+        {
+            const int start = bucket * samplesPerPeak;
+            const int count = juce::jmin (samplesPerPeak, numSamples - start);
+            if (count <= 0)
+                break;
+
+            float lo = 0.0f, hi = 0.0f;
+            for (int ch = 0; ch < loaded->audio->getNumChannels(); ++ch)
+            {
+                const auto range = loaded->audio->findMinMax (ch, start, count);
+                lo = juce::jmin (lo, range.getStart());
+                hi = juce::jmax (hi, range.getEnd());
+            }
+
+            loaded->peaksMin[static_cast<size_t> (bucket)] = lo;
+            loaded->peaksMax[static_cast<size_t> (bucket)] = hi;
+        }
+
+        if (threadShouldExit())
+            return;
+
+        auto* raw = loaded.release();
+
+        juce::MessageManager::callAsync ([this, raw]
+        {
+            if (onReady != nullptr)
+                onReady (index, raw);
+        });
+    }
+
+private:
+    void finishWithError (const juce::String& message)
+    {
+        juce::MessageManager::callAsync ([this, message]
+        {
+            if (onFailed != nullptr)
+                onFailed (index, message);
+        });
+    }
+
+    MainComponent& owner;
+    int index;
+    juce::File file;
+    std::function<void (int, Deck::LoadedTrack*)> onReady;
+    std::function<void (int, const juce::String&)> onFailed;
+};
+
+// ---------------------------------------------------------------------------
+// Audio source bridge
+// ---------------------------------------------------------------------------
+void MixEngineSource::prepareToPlay (int samplesPerBlockExpected, double sampleRate)
+{
+    engine.prepare (sampleRate, samplesPerBlockExpected);
+    buffer.setSize (2, samplesPerBlockExpected, false, true, true);
+}
+
+void MixEngineSource::releaseResources()
+{
+    buffer.setSize (0, 0);
+}
+
+void MixEngineSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& info)
+{
+    if (info.buffer == nullptr || info.numSamples <= 0)
+        return;
+
+    if (buffer.getNumSamples() < info.numSamples)
+        buffer.setSize (2, info.numSamples, false, true, true);
+
+    engine.render (buffer, info.numSamples);
+
+    for (int ch = 0; ch < info.buffer->getNumChannels(); ++ch)
+    {
+        const int srcCh = juce::jmin (ch, buffer.getNumChannels() - 1);
+        info.buffer->copyFrom (ch, info.startSample, buffer, srcCh, 0, info.numSamples);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Main component
+// ---------------------------------------------------------------------------
+MainComponent::MainComponent()
+{
+    deckA = std::make_unique<DeckView> (0, "DECK A");
+    deckB = std::make_unique<DeckView> (1, "DECK B");
+    deckA->deck = &engine.deck (0);
+    deckB->deck = &engine.deck (1);
+    addAndMakeVisible (*deckA);
+    addAndMakeVisible (*deckB);
+
+    wordmark.setText ("BLENDY", juce::dontSendNotification);
+    wordmark.setFont (type::display());
+    wordmark.setColour (juce::Label::textColourId, colour::textPrimary);
+    addAndMakeVisible (wordmark);
+
+    masterBpmLabel.setFont (type::numericLg());
+    masterBpmLabel.setColour (juce::Label::textColourId, colour::textSecondary);
+    masterBpmLabel.setJustificationType (juce::Justification::centredRight);
+    masterBpmLabel.setText ("--", juce::dontSendNotification);
+    addAndMakeVisible (masterBpmLabel);
+
+    transitionStateLabel.setFont (type::label());
+    transitionStateLabel.setColour (juce::Label::textColourId, colour::textSecondary);
+    addAndMakeVisible (transitionStateLabel);
+
+    statusLabel.setFont (type::numericSm());
+    statusLabel.setColour (juce::Label::textColourId, colour::textTertiary);
+    addAndMakeVisible (statusLabel);
+
+    transitionButton.setClickingTogglesState (false);
+    transitionButton.onClick = [this]
+    {
+        engine.startTransition();
+        setStatus ("TRANSITION ARMED AT THE NEXT BEAT");
+    };
+    addAndMakeVisible (transitionButton);
+
+    beatsBox.addItem ("4 BEATS", 1);
+    beatsBox.addItem ("8 BEATS", 2);
+    beatsBox.addItem ("16 BEATS", 3);
+    beatsBox.setSelectedId (2, juce::dontSendNotification);
+    beatsBox.onChange = [this]
+    {
+        const int beats = beatsBox.getSelectedId() == 1 ? 4 : (beatsBox.getSelectedId() == 3 ? 16 : 8);
+        engine.setTransitionBeats (beats);
+    };
+    addAndMakeVisible (beatsBox);
+
+    modeBox.addItem ("FILTER WASH", 1);
+    modeBox.addItem ("ECHO OUT", 2);
+    modeBox.addItem ("TAPE DROP", 3);
+    modeBox.addItem ("BASS SWAP", 4);
+    modeBox.addItem ("CLUB TENSION", 5);
+    modeBox.setSelectedId (1, juce::dontSendNotification);
+    modeBox.onChange = [this] { engine.setRackMode (modeBox.getSelectedId() - 1); };
+    addAndMakeVisible (modeBox);
+
+    for (auto* label : { &crossfaderLabel, &beatsLabel, &modeLabel })
+    {
+        label->setFont (type::label());
+        label->setColour (juce::Label::textColourId, colour::textSecondary);
+        addAndMakeVisible (*label);
+    }
+
+    crossfader.setRange (0.0, 1.0, 0.001);
+    crossfader.setValue (0.0, juce::dontSendNotification);
+    crossfader.setDoubleClickReturnValue (true, 0.5);
+    crossfader.onValueChange = [this]
+    {
+        if (engine.getTransitionState() == MixEngine::TransitionState::idle)
+            engine.setCrossfader (static_cast<float> (crossfader.getValue()));
+    };
+    addAndMakeVisible (crossfader);
+
+    deckA->onLoad = [this] { 
+        auto chooser = std::make_shared<juce::FileChooser> ("Load a track into deck A", juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif;*.ogg;*.m4a");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [this, chooser] (const juce::FileChooser& fc)
+                              {
+                                  const auto file = fc.getResult();
+                                  if (file.existsAsFile())
+                                      loadIntoDeck (0, file);
+                              });
+    };
+    deckB->onLoad = [this] {
+        auto chooser = std::make_shared<juce::FileChooser> ("Load a track into deck B", juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif;*.ogg;*.m4a");
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [this, chooser] (const juce::FileChooser& fc)
+                              {
+                                  const auto file = fc.getResult();
+                                  if (file.existsAsFile())
+                                      loadIntoDeck (1, file);
+                              });
+    };
+
+    deckA->onFileDropped = [this] (const juce::File& file) { loadIntoDeck (0, file); };
+    deckB->onFileDropped = [this] (const juce::File& file) { loadIntoDeck (1, file); };
+
+    deckA->onPlayPause = [this] (bool play) { engine.deck (0).setPlaying (play); };
+    deckB->onPlayPause = [this] (bool play) { engine.deck (1).setPlaying (play); };
+
+    deckA->onSync = [this]
+    {
+        const double masterBpm = engine.deck (1).getBpm();
+        const double ownBpm = engine.deck (0).getBpm();
+        if (masterBpm > 0.0 && ownBpm > 0.0)
+        {
+            engine.deck (0).setRate (masterBpm / ownBpm);
+            setStatus ("DECK A SYNCED TO DECK B");
+        }
+        else
+        {
+            setStatus ("LOAD A TRACK ON BOTH DECKS TO SYNC", true);
+        }
+    };
+
+    deckB->onSync = [this]
+    {
+        const double masterBpm = engine.deck (0).getBpm();
+        const double ownBpm = engine.deck (1).getBpm();
+        if (masterBpm > 0.0 && ownBpm > 0.0)
+        {
+            engine.deck (1).setRate (masterBpm / ownBpm);
+            setStatus ("DECK B SYNCED TO DECK A");
+        }
+        else
+        {
+            setStatus ("LOAD A TRACK ON BOTH DECKS TO SYNC", true);
+        }
+    };
+
+    deckA->onEqChanged = [this] (int band, float db) { engine.deck (0).setEqDb (band, db); };
+    deckB->onEqChanged = [this] (int band, float db) { engine.deck (1).setEqDb (band, db); };
+    deckA->onGainChanged = [this] (float db) { engine.deck (0).setGainDb (db); };
+    deckB->onGainChanged = [this] (float db) { engine.deck (1).setGainDb (db); };
+
+    // Audio device.
+    const auto error = deviceManager.initialiseWithDefaultDevices (0, 2);
+
+    if (error.isNotEmpty())
+    {
+        deviceOpen = false;
+        setStatus ("NO AUDIO DEVICE: " + error, true);
+    }
+    else
+    {
+        deviceOpen = true;
+        engineSource = std::make_unique<MixEngineSource> (engine);
+        sourcePlayer.setSource (engineSource.get());
+        deviceManager.addAudioCallback (&sourcePlayer);
+
+        if (auto* device = deviceManager.getCurrentAudioDevice())
+            deviceDescription = device->getName() + "  "
+                              + juce::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz  "
+                              + juce::String (device->getCurrentBufferSizeSamples()) + " frames";
+        setStatus (deviceDescription);
+    }
+
+    startTimerHz (30);
+}
+
+MainComponent::~MainComponent()
+{
+    stopTimer();
+    deviceManager.removeAudioCallback (&sourcePlayer);
+    sourcePlayer.setSource (nullptr);
+
+    if (loadJobA != nullptr)
+        loadJobA->stopThread (2000);
+    if (loadJobB != nullptr)
+        loadJobB->stopThread (2000);
+}
+
+void MainComponent::loadFilesIntoDecks (const juce::StringArray& paths)
+{
+    if (paths.size() > 0)
+        loadIntoDeck (0, juce::File (paths[0]));
+    if (paths.size() > 1)
+        loadIntoDeck (1, juce::File (paths[1]));
+}
+
+void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
+{
+    auto& view = deckIndex == 0 ? *deckA : *deckB;
+
+    view.setAnalysing (true, 0.0f, {});
+    setStatus ("LOADING " + file.getFileName().toUpperCase());
+
+    auto onReady = [this] (int index, Deck::LoadedTrack* loaded)
+    {
+        auto& deck = engine.deck (index);
+        deck.setPlaying (false);
+        deck.setTrack (std::shared_ptr<const Deck::LoadedTrack> (loaded));
+        deck.setRate (1.0);
+
+        auto& targetView = index == 0 ? *deckA : *deckB;
+        auto peaksMin = std::make_shared<const std::vector<float>> (loaded->peaksMin);
+        auto peaksMax = std::make_shared<const std::vector<float>> (loaded->peaksMax);
+
+        targetView.setTrackInfo (loaded->info, peaksMin, peaksMax);
+        targetView.setPlayingState (false);
+
+        setStatus (loaded->info.title.toUpperCase() + "  " + loaded->info.bpmText() + " BPM  "
+                   + loaded->info.keyText());
+
+        // Analysis finished: the deck is ready to play.
+        targetView.setSyncEnabled (engine.deck (1 - index).getBpm() > 0.0);
+    };
+
+    auto onFailed = [this] (int index, const juce::String& message)
+    {
+        auto& targetView = index == 0 ? *deckA : *deckB;
+        targetView.setError (message);
+        setStatus (message, true);
+    };
+
+    if (deckIndex == 0)
+    {
+        if (loadJobA != nullptr)
+            loadJobA->stopThread (2000);
+        loadJobA = std::make_unique<LoadJob> (*this, 0, file, onReady, onFailed);
+        loadJobA->startThread();
+    }
+    else
+    {
+        if (loadJobB != nullptr)
+            loadJobB->stopThread (2000);
+        loadJobB = std::make_unique<LoadJob> (*this, 1, file, onReady, onFailed);
+        loadJobB->startThread();
+    }
+}
+
+void MainComponent::setStatus (const juce::String& message, bool isError)
+{
+    statusLabel.setText (message, juce::dontSendNotification);
+    statusLabel.setColour (juce::Label::textColourId, isError ? colour::stateError : colour::textTertiary);
+}
+
+void MainComponent::updateTransitionUi()
+{
+    const auto state = engine.getTransitionState();
+
+    switch (state)
+    {
+        case MixEngine::TransitionState::idle:
+            transitionButton.setButtonText ("TRANSITION");
+            transitionStateLabel.setText ("", juce::dontSendNotification);
+            transitionProgress = 0.0;
+            crossfader.setEnabled (true);
+            break;
+
+        case MixEngine::TransitionState::armed:
+            transitionButton.setButtonText ("ARMED");
+            transitionStateLabel.setText ("WAITING FOR THE BEAT", juce::dontSendNotification);
+            crossfader.setEnabled (false);
+            break;
+
+        case MixEngine::TransitionState::running:
+        {
+            const float progress = engine.getTransitionProgress();
+            transitionProgress = progress;
+            transitionButton.setButtonText ("RUNNING");
+            transitionStateLabel.setText ("TRANSITION  " + juce::String (juce::roundToInt (progress * 100.0f)) + "%",
+                                          juce::dontSendNotification);
+            crossfader.setValue (engine.getCrossfader(), juce::dontSendNotification);
+            crossfader.setEnabled (false);
+            break;
+        }
+
+        case MixEngine::TransitionState::tailing:
+            transitionButton.setButtonText ("TAIL");
+            transitionStateLabel.setText ("FX TAIL", juce::dontSendNotification);
+            crossfader.setValue (engine.getCrossfader(), juce::dontSendNotification);
+            break;
+    }
+
+    const bool armed = state != MixEngine::TransitionState::idle;
+    transitionButton.setColour (juce::TextButton::buttonColourId,
+                                armed ? colour::accentDim : colour::surfaceRaised);
+
+    repaint();
+}
+
+void MainComponent::timerCallback()
+{
+    deckA->setPlayingState (engine.deck (0).isPlaying());
+    deckB->setPlayingState (engine.deck (1).isPlaying());
+
+    deckA->setRate (engine.deck (0).getRate());
+    deckB->setRate (engine.deck (1).getRate());
+
+    const double masterBpm = engine.getMasterBpm();
+    masterBpmLabel.setText (masterBpm > 0.0 ? juce::String (masterBpm, 1) : juce::String ("--"),
+                            juce::dontSendNotification);
+
+    updateTransitionUi();
+
+    deckA->refreshFromDeck();
+    deckB->refreshFromDeck();
+}
+
+void MainComponent::paint (juce::Graphics& g)
+{
+    g.fillAll (colour::surfaceBase);
+
+    auto bounds = getLocalBounds();
+
+    // Top bar hairline.
+    g.setColour (colour::lineHairline);
+    g.fillRect (bounds.removeFromTop (metrics::topBar).removeFromBottom (1));
+
+    // Mixer panel.
+    auto mixer = getLocalBounds().reduced (metrics::space4);
+    mixer.removeFromLeft (juce::jmax (metrics::deckMinWidth, (mixer.getWidth() - metrics::mixerWidth) / 2));
+    mixer = mixer.removeFromLeft (metrics::mixerWidth);
+
+    g.setColour (colour::surfacePanel);
+    g.fillRoundedRectangle (mixer.toFloat(), metrics::radiusMedium);
+    g.setColour (colour::lineHighlight);
+    g.fillRect (mixer.toFloat().withHeight (2.0f));
+    g.setColour (colour::lineHairline);
+    g.drawRoundedRectangle (mixer.toFloat().reduced (0.5f), metrics::radiusMedium, 1.0f);
+
+    // Transition progress bar.
+    if (transitionProgress > 0.0)
+    {
+        auto bar = mixer.reduced (metrics::space3).removeFromBottom (metrics::statusBar + 8).removeFromTop (4);
+        g.setColour (colour::surfaceWell);
+        g.fillRect (bar);
+        g.setColour (colour::accentDim);
+        g.fillRect (bar.withWidth (static_cast<int> (bar.getWidth() * transitionProgress)));
+    }
+
+    // Status bar hairline.
+    g.setColour (colour::lineHairline);
+    g.fillRect (getLocalBounds().removeFromBottom (metrics::statusBar).removeFromTop (1));
+}
+
+void MainComponent::resized()
+{
+    auto bounds = getLocalBounds();
+
+    auto top = bounds.removeFromTop (metrics::topBar).reduced (metrics::space4, 0);
+    wordmark.setBounds (top.removeFromLeft (140).withSizeKeepingCentre (140, 32));
+    top.removeFromLeft (metrics::space5);
+    transitionStateLabel.setBounds (top.removeFromLeft (240).withSizeKeepingCentre (240, 20));
+    masterBpmLabel.setBounds (top.removeFromRight (120).withSizeKeepingCentre (120, 28));
+
+    auto status = bounds.removeFromBottom (metrics::statusBar).reduced (metrics::space4, 0);
+    statusLabel.setBounds (status);
+
+    auto content = bounds.reduced (metrics::space4, metrics::space4);
+
+    const int deckWidth = juce::jmax (metrics::deckMinWidth,
+                                      (content.getWidth() - metrics::mixerWidth - metrics::space5 * 2) / 2);
+
+    deckA->setBounds (content.removeFromLeft (deckWidth));
+    content.removeFromLeft (metrics::space5);
+    auto mixer = content.removeFromLeft (metrics::mixerWidth);
+    content.removeFromLeft (metrics::space5);
+    deckB->setBounds (content.removeFromLeft (deckWidth));
+
+    auto controls = mixer.reduced (metrics::space3);
+    transitionButton.setBounds (controls.removeFromTop (56));
+
+    controls.removeFromTop (metrics::space3);
+    auto lengthRow = controls.removeFromTop (metrics::controlMin);
+    beatsLabel.setBounds (lengthRow.removeFromTop (14));
+    beatsBox.setBounds (lengthRow.removeFromTop (28));
+
+    controls.removeFromTop (metrics::space2);
+    auto modeRow = controls.removeFromTop (metrics::controlMin);
+    modeLabel.setBounds (modeRow.removeFromTop (14));
+    modeBox.setBounds (modeRow.removeFromTop (28));
+
+    auto crossRow = controls.removeFromBottom (metrics::controlMin + 18);
+    crossfaderLabel.setBounds (crossRow.removeFromTop (14));
+    crossfader.setBounds (crossRow.removeFromTop (metrics::controlMin));
+}
+
+} // namespace blendy

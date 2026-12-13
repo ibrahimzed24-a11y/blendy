@@ -1,0 +1,87 @@
+#pragma once
+
+#include <juce_graphics/juce_graphics.h>
+
+/**
+    DESIGN.md tokens as code. This is the only place a colour, size, radius,
+    spacing step or duration exists in C++; every UI file cites these and nothing
+    else. Adding a token means adding it to DESIGN.md in the same commit.
+*/
+namespace blendy::tokens
+{
+
+namespace colour
+{
+inline const juce::Colour surfaceBase      { 0xff0a0b0d };
+inline const juce::Colour surfacePanel     { 0xff111316 };
+inline const juce::Colour surfaceRaised    { 0xff171a1e };
+inline const juce::Colour surfaceWell      { 0xff050607 };
+inline const juce::Colour surfaceOverlay   { 0xe60a0b0d };
+
+inline const juce::Colour lineHairline     { 0xff23262b };
+inline const juce::Colour lineStrong       { 0xff33373d };
+inline const juce::Colour lineHighlight    { 0xff2a2e34 };
+
+inline const juce::Colour textPrimary      { 0xffeceef1 };
+inline const juce::Colour textSecondary    { 0xff9ba2ab };
+inline const juce::Colour textTertiary     { 0xff646b74 };
+inline const juce::Colour textInverse      { 0xff0a0b0d };
+
+inline const juce::Colour accentSignal     { 0xffd2ff3c };
+inline const juce::Colour accentDim        { 0xff7e9a2a };
+
+inline const juce::Colour stateWarn        { 0xfff0b429 };
+inline const juce::Colour stateError       { 0xffff5c46 };
+
+inline const juce::Colour waveUnplayed     { 0xff39404a };
+inline const juce::Colour wavePlayed       { accentSignal };
+inline const juce::Colour waveGrid         { 0x1aecEEf1 };
+inline const juce::Colour waveGridDownbeat { 0x3decEEf1 };
+inline const juce::Colour focusRing        { accentSignal };
+}
+
+namespace metrics
+{
+inline constexpr int windowMinWidth = 1180;
+inline constexpr int windowMinHeight = 800;
+inline constexpr int topBar = 48;
+inline constexpr int statusBar = 28;
+inline constexpr int mixerWidth = 264;
+inline constexpr int deckMinWidth = 420;
+inline constexpr int deckHeader = 44;
+inline constexpr int waveformMin = 120;
+inline constexpr int transport = 56;
+inline constexpr int eqBlock = 104;
+inline constexpr int controlMin = 44;
+inline constexpr int hairline = 1;
+inline constexpr int highlight = 2;
+
+inline constexpr int space1 = 4;
+inline constexpr int space2 = 8;
+inline constexpr int space3 = 12;
+inline constexpr int space4 = 16;
+inline constexpr int space5 = 24;
+inline constexpr int space6 = 32;
+
+inline constexpr float radiusSmall = 2.0f;
+inline constexpr float radiusMedium = 3.0f;
+}
+
+namespace type
+{
+inline juce::Font display()   { return juce::Font (juce::FontOptions (22.0f)); }
+inline juce::Font title()     { return juce::Font (juce::FontOptions (15.0f)); }
+inline juce::Font body()      { return juce::Font (juce::FontOptions (13.0f)); }
+inline juce::Font label()     { return juce::Font (juce::FontOptions (10.0f)); }
+inline juce::Font numericLg() { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 20.0f, juce::Font::plain)); }
+inline juce::Font numericSm() { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain)); }
+}
+
+namespace motion
+{
+inline constexpr int fastMs = 120;
+inline constexpr int baseMs = 180;
+inline constexpr int slowMs = 320;
+}
+
+} // namespace blendy::tokens

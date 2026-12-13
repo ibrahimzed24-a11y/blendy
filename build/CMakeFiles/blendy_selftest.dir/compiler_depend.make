@@ -2071,6 +2071,7 @@ CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o: ../Source/Audio/Mix
   /tmp/juce/modules/juce_dsp/widgets/juce_Limiter.h \
   /tmp/juce/modules/juce_dsp/widgets/juce_Phaser.h \
   /tmp/juce/modules/juce_dsp/widgets/juce_Chorus.h \
+  ../Source/Audio/TimeStretchEngine.h \
   ../Source/Model/TrackInfo.h \
   ../Source/Audio/TransitionRack.h \
   ../third_party/GridTransitionRack/Source/DSP/DJFilter.h \

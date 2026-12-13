@@ -65,6 +65,20 @@ OnsetEnvelope buildOnsetEnvelope (const juce::AudioBuffer<float>& audio, double 
         s *= channelScale;
 
     juce::dsp::FFT fft (fftOrder);
+
+    // Chroma runs on a longer window than the onset envelope: at 1024 samples a
+    // bin is 43 Hz, more than a semitone at bass frequencies, which was enough to
+    // smear a minor triad into the wrong key.
+    constexpr int chromaOrder = 12;
+    constexpr int chromaSize = 1 << chromaOrder;
+    juce::dsp::FFT chromaFft (chromaOrder);
+    std::vector<float> chromaWindow (chromaSize);
+    for (int i = 0; i < chromaSize; ++i)
+        chromaWindow[static_cast<size_t> (i)] = 0.5f - 0.5f * std::cos (2.0f * juce::MathConstants<float>::pi
+                                                                       * static_cast<float> (i)
+                                                                       / static_cast<float> (chromaSize - 1));
+    std::vector<float> chromaBuffer (2 * chromaSize, 0.0f);
+
     std::vector<float> window (fftSize);
     for (int i = 0; i < fftSize; ++i)
         window[static_cast<size_t> (i)] = 0.5f - 0.5f * std::cos (2.0f * juce::MathConstants<float>::pi
@@ -98,34 +112,66 @@ OnsetEnvelope buildOnsetEnvelope (const juce::AudioBuffer<float>& audio, double 
                 flux += diff;
             previousMagnitude[static_cast<size_t> (bin)] = magnitude;
 
-            // Only spectral peaks become pitch evidence. Accumulating every bin lets a
-            // peak's leakage skirt reach two or three semitones either side at low
-            // frequencies, which smears the chroma into the wrong key.
-            const float previous = fftBuffer[static_cast<size_t> (bin - 1)];
-            const float next = fftBuffer[static_cast<size_t> (bin + 1)];
-            const bool isPeak = magnitude > previous && magnitude >= next && magnitude > 0.0f;
-
-            if (isPeak)
-            {
-                const float denominator = previous - 2.0f * magnitude + next;
-                const float delta = std::abs (denominator) > 1.0e-12f
-                                      ? 0.5f * (previous - next) / denominator
-                                      : 0.0f;
-                const double freq = (bin + juce::jlimit (-0.5f, 0.5f, delta)) * binHz;
-
-                if (freq >= 80.0 && freq <= 2000.0)
-                {
-                    const double midi = 69.0 + 12.0 * std::log2 (freq / 440.0);
-                    int pitchClass = static_cast<int> (std::lround (midi)) % 12;
-                    if (pitchClass < 0)
-                        pitchClass += 12;
-
-                    env.chroma[static_cast<size_t> (pitchClass)] += magnitude * magnitude;
-                }
-            }
         }
 
         env.values.push_back (flux);
+    }
+
+    // Chroma: every fourth hop, a 4096-point spectrum, peak-picked and mapped to
+    // pitch classes with harmonic weighting.
+    const double chromaBinHz = sampleRate / static_cast<double> (chromaSize);
+
+    for (int frame = 0; frame < numFrames; frame += 4)
+    {
+        const int offset = frame * hopSize;
+        if (offset + chromaSize > numSamples)
+            break;
+
+        for (int i = 0; i < chromaSize; ++i)
+            chromaBuffer[static_cast<size_t> (i)] = mono[static_cast<size_t> (offset + i)]
+                                                  * chromaWindow[static_cast<size_t> (i)];
+        std::fill (chromaBuffer.begin() + chromaSize, chromaBuffer.end(), 0.0f);
+
+        chromaFft.performFrequencyOnlyForwardTransform (chromaBuffer.data());
+
+        float framePeak = 0.0f;
+        for (int bin = 1; bin < chromaSize / 2; ++bin)
+            framePeak = std::max (framePeak, chromaBuffer[static_cast<size_t> (bin)]);
+
+        if (framePeak <= 0.0f)
+            continue;
+
+        for (int bin = 2; bin < chromaSize / 2 - 1; ++bin)
+        {
+            const float magnitude = chromaBuffer[static_cast<size_t> (bin)];
+            const float previous = chromaBuffer[static_cast<size_t> (bin - 1)];
+            const float next = chromaBuffer[static_cast<size_t> (bin + 1)];
+
+            if (! (magnitude > previous && magnitude >= next))
+                continue;
+
+            if (magnitude < framePeak * 0.01f)   // 40 dB below the loudest partial
+                continue;
+
+            const float denominator = previous - 2.0f * magnitude + next;
+            const float delta = std::abs (denominator) > 1.0e-12f
+                                  ? 0.5f * (previous - next) / denominator
+                                  : 0.0f;
+            const double freq = (bin + juce::jlimit (-0.5f, 0.5f, delta)) * chromaBinHz;
+
+            if (freq < 60.0 || freq > 4000.0)
+                continue;
+
+            const double midi = 69.0 + 12.0 * std::log2 (freq / 440.0);
+            int pitchClass = static_cast<int> (std::lround (midi)) % 12;
+            if (pitchClass < 0)
+                pitchClass += 12;
+
+            // Partials above 180 Hz are mostly harmonics of something lower, so
+            // they count as weaker evidence than a fundamental.
+            const float weight = freq > 180.0 ? 0.35f : 1.0f;
+            env.chroma[static_cast<size_t> (pitchClass)] += magnitude * magnitude * weight;
+        }
     }
 
     return env;
@@ -271,6 +317,18 @@ KeySignature detectKey (const std::vector<float>& chroma)
 
     if (best.root < 0)
         return KeySignature();
+
+    // The third above the tonic decides the mode: profile correlation alone
+    // confuses A major with A minor when the bass is loud and the pad is quiet.
+    {
+        const double third = chroma[static_cast<size_t> ((best.root + 3) % 12)];
+        const double majorThird = chroma[static_cast<size_t> ((best.root + 4) % 12)];
+
+        if (third > majorThird * 1.15)
+            best.isMinor = true;
+        else if (majorThird > third * 1.15)
+            best.isMinor = false;
+    }
 
     best.confidence = static_cast<float> (juce::jlimit (0.0, 1.0, (bestScore - secondScore) * 2.0));
     return best;

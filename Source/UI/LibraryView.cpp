@@ -13,7 +13,7 @@ constexpr int rowHeight = metrics::libraryRow;
 constexpr int thumbWidth = 96;
 constexpr int numberWidth = 30;
 constexpr int bpmWidth = 54;
-constexpr int keyWidth = 92;
+constexpr int keyWidth = 104;   // room for the ambiguity marker
 constexpr int durationWidth = 50;
 constexpr int loadButtonWidth = 26;
 } // namespace

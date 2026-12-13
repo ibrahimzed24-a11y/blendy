@@ -85,7 +85,7 @@ public:
     void soakStep (int second);
 
     /** What the session saw, as one JSON line. */
-    juce::String soakReport() const;
+    juce::String soakReport();
     bool isCapturingTransition() const;
 
     /** One line for the capture log: what the app thinks it is showing. */

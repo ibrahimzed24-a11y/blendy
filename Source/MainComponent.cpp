@@ -1,5 +1,9 @@
 #include "MainComponent.h"
 
+#if JUCE_MAC || JUCE_LINUX
+ #include <sys/resource.h>
+#endif
+
 #include "Analysis/TrackAnalyzer.h"
 #include "Audio/DeckEcho.h"
 #include "Audio/MasterReverb.h"
@@ -1603,6 +1607,21 @@ void MainComponent::stageLibraryForCapture()
     libraryCaptureLoadPending = true;
 }
 
+static juce::int64 soakPeakRssBytes()
+{
+   #if JUCE_MAC || JUCE_LINUX
+    struct rusage usage {};
+    getrusage (RUSAGE_SELF, &usage);
+   #if JUCE_MAC
+    return static_cast<juce::int64> (usage.ru_maxrss);            // bytes on macOS
+   #else
+    return static_cast<juce::int64> (usage.ru_maxrss) * 1024;      // kilobytes on Linux
+   #endif
+   #else
+    return 0;
+   #endif
+}
+
 void MainComponent::soakStep (int second)
 {
     if (soakStartMs == 0)
@@ -1666,7 +1685,7 @@ void MainComponent::soakStep (int second)
     }
 }
 
-juce::String MainComponent::soakReport() const
+juce::String MainComponent::soakReport()
 {
     const double wall = soakStartMs > 0
                             ? (juce::Time::currentTimeMillis() - soakStartMs) / 1000.0
@@ -1685,7 +1704,7 @@ juce::String MainComponent::soakReport() const
          << ", \"masterPeak\": " << juce::String (engine.getMasterPeak(), 4)
          << ", \"limiterReductionDb\": " << juce::String (engine.getLimiterReductionDb(), 2)
          << ", \"queueTracks\": " << queue.getNumTracks()
-         << ", \"memoryMb\": " << juce::SystemStats::getMemoryUsageInMegabytes()
+         << ", \"peakRssMb\": " << (soakPeakRssBytes() / (1024 * 1024))
          << ", \"playing\": " << ((engine.deck (0).isPlaying() || engine.deck (1).isPlaying()) ? "true" : "false")
          << ", \"recording\": " << (recorderWriter != nullptr ? "true" : "false")
          << ", \"file\": \"" << recordingFile.getFileName() << "\"}}";

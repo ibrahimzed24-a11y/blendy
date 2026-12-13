@@ -27,6 +27,7 @@ void MixEngine::prepare (double newSampleRate, int maxBlockSize)
         d.prepare (sampleRate, blockSize);
 
     rack.prepare (sampleRate, blockSize);
+    limiter.prepare (sampleRate);
 
     scratch.setSize (2, blockSize, false, true, true);
     deckBus.setSize (2, blockSize, false, true, true);
@@ -424,6 +425,10 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
         remaining -= chunk;
         renderedSamples += chunk;
     }
+
+    // The ceiling sits on the summed master, which is the buffer both the device
+    // and the recorder read.
+    limiter.process (output, numSamples);
 
     masterPeakAtomic.store (output.getMagnitude (0, numSamples), std::memory_order_relaxed);
 

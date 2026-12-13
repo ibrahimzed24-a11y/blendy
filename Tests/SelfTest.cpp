@@ -42,6 +42,7 @@ struct Options
     bool midi = false;
     bool record = false;
     bool cue = false;
+    bool limiter = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -66,6 +67,8 @@ Options parseOptions (int argc, char** argv)
             options.record = true;
         else if (arg == "--cue")
             options.cue = true;
+        else if (arg == "--limiter")
+            options.limiter = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -279,6 +282,153 @@ int main (int argc, char** argv)
 
 
 
+
+
+    // Limiter: the ceiling is a measurement, not a hope. A loud mix is pushed
+    // through and the output peak, the gain reduction and the samples the clamp
+    // had to catch are all reported.
+    if (options.limiter)
+    {
+        constexpr double rate = 48000.0;
+        constexpr int block = 256;
+
+        auto makeSine = [] (double amplitude, double seconds, double hz)
+        {
+            const int samples = static_cast<int> (seconds * rate);
+            juce::AudioBuffer<float> buffer (2, samples);
+
+            for (int i = 0; i < samples; ++i)
+            {
+                const auto value = static_cast<float> (amplitude * std::sin (juce::MathConstants<double>::twoPi * hz * i / rate));
+                buffer.setSample (0, i, value);
+                buffer.setSample (1, i, value);
+            }
+
+            return buffer;
+        };
+
+        const float ceiling = juce::Decibels::decibelsToGain (MasterLimiter::ceilingDb);
+
+        // 1. A mix that is 6 dB over full scale.
+        auto loud = makeSine (2.0, 2.0, 100.0);
+        const float loudPeakIn = loud.getMagnitude (0, loud.getNumSamples());
+
+        MasterLimiter limiter;
+        limiter.prepare (rate);
+        limiter.resetPeakReduction();
+        limiter.resetClampedSamples();
+
+        juce::AudioBuffer<float> loudCopy (loud);
+        limiter.process (loudCopy, loudCopy.getNumSamples());
+
+        const float loudPeakOut = loudCopy.getMagnitude (0, loudCopy.getNumSamples());
+        const float loudReduction = limiter.getPeakReductionDb();
+        const int loudClamped = limiter.getClampedSamples();
+
+        const bool ceilingHeld = loudPeakOut <= ceiling + 1.0e-4f;
+        const bool reductionApplied = loudReduction < -1.0f;
+
+        // 2. Quiet material passes untouched, which is also the latency check:
+        //    a limiter with look-ahead would shift the signal.
+        auto quiet = makeSine (0.25, 1.0, 440.0);
+        juce::AudioBuffer<float> quietCopy (quiet);
+
+        MasterLimiter quietLimiter;
+        quietLimiter.prepare (rate);
+        quietLimiter.process (quietCopy, quietCopy.getNumSamples());
+
+        // With look-ahead the output is the input, delayed by exactly the
+        // look-ahead: that delay is the latency and it is reported.
+        const int latency = quietLimiter.getLookaheadSamples();
+        double maxDifference = 0.0;
+        for (int i = latency; i < quiet.getNumSamples(); ++i)
+            maxDifference = juce::jmax (maxDifference,
+                                        static_cast<double> (std::abs (quietCopy.getSample (0, i) - quiet.getSample (0, i - latency))));
+
+        const bool quietUntouched = maxDifference < 1.0e-6;
+        const bool noReductionWhenQuiet = quietLimiter.getPeakReductionDb() > -0.1f;
+
+        // 3. Release: after a burst the gain comes back, so the next quiet passage
+        //    is not pulled down.
+        auto burst = makeSine (2.0, 0.5, 100.0);
+        auto after = makeSine (0.25, 1.0, 100.0);
+
+        MasterLimiter releaseLimiter;
+        releaseLimiter.prepare (rate);
+        releaseLimiter.process (burst, burst.getNumSamples());
+        releaseLimiter.process (after, after.getNumSamples());
+
+        const int tailStart = after.getNumSamples() - static_cast<int> (0.1 * rate);
+        float tailPeak = 0.0f;
+
+        for (int i = tailStart; i < after.getNumSamples(); ++i)
+            tailPeak = juce::jmax (tailPeak, std::abs (after.getSample (0, i)));
+
+        const bool released = std::abs (tailPeak - 0.25f) < 0.02f;
+
+        // 4. The engine path: both decks lifted 12 dB must still come out under
+        //    the ceiling.
+        MixEngine engineToUse;
+        engineToUse.prepare (engineRate, block);
+        engineToUse.setLimiterEnabled (true);
+
+        auto material = makeSyntheticTrack (124.0, 9, true, 8.0, 48000.0);
+
+        for (int index = 0; index < 2; ++index)
+        {
+            auto loaded = std::make_shared<Deck::LoadedTrack>();
+            loaded->audio = std::make_shared<juce::AudioBuffer<float>> (material);
+            loaded->info.bpm = 124.0;
+            loaded->info.sampleRate = 48000.0;
+            loaded->info.durationSeconds = 8.0;
+            loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+            loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+            engineToUse.deck (index).setTrack (loaded);
+            engineToUse.deck (index).setPlaying (true);
+            engineToUse.deck (index).setTrimDb (12.0f);
+        }
+
+        engineToUse.setCrossfader (0.5f);
+
+        juce::AudioBuffer<float> master (2, block);
+        juce::AudioBuffer<float> cue (2, block);
+        float enginePeak = 0.0f;
+
+        for (int i = 0; i < static_cast<int> (1.0 * engineRate / block); ++i)
+        {
+            engineToUse.render (master, cue, block);
+            enginePeak = juce::jmax (enginePeak, master.getMagnitude (0, block));
+        }
+
+        const bool engineUnderCeiling = enginePeak <= ceiling + 1.0e-4f;
+
+        // The clamp is only there to catch what the attack missed, so what it had
+        // to catch is a number, not a hope.
+        const bool clampIsCosmetic = limiter.getMaxOvershootDb() < 0.5f;
+
+        const bool passed = ceilingHeld && reductionApplied && quietUntouched && noReductionWhenQuiet
+                            && released && engineUnderCeiling && clampIsCosmetic;
+
+        std::printf ("{\"limiter\": {\"ceilingDbfs\": %.2f, \"lookaheadSamples\": %d, \"latencyMs\": %.2f, "
+                     "\"loudPeakIn\": %.4f, \"loudPeakOut\": %.4f, \"loudReductionDb\": %.2f, "
+                     "\"clampedSamples\": %d, \"maxOvershootDb\": %.3f, \"quietMaxDifference\": %.8f, "
+                     "\"releaseTailPeak\": %.4f, \"enginePeak\": %.4f, "
+                     "\"ceilingHeld\": %s, \"reductionApplied\": %s, \"quietUntouched\": %s, "
+                     "\"noReductionWhenQuiet\": %s, \"released\": %s, \"engineUnderCeiling\": %s, "
+                     "\"clampIsCosmetic\": %s, \"passed\": %s}}\n",
+                     static_cast<double> (MasterLimiter::ceilingDb), latency,
+                     static_cast<double> (latency) * 1000.0 / rate,
+                     static_cast<double> (loudPeakIn), static_cast<double> (loudPeakOut),
+                     static_cast<double> (loudReduction), loudClamped,
+                     static_cast<double> (limiter.getMaxOvershootDb()),
+                     maxDifference, static_cast<double> (tailPeak), static_cast<double> (enginePeak),
+                     ceilingHeld ? "true" : "false", reductionApplied ? "true" : "false",
+                     quietUntouched ? "true" : "false", noReductionWhenQuiet ? "true" : "false",
+                     released ? "true" : "false", engineUnderCeiling ? "true" : "false",
+                     clampIsCosmetic ? "true" : "false", passed ? "true" : "false");
+
+        return passed ? 0 : 1;
+    }
 
     // Cueing and trim: the headphone bus must carry the cued deck and nothing
     // else, the master must ignore it, and the trim must move a deck's level.

@@ -6,6 +6,7 @@
 #include <atomic>
 
 #include "Audio/Deck.h"
+#include "Audio/MasterLimiter.h"
 #include "Audio/TransitionRack.h"
 
 namespace blendy
@@ -66,6 +67,12 @@ public:
         return false;
     }
     float getMasterPeak() const noexcept { return masterPeakAtomic.load (std::memory_order_relaxed); }
+
+    // ---- master limiter -------------------------------------------------
+    void setLimiterEnabled (bool on) noexcept { limiter.setEnabled (on); }
+    bool isLimiterEnabled() const noexcept { return limiter.isEnabled(); }
+    float getLimiterReductionDb() const noexcept { return limiter.getGainReductionDb(); }
+    float getLimiterPeakReductionDb() const noexcept { return limiter.getPeakReductionDb(); }
     float getCuePeak() const noexcept { return cuePeakAtomic.load (std::memory_order_relaxed); }
     void setTransitionBeats (int beats) noexcept;
     void setRackMode (int mode) noexcept;
@@ -108,6 +115,7 @@ private:
 
     std::array<Deck, maxDecks> decks;
     TransitionRack rack;
+    MasterLimiter limiter;
     juce::AudioBuffer<float> scratch;
     juce::AudioBuffer<float> deckBus;
 

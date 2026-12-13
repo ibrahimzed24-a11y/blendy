@@ -39,6 +39,7 @@ set(BLENDY_ENGINE_SOURCES
     Source/Audio/SignalsmithTimeStretch.cpp
     Source/Audio/TransitionRack.cpp
     Source/Audio/MixEngine.cpp
+    Source/Audio/MasterLimiter.cpp
     Source/Library/LibraryModel.cpp
     Source/Midi/MidiMapping.cpp
 )

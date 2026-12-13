@@ -138,6 +138,7 @@ private:
     juce::Rectangle<int> displayBounds;
     juce::Rectangle<int> mixerBounds;
     juce::Label statusLabel;
+    juce::Label limiterLabel;
     juce::TextButton recordButton { "RECORD" };
     juce::TimeSliceThread recorderThread { "blendy-recorder" };
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> recorderWriter;

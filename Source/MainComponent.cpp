@@ -231,6 +231,14 @@ MainComponent::MainComponent()
     statusLabel.setColour (juce::Label::textColourId, colour::textTertiary);
     addAndMakeVisible (statusLabel);
 
+    // The limiter's gain reduction, shown only while it is actually reducing:
+    // a readout that says 0.0 all night is noise.
+    limiterLabel.setFont (type::numericSm());
+    limiterLabel.setColour (juce::Label::textColourId, colour::stateWarn);
+    limiterLabel.setJustificationType (juce::Justification::centredRight);
+    limiterLabel.setVisible (false);
+    addAndMakeVisible (limiterLabel);
+
     transitionButton.setClickingTogglesState (false);
     transitionButton.onClick = [this]
     {
@@ -1224,6 +1232,18 @@ void MainComponent::timerCallback()
     deckB->refreshFromDeck();
 
     libraryView->tick();
+
+    const float reduction = engine.getLimiterReductionDb();
+
+    if (reduction < -0.05f)
+    {
+        limiterLabel.setText ("LIM " + juce::String (reduction, 1) + " DB", juce::dontSendNotification);
+        limiterLabel.setVisible (true);
+    }
+    else
+    {
+        limiterLabel.setVisible (false);
+    }
 }
 
 void MainComponent::paint (juce::Graphics& g)
@@ -1287,6 +1307,7 @@ void MainComponent::resized()
     masterBpmLabel.setBounds (top.removeFromRight (120).withSizeKeepingCentre (120, 28));
 
     auto status = bounds.removeFromBottom (metrics::statusBar).reduced (metrics::space4, 0);
+    limiterLabel.setBounds (status.removeFromRight (120));
     statusLabel.setBounds (status);
 
     auto content = bounds.reduced (metrics::space4, metrics::space4);

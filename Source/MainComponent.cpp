@@ -1802,7 +1802,7 @@ void MainComponent::soakStep (int second)
             line << "{\"stall\": {\"second\": " << second
                  << ", \"queueIndex\": " << index
                  << ", \"queueRunning\": " << (autoMixRunning ? "true" : "false")
-                 << ", \"queueTrack\": \"" << juce::File (queue.getTrack (index).path).getFileName() << "\
+                 << ", \"queueTrack\": \"" << juce::File (queue.getTrack (index).path).getFileName() << "\""
                  << ", \"transition\": " << static_cast<int> (engine.getTransitionState())
                  << ", \"planStart\": " << juce::String (plan.startSeconds, 2)
                  << ", \"transitionFired\": " << (transitionFired ? "true" : "false")

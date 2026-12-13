@@ -125,3 +125,80 @@ Open, in order:
 - key detection on a synthetic pad whose third sits only in a quiet high chord: at 48 kHz it reads the major where 44.1 kHz reads the minor. Both are near-ties on that material; a real track with a third in the low register is not affected. Now handled honestly rather than silently: when the third above the tonic is too weak to decide the mode, the key is reported as two candidates (`A maj 11B OR A min 8A`) with a `*` in the compact readout, and a second key within 0.05 of the winner is reported the same way. The 48 kHz pad now shows both; A min 8A and C maj 8B stay single answers.
 - drag and drop between the library and a deck cannot be photographed in a still capture; the `A` / `B` buttons are the same path and are visible.
 - not built yet: MIDI, recording, filters outside the rack, effects outside the rack, light theme, stems, and the v2 surfaces in DESIGN.md.
+
+## M1.10 status (13 December, waveform overview and zoom)
+
+The deck waveform is now a zoomed window that follows the playhead, eight seconds across by default and two to thirty with the wheel, with a whole-track strip along the bottom of the same well: played and unplayed peaks, the playhead, cue ticks, the loop region and an outline of the window. Clicking or dragging on either area seeks. Peaks went from 1024 to 16384 buckets per track so the zoomed window is not blocky on a long track.
+
+A still cannot show a wheel or a drag, so the capture stages the decks: deck A mid-track with three cues and a four-beat loop, deck B at 22% with two cues, and the capture waits an extra tick so the seeks have been rendered.
+
+Two defects the captures caught: every vertical mark was built as a rect at the origin and moved along x, so the clip cut grid lines, cue lines and both playheads to a stub; and the staged loop was placed from the position the deck publishes rather than the one it had just been sent to.
+
+## M1.11 status (13 December, MIDI)
+
+Any connected controller can drive the crossfader, both channel faders, the three EQ knobs per deck, play, the loop toggle and all eight hot cues per deck. The top bar has a MIDI LEARN button and a list of targets: arm learn, pick the control, move the knob or press the pad, and the binding is stored in `~/Library/Application Support/Blendy/midi.json`. One target never listens to two knobs and one knob never drives two controls; rebinding either replaces the old one. A controller's CUE button fires hot cue 1, which is the nearest thing to a cue point Blendy has, and that is what the target is named.
+
+MIDI arrives on the device's own thread and is handed to the message thread through a safe pointer, so nothing touches the UI from the MIDI thread. The harness mode `--midi` asserts resolution by channel, number and type, that pitch bend and unmatched messages are ignored, that rebinding replaces on both sides, that a controller sweeps a control's whole range and that an inverted binding flips it, and that the mapping survives a save and reload with every field intact.
+
+## M1.12 status (13 December, recording)
+
+RECORD in the top bar writes a 24-bit stereo wav at the device's sample rate into `~/Music/Blendy/`, named by the minute it started. It taps the buffer the device is playing, after the transition rack, so a recorded set is what was heard. Blocks that could not be buffered are counted and the count is reported when recording stops, rather than leaving a silent gap in the file.
+
+The harness mode `--record` writes two seconds of a known 440 Hz sine at -6 dBFS through the same writer chain, then reads the file back and asserts two channels, 48 kHz, 2.000 s, peak 0.5000 and no dropped blocks.
+
+## M1.13 status (13 December, cueing, trim and meters)
+
+Each deck has a PFL button: the cued deck reaches the headphone bus post-EQ and post-trim, before the channel fader and the crossfader. The headphone pair is built from a cue mix and a phones level. With one stereo output SPLIT sends master left and the cue mix right; with four or more outputs the master takes 1/2 and the headphones 3/4. With nothing cued the headphone side carries the master, so a split output is never left-only on first launch. Each deck also has a gain trim in front of the EQ and a level meter beside its fader.
+
+Measured by `--cue`: solo A 0.6568, solo B 0.6649; both playing with the crossfader hard on B and only A cued gives master 0.6649 and headphone 0.6568, each within 5% of the deck it should carry. Trim at -6 dB moves the level -6.00 dB. Split routing checked with a constant probe, including the first-launch case.
+
+## M1.14 status (13 December, master limiter)
+
+A limiter sits on the summed master at -0.3 dBFS, which is the buffer the device plays and the recorder writes. It is a look-ahead limiter: 72 samples at 48 kHz, which is 1.5 ms, and that is its whole latency. The latency is on the master path only, so the headphone bus is 1.5 ms ahead of the room; that is far below what anyone hears as a delay, and it is the price of not clamping transients. Its gain reduction appears in the status bar, numerically, only while it is reducing. There is no knob and no bypass.
+
+Measured by `--limiter`: a mix 6 dB over full scale (peak 2.000) comes out at 0.9661, exactly the ceiling, with -6.31 dB of reduction. The clamp still catches 7.5% of samples but by at most 0.056 dB, so it is rounding rather than the mechanism. Quiet material comes out bit-identical after the delay, the gain returns to unity within 100 ms of a burst ending, and two decks lifted 12 dB each still come out at 0.9661. Without look-ahead the same test clamped 27% of samples by up to 2.3 dB, which is why the 1.5 ms is paid.
+
+## M2.0 Auto-mix queue: the specification
+
+The queue is the feature the product rests on: he loads a run of tracks, presses one control, and Blendy plays them in order, firing the transition rack at a point in each track without him touching anything. Everything below is decided before any code is written, because the three questions it raises decide whether it feels like a DJ or like a shuffle button.
+
+### Where the transition starts
+
+**A fixed bar count before the end of the outgoing track.** Not outro detection, and not a manual marker in v1.
+
+- The queue's own length control is in bars: 4, 8 or 16, defaulting to **8 bars**. That length is the transition, and it is what the rack runs for, so the transition ends exactly when the outgoing track ends. Nothing is cut short and nothing is left playing under the new track.
+- The start is quantised to the outgoing track's beat grid: `start = duration - bars`, snapped to a beat boundary of that track, never earlier than 0.
+- Outro detection was rejected: on a file with no outro it either fires in the wrong place or refuses to fire, and it fails silently. A bar count is predictable, visible on the overview strip before it happens, and one number he can change.
+- A manual marker is the v2 override: hot cue 8, when set, becomes the mix-out point instead of the bar count. Not in v1, and the queue shows which rule each row used.
+
+### When the tempos disagree
+
+The incoming deck is synced to the outgoing one: `rate = outgoing BPM / incoming BPM`. The stretcher is the only thing that can do this and it is honest about its window, 0.75x to 1.5x.
+
+- Inside the window: the transition runs, and the queue row shows the ratio, e.g. `128.0 -> 124.0  0.97x`.
+- Outside the window: the queue does not silently play it at the limit. The row is marked as a tempo clash, the queue stops before it and says why, and he can either change the queue or press through, which plays at the nearest limit and says that it did.
+
+### When the keys disagree
+
+Keys are compared on the Camelot wheel. Compatible means the same code, a neighbour on the wheel (one number either way, same letter), or the relative pair (same number, other letter).
+
+- Compatible: the transition runs and the row shows both codes, e.g. `8A -> 8B`.
+- Incompatible: the transition still runs, because a key clash is a musical choice and not a mechanical failure, but the row carries a clash marker in `color.state.warn` and the status line names both keys. No automatic transposition in v1: shifting a track's pitch to fit is a bigger musical decision than a queue should make on its own.
+
+### What happens at the end of the queue
+
+The last track plays to its end and playback stops. The queue stays visible with the first row selected again, and the status line says the queue finished. It does not loop and it does not silently reload: a queue that restarts itself at 3 a.m. is a bug, not a feature.
+
+### What it looks like
+
+The bottom panel gains two tabs, `LIBRARY` and `QUEUE`. Same height, same rows, no new column and no change to the deck panels.
+
+- A queue row: position, title, BPM, key, the transition rule it will use (`8 BARS` or `CUE 8`), and its clash markers.
+- The row that is playing is marked in the accent colour, the next row is marked as next, played rows are dimmed.
+- Controls in the queue header: `ADD` (the selected library track), `REMOVE`, `UP`, `DOWN`, `CLEAR`, and `START` / `STOP`. Reordering is by buttons rather than drag: a queue is edited with one hand while the other is on the mixer, and a drag that lands one row off is worse than two clicks.
+- While the queue runs, the rack, the length buttons and the crossfader follow it: the same controls move, because the queue drives them rather than replacing them.
+
+### How it is verified
+
+- `blendy_selftest --queue`: the mix-out point for a known track and bar count lands on the beat and inside the track; a tempo ratio inside the window is applied and one outside it is refused with the reason; key compatibility is classified for same, neighbour, relative and clash; the queue advances, stops at the end, and refuses to skip a clash without being told to.
+- Captures at both sizes with a queue of four tracks, mid-transition, showing the playing row, the next row and the rack running.

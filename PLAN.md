@@ -313,3 +313,13 @@ Both ends of the range are measured, not assumed. At zero (`feedbackFloor`) ther
 `--echo`, exit 0: `{"echo": {"delayMsAt124Eighth": 241.94, "delayMsAt60Eighth": 500.00, "firstEchoSample": 12001, "expectedSample": 12000, "decayRatio": 0.485, "ceilingPeak": 2.0757, "ceilingTailSeconds": 10.25, "defaultTailSeconds": 2.25, "maxStep": 0.1142, "steppingPeak": 0.8721, "worstDryDifference": 0.00000000, "nsPerSample": 14.8, "delayMatchesTempo": true, "delayFollowsTempo": true, "echoOnTime": true, "decaysEachRepeat": true, "dryAtZeroMix": true, "ceilingDecays": true, "noClick": true, "feedbackFloor": true, "passed": true}}`.
 
 **Not in it:** the feedback ceiling is fixed at 0.85 and is not itself adjustable; there is no separate feedback for the cue effects; and a feedback change takes effect at the next block rather than being ramped, which at a knob's resolution is inaudible but is not the same as a ramp.
+
+## M3.7 Tap tempo
+
+The echo's tempo can be tapped instead of taken from the deck: a `TAP` button beside `DIVISION` in the ECHO group, with the tapped tempo under it (`128.0 BPM`) or `FOLLOWS DECK` when nothing has been tapped. Alt-click clears it. While a tapped tempo is in force it overrides the deck's tempo for the echo and for the cue echo, and the delay readout follows it.
+
+**The rule, in `TapTempo`.** The median of the last four intervals, not the mean, so one late or doubled tap does not move the answer. A gap longer than two seconds starts a new sequence, one tap is not a tempo, and the result is clamped to 60-200 BPM rather than refused.
+
+`--tap`, exit 0: `{"tap": {"bpmTwoTaps": 120.00, "steadyBpm": 150.00, "fastBpm": 200.00, "slowBpm": 60.00, "oneTapIsNotATempo": true, "twoTapsGive120": true, "steadyGives150": true, "strayTapIgnored": true, "pauseRestarts": true, "clampsAtTop": true, "clampsAtBottom": true, "resetClears": true, "passed": true}}`. The stray-tap case is the one that matters: four taps at 0.4 s and then a 0.52 s one still reads 150.0.
+
+**Not in it:** the tapped tempo is not saved between launches; there is no tap for the transition rack's own tempo, only the echo's; and a tap sequence needs two taps inside two seconds, which is standard but is worth knowing before the first tap looks broken.

@@ -37,12 +37,17 @@ public:
     /** Whether the headphones hear the effects too. */
     void setCueFx (bool on);
 
+    /** The tempo a tap sequence produced, and whether it is in force. */
+    void setTapTempo (double bpm, bool active);
+
     std::function<void (int)> onDivisionChanged;
     std::function<void (float)> onEchoMixChanged;
     std::function<void (float)> onFeedbackChanged;
     std::function<void (float)> onDecayChanged;
     std::function<void (float)> onReverbMixChanged;
     std::function<void (bool)> onCueFxToggled;
+    std::function<void()> onTap;
+    std::function<void()> onTapCleared;
 
 private:
     void refreshReadouts();
@@ -60,6 +65,8 @@ private:
     juce::Label feedbackLabel, feedbackValue;
     juce::Label decayLabel, decayValue, reverbMixLabel, reverbMixValue;
     juce::TextButton cueFxButton { "CUE FX" };
+    juce::TextButton tapButton { "TAP" };
+    juce::Label tapCaption;
     juce::Label cueFxCaption;
 
     int division = 1;

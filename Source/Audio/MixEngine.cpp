@@ -433,7 +433,12 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
     // The echo sits on the summed master, in front of the ceiling, so its repeats
     // go through the limiter like everything else. Its time follows whichever deck
     // the mixer is listening to, which is the deck the queue is playing.
-    echo.setTempo (decks[static_cast<size_t> (chooseMasterDeck())].getBpm());
+    // A tapped tempo wins over the deck's, because he tapped it on purpose.
+    const double tappedTempo = echoTempoOverrideAtomic.load (std::memory_order_relaxed);
+    const double echoTempo = tappedTempo > 0.0 ? tappedTempo
+                                               : decks[static_cast<size_t> (chooseMasterDeck())].getBpm();
+
+    echo.setTempo (echoTempo);
     echo.setMix (echoMixAtomic.load (std::memory_order_relaxed));
     echo.setDivision (echoDivisionAtomic.load (std::memory_order_relaxed));
     echo.setFeedback (echoFeedbackAtomic.load (std::memory_order_relaxed));
@@ -469,7 +474,7 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
     // above is untouched by this switch, which the harness checks sample for sample.
     if (cueValid && cueEffectsAtomic.load (std::memory_order_relaxed))
     {
-        cueEcho.setTempo (decks[static_cast<size_t> (chooseMasterDeck())].getBpm());
+        cueEcho.setTempo (echoTempo);
         cueEcho.setMix (echoMixAtomic.load (std::memory_order_relaxed));
         cueEcho.setDivision (echoDivisionAtomic.load (std::memory_order_relaxed));
         cueEcho.setFeedback (echoFeedbackAtomic.load (std::memory_order_relaxed));

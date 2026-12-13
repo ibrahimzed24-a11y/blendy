@@ -39,6 +39,7 @@ set(BLENDY_ENGINE_SOURCES
     Source/Audio/DeckFilter.cpp
     Source/Audio/DeckEcho.cpp
     Source/Audio/MasterReverb.cpp
+    Source/Audio/TapTempo.cpp
     Source/Audio/SignalsmithTimeStretch.cpp
     Source/Audio/TransitionRack.cpp
     Source/Audio/MixEngine.cpp

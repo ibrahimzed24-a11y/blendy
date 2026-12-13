@@ -481,6 +481,28 @@ MainComponent::MainComponent()
     fxView->onDivisionChanged = [this] (int division) { engine.setEchoDivision (division); };
     fxView->onEchoMixChanged = [this] (float mix) { engine.setEchoMix (mix); };
     fxView->onFeedbackChanged = [this] (float feedback) { engine.setEchoFeedback (feedback); };
+    fxView->onTap = [this]
+    {
+        tapTempo.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0);
+
+        if (! tapTempo.hasTempo())
+        {
+            setStatus ("TAP AGAIN TO SET THE ECHO TEMPO");
+            return;
+        }
+
+        const double bpm = tapTempo.getBpm();
+        engine.setEchoTempoOverride (bpm);
+        fxView->setTapTempo (bpm, true);
+        setStatus ("ECHO TEMPO TAPPED: " + juce::String (bpm, 1) + " BPM");
+    };
+    fxView->onTapCleared = [this]
+    {
+        tapTempo.reset();
+        engine.setEchoTempoOverride (0.0);
+        fxView->setTapTempo (0.0, false);
+        setStatus ("ECHO TEMPO FOLLOWS THE DECK");
+    };
     fxView->onDecayChanged = [this] (float seconds) { engine.setReverbDecay (seconds); };
     fxView->onReverbMixChanged = [this] (float mix) { engine.setReverbMix (mix); };
     fxView->onCueFxToggled = [this] (bool on)
@@ -1479,6 +1501,10 @@ void MainComponent::stageQueueForCapture()
     fxView->setReverbMix (0.25f);
     engine.setCueEffectsEnabled (true);
     fxView->setCueFx (true);
+
+    // A tapped tempo, so the still shows the tap readout doing something.
+    engine.setEchoTempoOverride (128.0);
+    fxView->setTapTempo (128.0, true);
     showTab (2);
 
     // The decks are still loading here, so the seek waits until the outgoing deck

@@ -21,6 +21,9 @@ constexpr int titleHeight = 16;
 constexpr int readoutWidth = 88;
 constexpr int readoutGap = 16;
 constexpr int groupGap = 32;
+// The tap button and its tempo caption sit inside the echo group, beside the
+// division they set the tempo for.
+constexpr int tapBlockWidth = metrics::space2 + 44 + 44;
 constexpr int knobRowHeight = labelHeight + knobSize + valueHeight;
 
 int groupWidth (int knobs, int readouts)
@@ -126,6 +129,28 @@ FxView::FxView()
     };
     addAndMakeVisible (cueFxButton);
 
+    tapButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+    tapButton.onClick = [this]
+    {
+        // Alt-click clears what the taps set, so a tapped tempo is not a one-way door.
+        if (juce::ModifierKeys::getCurrentModifiers().isAltDown())
+        {
+            if (onTapCleared != nullptr)
+                onTapCleared();
+        }
+        else if (onTap != nullptr)
+        {
+            onTap();
+        }
+    };
+    addAndMakeVisible (tapButton);
+
+    tapCaption.setFont (type::label());
+    tapCaption.setColour (juce::Label::textColourId, colour::textTertiary);
+    tapCaption.setJustificationType (juce::Justification::centred);
+    tapCaption.setText ("FOLLOWS DECK", juce::dontSendNotification);
+    addAndMakeVisible (tapCaption);
+
     cueFxCaption.setFont (type::label());
     cueFxCaption.setColour (juce::Label::textColourId, colour::textTertiary);
     cueFxCaption.setJustificationType (juce::Justification::centred);
@@ -136,6 +161,13 @@ FxView::FxView()
 }
 
 FxView::~FxView() = default;
+
+void FxView::setTapTempo (double bpm, bool active)
+{
+    tapCaption.setText (active && bpm > 0.0 ? juce::String (bpm, 1) + " BPM" : juce::String ("FOLLOWS DECK"),
+                        juce::dontSendNotification);
+    tapCaption.setColour (juce::Label::textColourId, active ? colour::textSecondary : colour::textTertiary);
+}
 
 void FxView::setCueFx (bool on)
 {
@@ -268,16 +300,16 @@ void FxView::paint (juce::Graphics& g)
     g.drawRoundedRectangle (bounds.toFloat().reduced (0.5f), metrics::radiusMedium, 1.0f);
 
     auto body = getLocalBounds().reduced (metrics::space3);
-    const int echoWidth = groupWidth (3, 2);
+    const int echoWidth = groupWidth (3, 1) + tapBlockWidth;
     const int reverbWidth = groupWidth (2, 1);
 
     auto echoArea = body.removeFromLeft (echoWidth);
     body.removeFromLeft (groupGap);
 
     paintGroup (g, echoArea, "ECHO", "BEAT-SYNCED, BEFORE THE LIMITER",
-                { "DELAY MS", "TEMPO BPM" },
-                { delaySeconds > 0.0 ? juce::String (juce::roundToInt (delaySeconds * 1000.0)) : juce::String ("--"),
-                  tempo > 0.0 ? juce::String (tempo, 1) : juce::String ("--") });
+                { "DELAY MS" },
+                { delaySeconds > 0.0 ? juce::String (juce::roundToInt (delaySeconds * 1000.0))
+                                     : juce::String ("--") });
 
     paintGroup (g, body.removeFromRight (reverbWidth), "REVERB",
                 "ON THE MASTER", { "TAIL S" }, { juce::String (decay, 1) });
@@ -286,7 +318,7 @@ void FxView::paint (juce::Graphics& g)
 void FxView::resized()
 {
     auto body = getLocalBounds().reduced (metrics::space3);
-    const int echoWidth = groupWidth (3, 2);
+    const int echoWidth = groupWidth (3, 1) + tapBlockWidth;
     const int reverbWidth = groupWidth (2, 1);
 
     // The shared toggle takes the strip between the groups, measured before either
@@ -315,6 +347,15 @@ void FxView::resized()
         };
 
         cell (row.removeFromLeft (cellWidth), first, firstLabel, firstValue);
+
+        if (&first == &divisionKnob)
+        {
+            // The tap button sits beside the division it sets the tempo for.
+            row.removeFromLeft (metrics::space2);
+            tapButton.setBounds (row.removeFromLeft (44).withSizeKeepingCentre (44, 22));
+            tapCaption.setBounds (row.removeFromLeft (44));
+        }
+
         row.removeFromLeft (metrics::space4);
         cell (row.removeFromLeft (cellWidth), second, secondLabel, secondValue);
 

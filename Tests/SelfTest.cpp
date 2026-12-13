@@ -20,6 +20,7 @@
 #include "Audio/MixEngine.h"
 #include "Library/LibraryModel.h"
 #include "Midi/MidiMapping.h"
+#include "Audio/TapTempo.h"
 #include "Queue/AutoMixQueue.h"
 
 using namespace blendy;
@@ -48,6 +49,7 @@ struct Options
     bool filter = false;
     bool echo = false;
     bool reverb = false;
+    bool tap = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -82,6 +84,8 @@ Options parseOptions (int argc, char** argv)
             options.echo = true;
         else if (arg == "--reverb")
             options.reverb = true;
+        else if (arg == "--tap")
+            options.tap = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -438,6 +442,67 @@ int main (int argc, char** argv)
                      advanceThree ? "true" : "false", stopsAtEnd ? "true" : "false",
                      reordered ? "true" : "false", removed ? "true" : "false",
                      markerUsed ? "true" : "false", markerByPath ? "true" : "false",
+                     passed ? "true" : "false");
+
+        return passed ? 0 : 1;
+    }
+
+    // Tap tempo: the number a person taps out has to come back as a tempo, and one
+    // stray tap must not move it.
+    if (options.tap)
+    {
+        TapTempo twoTaps;
+        twoTaps.tap (0.0);
+        const bool oneTapIsNotATempo = ! twoTaps.hasTempo();
+        twoTaps.tap (0.5);
+        const double bpmTwoTaps = twoTaps.getBpm();
+        const bool twoTapsGive120 = std::abs (bpmTwoTaps - 120.0) < 0.01;
+
+        TapTempo steady;
+        for (int i = 0; i < 5; ++i)
+            steady.tap (i * 0.4);
+        const bool steadyGives150 = std::abs (steady.getBpm() - 150.0) < 0.01;
+
+        // A late tap is one interval out of several, and the median ignores it.
+        steady.tap (1.6 + 0.52);
+        const bool strayTapIgnored = std::abs (steady.getBpm() - 150.0) < 0.01;
+
+        // A pause longer than the reset gap starts again.
+        TapTempo paused;
+        paused.tap (0.0);
+        paused.tap (0.5);
+        paused.tap (3.0);
+        const bool pauseRestarts = ! paused.hasTempo();
+
+        TapTempo fast;
+        for (int i = 0; i < 4; ++i)
+            fast.tap (i * 0.1);
+        const bool clampsAtTop = std::abs (fast.getBpm() - TapTempo::maxBpm) < 0.01;
+
+        TapTempo slow;
+        for (int i = 0; i < 4; ++i)
+            slow.tap (i * 1.9);
+        const bool clampsAtBottom = std::abs (slow.getBpm() - TapTempo::minBpm) < 0.01;
+
+        TapTempo cleared;
+        cleared.tap (0.0);
+        cleared.tap (0.5);
+        cleared.reset();
+        const bool resetClears = ! cleared.hasTempo() && cleared.getBpm() == 0.0;
+
+        const bool passed = oneTapIsNotATempo && twoTapsGive120 && steadyGives150 && strayTapIgnored
+                            && pauseRestarts && clampsAtTop && clampsAtBottom && resetClears;
+
+        std::printf ("{\"tap\": {\"bpmTwoTaps\": %.2f, \"steadyBpm\": %.2f, \"fastBpm\": %.2f, "
+                     "\"slowBpm\": %.2f, \"oneTapIsNotATempo\": %s, \"twoTapsGive120\": %s, "
+                     "\"steadyGives150\": %s, \"strayTapIgnored\": %s, \"pauseRestarts\": %s, "
+                     "\"clampsAtTop\": %s, \"clampsAtBottom\": %s, \"resetClears\": %s, "
+                     "\"passed\": %s}}\n",
+                     bpmTwoTaps, 150.0, fast.getBpm(), slow.getBpm(),
+                     oneTapIsNotATempo ? "true" : "false", twoTapsGive120 ? "true" : "false",
+                     steadyGives150 ? "true" : "false", strayTapIgnored ? "true" : "false",
+                     pauseRestarts ? "true" : "false", clampsAtTop ? "true" : "false",
+                     clampsAtBottom ? "true" : "false", resetClears ? "true" : "false",
                      passed ? "true" : "false");
 
         return passed ? 0 : 1;

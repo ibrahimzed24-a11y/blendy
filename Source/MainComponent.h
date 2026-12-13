@@ -11,6 +11,7 @@
 #include "Audio/MixEngine.h"
 #include "Library/LibraryModel.h"
 #include "Midi/MidiMapping.h"
+#include "Audio/TapTempo.h"
 #include "Queue/AutoMixQueue.h"
 #include "UI/FxView.h"
 #include "UI/QueueView.h"
@@ -129,6 +130,7 @@ private:
     std::unique_ptr<QueueView> queueView;
     std::unique_ptr<FxView> fxView;
     AutoMixQueue queue;
+    TapTempo tapTempo;
     juce::TextButton libraryTab { "LIBRARY" };
     juce::TextButton queueTab { "QUEUE" };
     juce::TextButton fxTab { "FX" };

@@ -343,3 +343,14 @@ The two groups are separated by the same `size.hairline` rule the readouts use, 
 | `TAIL S` | `2.3` | the measured tail at the fixed feedback, from the harness |
 
 Before a track has a tempo the figures read `--` in `color.text.tertiary`, never a stale number.
+
+## 18. The record control while it records
+
+RECORD is the leftmost control in the top bar. It is a toggle: pressing it starts the master to a WAV file, pressing it again stops and writes the file closed. While it records it does not read RECORD, it reads `STOP` and the running length in minutes and seconds, for example `STOP 0:12`.
+
+Rules that keep it readable at 1180 wide:
+
+- The length is the count of samples that actually reached the file, divided by the rate, so the number on the button is the number in the file. It ticks once a second, not thirty times, because the seconds field is what a performer reads.
+- The button keeps its 88 px slot and its toggle colour, so the top bar does not reflow when a recording starts. `STOP 0:12` is the longest text it ever holds and it fits that slot at the label size.
+- The status line underneath carries the file name, the rate and the bit depth while recording, then the saved name, the length and the size when it stops.
+- The file is always the master, after the limiter and before the headphone routing, so the recording is what the room heard.

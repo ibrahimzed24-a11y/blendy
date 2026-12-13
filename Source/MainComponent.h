@@ -30,6 +30,8 @@ public:
     /** The recorder taps the same buffer the device is playing. */
     std::atomic<juce::AudioFormatWriter::ThreadedWriter*> writer { nullptr };
     std::atomic<int> droppedBlocks { 0 };
+    /** Samples actually handed to the file, so the running length matches it. */
+    std::atomic<juce::int64> samplesWritten { 0 };
 
     void prepareToPlay (int samplesPerBlockExpected, double sampleRate) override;
     void releaseResources() override;
@@ -173,6 +175,7 @@ private:
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> recorderWriter;
     juce::File recordingFile;
     juce::int64 recordingStartMs = 0;
+    double recordingRate = 48000.0;
 
     juce::TextButton midiLearnButton { "MIDI LEARN" };
     juce::ComboBox midiTargetBox;

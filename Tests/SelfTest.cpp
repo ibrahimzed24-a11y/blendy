@@ -1566,7 +1566,246 @@ int main (int argc, char** argv)
                      rightLength ? "true" : "false", levelRight ? "true" : "false",
                      droppedBlocks, passed ? "true" : "false");
 
-        return passed ? 0 : 1;
+        const bool basicPassed = passed;
+
+        // ---- 2. A real transition, recorded through the same writer path -------
+        // Two synthetic decks, eight beats of transition at 128 BPM (3.750 s), with a
+        // second of each side either end. Every master block that goes to the file is
+        // kept as a reference, so the file is compared against what the master was
+        // actually doing rather than against a level that merely looks right.
+        constexpr double setRate = 48000.0;
+        constexpr int setBlock = 256;
+        constexpr double setBpm = 128.0;
+        constexpr int setBeats = 8;
+        const double setTransitionSeconds = setBeats * 60.0 / setBpm;
+
+        auto setTrackA = makeSyntheticTrack (setBpm, 9, false, 14.0, setRate);
+        auto setTrackB = makeSyntheticTrack (setBpm, 2, true, 14.0, setRate);
+
+        TrackInfo setInfoA;
+        setInfoA.title = "Synthetic A";
+        setInfoA.bpm = setBpm;
+        setInfoA.bpmConfidence = 1.0;
+        setInfoA.durationSeconds = setTrackA.getNumSamples() / setRate;
+        setInfoA.sampleRate = setRate;
+        setInfoA.numChannels = 2;
+
+        TrackInfo setInfoB = setInfoA;
+        setInfoB.title = "Synthetic B";
+
+        auto makeSetTrack = [] (juce::AudioBuffer<float>&& audio, const TrackInfo& info)
+        {
+            auto loaded = std::make_shared<Deck::LoadedTrack>();
+            loaded->audio = std::make_shared<juce::AudioBuffer<float>> (std::move (audio));
+            loaded->info = info;
+            loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+            loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+            return loaded;
+        };
+
+        MixEngine setEngine;
+        setEngine.prepare (setRate, setBlock);
+        setEngine.deck (0).setTrack (makeSetTrack (std::move (setTrackA), setInfoA));
+        setEngine.deck (1).setTrack (makeSetTrack (std::move (setTrackB), setInfoB));
+        setEngine.setTransitionBeats (setBeats);
+        setEngine.setRackMode (0);
+        setEngine.setCrossfader (0.0f);
+        setEngine.deck (0).setPlaying (true);
+        setEngine.deck (1).setPlaying (true);
+
+        const int preroll = static_cast<int> (1.0 * setRate);
+        const int setBlocks = static_cast<int> (std::ceil ((1.0 + setTransitionSeconds + 1.0) * setRate
+                                                           / static_cast<double> (setBlock)));
+        const int setSamples = setBlocks * setBlock;
+        const double setSeconds = static_cast<double> (setSamples) / setRate;
+
+        const juce::File setFile = outDir.getChildFile ("record-set.wav");
+        setFile.deleteFile();
+
+        juce::TimeSliceThread setThread ("blendy-record-set");
+        setThread.startThread();
+
+        juce::AudioBuffer<float> reference (2, setSamples);
+        reference.clear();
+
+        bool setWrote = false;
+        int setDrops = 0;
+
+        {
+            std::unique_ptr<juce::FileOutputStream> stream (setFile.createOutputStream());
+
+            if (stream != nullptr)
+            {
+                juce::WavAudioFormat setFormat;
+                auto* setWriter = setFormat.createWriterFor (stream.get(), setRate, 2, 24, {}, 0);
+
+                if (setWriter != nullptr)
+                {
+                    stream.release();
+
+                    juce::AudioFormatWriter::ThreadedWriter threaded (setWriter, setThread,
+                                                                     static_cast<int> (setRate * 4.0));
+
+                    juce::AudioBuffer<float> setBlockBuffer (2, setBlock);
+                    bool armed = false;
+                    int written = 0;
+
+                    while (written < setSamples)
+                    {
+                        const int thisBlock = juce::jmin (setBlock, setSamples - written);
+
+                        if (! armed && written >= preroll)
+                        {
+                            setEngine.startTransition();
+                            armed = true;
+                        }
+
+                        setEngine.render (setBlockBuffer, thisBlock);
+
+                        for (int ch = 0; ch < 2; ++ch)
+                            reference.copyFrom (ch, written, setBlockBuffer, ch, 0, thisBlock);
+
+                        if (! threaded.write (setBlockBuffer.getArrayOfReadPointers(), thisBlock))
+                            ++setDrops;
+
+                        written += thisBlock;
+                    }
+
+                    setWrote = true;
+                }
+            }
+        }
+
+        setThread.stopThread (2000);
+
+        juce::AudioFormatManager setFormats;
+        setFormats.registerBasicFormats();
+
+        std::unique_ptr<juce::AudioFormatReader> setReader (setFormats.createReaderFor (setFile));
+
+        const bool setReadable = setReader != nullptr;
+        const bool setTwoChannels = setReadable && setReader->numChannels == 2;
+        const bool setRightRate = setReadable && std::abs (setReader->sampleRate - setRate) < 1.0;
+        const bool setRightLength = setReadable && setReader->lengthInSamples == setSamples;
+
+        juce::AudioBuffer<float> recorded (2, setSamples);
+        recorded.clear();
+
+        if (setReadable)
+            setReader->read (&recorded, 0, setSamples, 0, true, true);
+
+        const float setPeak = recorded.getMagnitude (0, setSamples);
+        const float setCeiling = juce::Decibels::decibelsToGain (MasterLimiter::ceilingDb);
+
+        int setClipped = 0;
+        double maxDifference = 0.0;
+        double squares = 0.0;
+
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            const auto* rec = recorded.getReadPointer (ch);
+            const auto* ref = reference.getReadPointer (ch);
+
+            for (int i = 0; i < setSamples; ++i)
+            {
+                const double value = static_cast<double> (rec[i]);
+                squares += value * value;
+                maxDifference = juce::jmax (maxDifference, std::abs (value - static_cast<double> (ref[i])));
+
+                if (std::abs (value) >= 0.999)
+                    ++setClipped;
+            }
+        }
+
+        const double setRms = std::sqrt (squares / (2.0 * setSamples));
+
+        // Window by window the file has to match the master's own level, so a file
+        // that is half the length, silent, or a different take cannot pass.
+        const int windows = 12;
+        const int windowSamples = setSamples / windows;
+        double worstWindowDb = 0.0;
+
+        for (int w = 0; w < windows; ++w)
+        {
+            double fileSquares = 0.0;
+            double refSquares = 0.0;
+
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const auto* rec = recorded.getReadPointer (ch);
+                const auto* ref = reference.getReadPointer (ch);
+
+                for (int i = w * windowSamples; i < (w + 1) * windowSamples; ++i)
+                {
+                    fileSquares += static_cast<double> (rec[i]) * rec[i];
+                    refSquares += static_cast<double> (ref[i]) * ref[i];
+                }
+            }
+
+            const double fileRms = std::sqrt (fileSquares / (2.0 * windowSamples));
+            const double refRms = std::sqrt (refSquares / (2.0 * windowSamples));
+
+            if (refRms > 1.0e-6)
+                worstWindowDb = juce::jmax (worstWindowDb,
+                                            std::abs (20.0 * std::log10 (juce::jmax (1.0e-9, fileRms / refRms))));
+        }
+
+        // The transition itself: the first half second is deck A alone, the last half
+        // second is deck B alone, and both are audible in the file.
+        auto rmsOf = [&recorded] (int from, int count)
+        {
+            double sum = 0.0;
+
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const auto* data = recorded.getReadPointer (ch);
+
+                for (int i = from; i < from + count; ++i)
+                    sum += static_cast<double> (data[i]) * data[i];
+            }
+
+            return std::sqrt (sum / (2.0 * count));
+        };
+
+        const int halfSecond = static_cast<int> (0.5 * setRate);
+        const double rmsHead = rmsOf (0, halfSecond);
+        const double rmsTail = rmsOf (setSamples - halfSecond, halfSecond);
+        const bool bothSidesAudible = rmsHead > 0.01 && rmsTail > 0.01;
+
+        const bool setNotSilent = setRms > 0.01;
+        const bool setUnderCeiling = setPeak <= setCeiling + 1.0e-4f;
+        const bool setNoClipping = setClipped == 0;
+        const bool setMatchesMaster = maxDifference < 1.0e-5;
+        const bool setWindowsMatch = worstWindowDb < 0.05;
+        const bool setNoDrops = setDrops == 0;
+
+        const bool setPassed = setWrote && setFile.existsAsFile() && setReadable && setTwoChannels
+                               && setRightRate && setRightLength && setNotSilent && setUnderCeiling
+                               && setNoClipping && setMatchesMaster && setWindowsMatch
+                               && bothSidesAudible && setNoDrops;
+
+        std::printf ("{\"recordSet\": {\"wrote\": %s, \"bytes\": %lld, \"sampleRate\": %.0f, "
+                     "\"channels\": %d, \"samples\": %lld, \"seconds\": %.3f, \"expectedSeconds\": %.3f, "
+                     "\"transitionSeconds\": %.3f, \"peak\": %.4f, \"ceiling\": %.4f, \"rms\": %.4f, "
+                     "\"clippedSamples\": %d, \"maxDifferenceFromMaster\": %.9f, \"worstWindowDb\": %.4f, "
+                     "\"headRms\": %.4f, \"tailRms\": %.4f, \"droppedBlocks\": %d, "
+                     "\"rightRate\": %s, \"rightLength\": %s, \"notSilent\": %s, \"underCeiling\": %s, "
+                     "\"noClipping\": %s, \"matchesMaster\": %s, \"windowsMatch\": %s, "
+                     "\"bothSidesAudible\": %s, \"passed\": %s}}\n",
+                     setWrote ? "true" : "false", static_cast<long long> (setFile.getSize()),
+                     setReadable ? setReader->sampleRate : 0.0,
+                     setReadable ? static_cast<int> (setReader->numChannels) : 0,
+                     setReadable ? static_cast<long long> (setReader->lengthInSamples) : 0LL,
+                     setReadable ? static_cast<double> (setReader->lengthInSamples) / setRate : 0.0,
+                     setSeconds, setTransitionSeconds, setPeak, setCeiling, setRms, setClipped,
+                     maxDifference, worstWindowDb, rmsHead, rmsTail, setDrops,
+                     setRightRate ? "true" : "false", setRightLength ? "true" : "false",
+                     setNotSilent ? "true" : "false", setUnderCeiling ? "true" : "false",
+                     setNoClipping ? "true" : "false", setMatchesMaster ? "true" : "false",
+                     setWindowsMatch ? "true" : "false", bothSidesAudible ? "true" : "false",
+                     setPassed ? "true" : "false");
+
+        return (basicPassed && setPassed) ? 0 : 1;
     }
 
     // MIDI: a message goes in, a target comes out. No device, no GUI, so this is

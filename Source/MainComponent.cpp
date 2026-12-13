@@ -171,8 +171,12 @@ void MixEngineSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
     engine.render (buffer, cue, info.numSamples);
 
     if (auto* active = writer.load (std::memory_order_acquire))
-        if (! active->write (buffer.getArrayOfReadPointers(), info.numSamples))
+    {
+        if (active->write (buffer.getArrayOfReadPointers(), info.numSamples))
+            samplesWritten.fetch_add (info.numSamples, std::memory_order_relaxed);
+        else
             droppedBlocks.fetch_add (1, std::memory_order_relaxed);
+    }
 
     const int deviceChannels = info.buffer->getNumChannels();
     const float phonesGain = juce::Decibels::decibelsToGain (engine.getPhonesLevelDb());
@@ -570,10 +574,25 @@ MainComponent::MainComponent()
         sourcePlayer.setSource (engineSource.get());
         deviceManager.addAudioCallback (&sourcePlayer);
 
+        // The engine and the recording both run at 48 kHz: the device is asked for
+        // it, and if it cannot give it the file is written at whatever the device
+        // does run at, which the status line then says.
         if (auto* device = deviceManager.getCurrentAudioDevice())
+        {
+            if (std::abs (device->getCurrentSampleRate() - 48000.0) > 1.0)
+            {
+                auto setup = deviceManager.getAudioDeviceSetup();
+                setup.sampleRate = 48000.0;
+
+                if (deviceManager.setAudioDeviceSetup (setup, true).isEmpty())
+                    device = deviceManager.getCurrentAudioDevice();
+            }
+
             deviceDescription = device->getName() + "  "
                               + juce::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz  "
                               + juce::String (device->getCurrentBufferSizeSamples()) + " frames";
+        }
+
         setStatus (deviceDescription);
     }
 
@@ -891,6 +910,7 @@ void MainComponent::startRecording()
 
     auto* device = deviceManager.getCurrentAudioDevice();
     const double sampleRate = device->getCurrentSampleRate();
+    recordingRate = sampleRate;
 
     const juce::File folder (recordingFolder());
     folder.createDirectory();
@@ -923,11 +943,13 @@ void MainComponent::startRecording()
     recorderWriter = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (writer, recorderThread,
                                                                                static_cast<int> (sampleRate * 4.0));
     engineSource->droppedBlocks.store (0, std::memory_order_relaxed);
+    engineSource->samplesWritten.store (0, std::memory_order_relaxed);
     engineSource->writer.store (recorderWriter.get(), std::memory_order_release);
 
     recordingStartMs = juce::Time::currentTimeMillis();
-    recordButton.setButtonText ("STOP");
-    setStatus ("RECORDING TO " + recordingFile.getFileName().toUpperCase());
+    recordButton.setButtonText ("STOP 0:00");
+    setStatus ("RECORDING TO " + recordingFile.getFileName().toUpperCase() + "  "
+               + juce::String (sampleRate / 1000.0, 1) + " KHZ  24 BIT");
 }
 
 void MainComponent::stopRecording()
@@ -940,7 +962,12 @@ void MainComponent::stopRecording()
     if (recordingFile.existsAsFile())
     {
         const auto bytes = recordingFile.getSize();
-        const double seconds = juce::jmax (0.0, (juce::Time::currentTimeMillis() - recordingStartMs) / 1000.0);
+        // The length comes from the samples that reached the file, not from the
+        // clock, so the number on screen is the number in the file.
+        const double seconds = engineSource != nullptr
+                               ? static_cast<double> (engineSource->samplesWritten.load (std::memory_order_relaxed))
+                                 / juce::jmax (1.0, recordingRate)
+                               : juce::jmax (0.0, (juce::Time::currentTimeMillis() - recordingStartMs) / 1000.0);
 
         const int dropped = engineSource != nullptr ? engineSource->droppedBlocks.load (std::memory_order_relaxed) : 0;
 
@@ -1520,6 +1547,14 @@ void MainComponent::stageQueueForCapture()
 
         handleMidiOnMessageThread (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100));
     }
+    // A real recording, so the still shows the button carrying a running length and
+    // the status line naming the file and its rate. Nothing is faked here: the
+    // device renders and the writer writes.
+    std::printf ("audio: %s\n", deviceDescription.isEmpty() ? "none" : deviceDescription.toRawUTF8());
+
+    if (deviceOpen && recorderWriter == nullptr)
+        startRecording();
+
     showTab (2);
 
     // The decks are still loading here, so the seek waits until the outgoing deck
@@ -1701,6 +1736,16 @@ void MainComponent::timerCallback()
 
     libraryView->tick();
     driveAutoMix();
+
+    // While it records, the button carries the running length, counted from the
+    // samples that actually reached the file.
+    if (recorderWriter != nullptr && engineSource != nullptr)
+    {
+        const auto total = static_cast<int> (engineSource->samplesWritten.load (std::memory_order_relaxed)
+                                             / juce::jmax (1.0, recordingRate));
+        recordButton.setButtonText ("STOP " + juce::String (total / 60) + ":"
+                                    + juce::String (total % 60).paddedLeft ('0', 2));
+    }
 
     const float reduction = engine.getLimiterReductionDb();
 

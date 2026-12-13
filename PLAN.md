@@ -357,3 +357,21 @@ The list, with its pinned numbers: 0 deck A play, 1 deck A cue, 2 deck B play, 3
 **A second message in the still.** The capture binds a note, channel 1 note 60, to CUE FX and injects it through the same handler, so the still shows the toggle going from lit to unlit next to the filter moving under the control change. Two real messages, two visible moves.
 
 **Not in it:** CUE FX is a trigger only, so a fader or a knob bound to it flips it on every message rather than following the value; and the list is still the way in, with no learn by touching a control.
+
+## M3.10 Record the set
+
+RECORD in the top bar was already wired to a real master tap, and that has not changed: it starts and stops a 24-bit WAV of the master, after the limiter and before the headphone routing. Three things were missing and are now in.
+
+**The running length.** The button reads `STOP` and the length while it records, counted from the samples that actually reached the file rather than from the clock, so the number on screen is the number in the file. `MixEngineSource` counts the samples it writes; the 30 Hz timer formats them.
+
+**48 kHz.** The device is asked for 48 kHz at startup if it opened at anything else. If the device cannot give it, the file is written at whatever the device does run at, and the status line says the rate, so a 44.1 kHz interface never produces a file that claims to be 48.
+
+**A set recorded end to end, measured against the master.** `--record` now does two things. The first is the old writer check. The second is `recordSet`: two synthetic decks, eight beats of transition at 128 BPM, one second of each side either end, rendered block by block through `MixEngine` with every master block kept as a reference. The transition is 3.750 s and the file is 5.755 s, which is 1.000 s of deck A, 3.750 s of transition, and 1.000 s of deck B, rounded up to whole blocks.
+
+`recordSet`, exit 0: `{"recordSet": {"wrote": true, "bytes": 1657448, "sampleRate": 48000, "channels": 2, "samples": 276224, "seconds": 5.755, "expectedSeconds": 5.755, "transitionSeconds": 3.750, "peak": 0.9358, "ceiling": 0.9661, "rms": 0.1415, "clippedSamples": 0, "maxDifferenceFromMaster": 0.000000119, "worstWindowDb": 0.0000, "headRms": 0.1536, "tailRms": 0.1294, "droppedBlocks": 0, "rightRate": true, "rightLength": true, "notSilent": true, "underCeiling": true, "noClipping": true, "matchesMaster": true, "windowsMatch": true, "bothSidesAudible": true, "passed": true}}`
+
+What each number means. `maxDifferenceFromMaster` is the largest difference between the file and the master block that was written to it, over every sample: 1.19e-7, which is one step of 24-bit, so the file is the master and not merely similar to it. `worstWindowDb` is the largest level difference between the file and the master over twelve windows: 0.0000 dB, so a silent, half-length or different take fails. `peak` 0.9358 is under the limiter ceiling of 0.9661 (-0.3 dBFS) and `clippedSamples` is 0, so nothing is at full scale. `headRms` and `tailRms` both non-zero means the recorded set really does contain deck A at the start and deck B at the end.
+
+**The still shows it running.** The capture starts a real recording, so the still carries the live length on the button and the file name, rate and depth on the status line. The capture prints the audio device it got, so a runner with no device says so instead of showing an empty button.
+
+**Not in it:** no separate file per deck, only the master; no recording of the headphones or the cue bus; no automatic splitting on transition; the file is 24-bit WAV only, with no choice of format or bit depth; and the recording is not listed in the app afterwards, so the folder is the only way back to it.

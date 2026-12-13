@@ -52,6 +52,9 @@ void Deck::prepare (double newSampleRate, int maxBlockSize)
     }
 
     updateCoefficients (true);
+
+    filter.prepare (engineSampleRate);
+    filter.reset();
 }
 
 void Deck::reset() noexcept
@@ -83,6 +86,8 @@ void Deck::setTrack (std::shared_ptr<const LoadedTrack> newTrack)
 
     if (stretch != nullptr)
         stretch->reset();
+
+    filter.reset();
 
     if (newTrack != nullptr)
     {
@@ -124,6 +129,12 @@ void Deck::setTrimDb (float db) noexcept
 void Deck::setGainDb (float db) noexcept
 {
     gainDb.store (juce::jlimit (minGainDb, maxGainDb, db), std::memory_order_relaxed);
+}
+
+void Deck::setFilterAmount (float bipolar) noexcept
+{
+    filterAmount.store (juce::jlimit (-DeckFilter::maxAmount, DeckFilter::maxAmount, bipolar),
+                        std::memory_order_relaxed);
 }
 
 void Deck::setEqDb (int band, float db) noexcept
@@ -257,6 +268,8 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
 
     for (int band = 0; band < numEqBands; ++band)
         eqSmoother[band].setTargetValue (eqDb[band].load (std::memory_order_relaxed));
+
+    filter.setAmount (filterAmount.load (std::memory_order_relaxed));
 
     if (! playing.load (std::memory_order_relaxed) && ! isScrubbing)
     {
@@ -401,6 +414,10 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
             left = eqFilters[band][0].processSample (left);
             right = eqFilters[band][1].processSample (right);
         }
+
+        // The performance filter sits after the EQ and in front of the fader, so the
+        // meter shows what the filter lets through.
+        filter.processSample (left, right);
 
         const float gain = gainSmoother.getNextValue();
         outL[i] = left * gain;

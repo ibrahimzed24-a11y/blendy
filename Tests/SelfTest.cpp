@@ -45,6 +45,7 @@ struct Options
     bool cue = false;
     bool limiter = false;
     bool queue = false;
+    bool filter = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -73,6 +74,8 @@ Options parseOptions (int argc, char** argv)
             options.limiter = true;
         else if (arg == "--queue")
             options.queue = true;
+        else if (arg == "--filter")
+            options.filter = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -430,6 +433,156 @@ int main (int argc, char** argv)
                      reordered ? "true" : "false", removed ? "true" : "false",
                      markerUsed ? "true" : "false", markerByPath ? "true" : "false",
                      passed ? "true" : "false");
+
+        return passed ? 0 : 1;
+    }
+
+    // The performance filter: one bipolar control per deck. The numbers are the
+    // response at named frequencies, the bypass error at the centre, what a hard
+    // knob step does to the waveform, and the cost per sample.
+    if (options.filter)
+    {
+        constexpr double rate = 48000.0;
+
+        auto measureGainDb = [] (DeckFilter& filter, double hz, double seconds)
+        {
+            const int total = static_cast<int> (seconds * rate);
+            const int settle = total / 2;
+
+            double inputSquares = 0.0;
+            double outputSquares = 0.0;
+
+            for (int i = 0; i < total; ++i)
+            {
+                const auto value = static_cast<float> (0.5 * std::sin (juce::MathConstants<double>::twoPi * hz * i / rate));
+                float left = value;
+                float right = value;
+
+                filter.processSample (left, right);
+
+                if (i >= settle)
+                {
+                    inputSquares += static_cast<double> (value) * value;
+                    outputSquares += static_cast<double> (left) * left;
+                }
+            }
+
+            const double inputRms = std::sqrt (inputSquares / (total - settle));
+            const double outputRms = std::sqrt (outputSquares / (total - settle));
+
+            return outputRms > 0.0 ? 20.0 * std::log10 (outputRms / inputRms) : -120.0;
+        };
+
+        DeckFilter bypass;
+        bypass.prepare (rate);
+        bypass.setAmount (0.0f);
+        const double bypassDb = measureGainDb (bypass, 1000.0, 1.0);
+        const bool bypassTransparent = std::abs (bypassDb) < 0.05;
+
+        DeckFilter lowPass;
+        lowPass.prepare (rate);
+        lowPass.setAmount (-0.5f);
+        const double lowPass8kDb = measureGainDb (lowPass, 8000.0, 1.0);
+        const double lowPass200Db = measureGainDb (lowPass, 200.0, 1.0);
+        const bool lowPassCutsHighs = lowPass8kDb < -10.0 && std::abs (lowPass200Db) < 2.0;
+
+        DeckFilter highPass;
+        highPass.prepare (rate);
+        highPass.setAmount (0.5f);
+        const double highPass200Db = measureGainDb (highPass, 200.0, 1.0);
+        const double highPass8kDb = measureGainDb (highPass, 8000.0, 1.0);
+        const bool highPassCutsLows = highPass200Db < -10.0 && std::abs (highPass8kDb) < 2.0;
+
+        // Full travel at full scale: no blow-up, no NaN.
+        float extremePeak = 0.0f;
+        bool extremeFinite = true;
+
+        for (float amount : { -1.0f, 1.0f })
+        {
+            DeckFilter extreme;
+            extreme.prepare (rate);
+            extreme.setAmount (amount);
+
+            for (int i = 0; i < static_cast<int> (rate); ++i)
+            {
+                const auto value = static_cast<float> (0.9 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate));
+                float left = value;
+                float right = value;
+
+                extreme.processSample (left, right);
+
+                if (! std::isfinite (left) || ! std::isfinite (right))
+                    extremeFinite = false;
+
+                extremePeak = juce::jmax (extremePeak, std::abs (left), std::abs (right));
+            }
+        }
+
+        const bool extremesStable = extremeFinite && extremePeak < 1.2f;
+
+        // A hard knob step must not produce a click: the largest sample-to-sample
+        // jump stays in the range a 1 kHz sine of that amplitude produces.
+        DeckFilter stepping;
+        stepping.prepare (rate);
+        stepping.setAmount (0.0f);
+
+        float maxStep = 0.0f;
+        float previous = 0.0f;
+        bool firstSample = true;
+
+        for (int i = 0; i < static_cast<int> (rate); ++i)
+        {
+            if (i == static_cast<int> (rate / 4))
+                stepping.setAmount (0.8f);
+
+            const auto value = static_cast<float> (0.5 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate));
+            float left = value;
+            float right = value;
+
+            stepping.processSample (left, right);
+
+            if (! firstSample)
+                maxStep = juce::jmax (maxStep, std::abs (left - previous));
+
+            previous = left;
+            firstSample = false;
+        }
+
+        const bool noClick = maxStep < 0.2f;
+
+        // Cost: a sweep is the expensive case, a held corner the normal one.
+        DeckFilter timing;
+        timing.prepare (rate);
+        timing.setAmount (-0.4f);
+
+        const auto startTicks = juce::Time::getHighResolutionTicks();
+        const int timedSamples = static_cast<int> (rate) * 2;
+
+        for (int i = 0; i < timedSamples; ++i)
+        {
+            const auto value = static_cast<float> (std::sin (juce::MathConstants<double>::twoPi * 440.0 * i / rate));
+            float left = value;
+            float right = value;
+
+            timing.processSample (left, right);
+        }
+
+        const auto elapsed = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - startTicks);
+        const double nsPerSample = elapsed * 1.0e9 / timedSamples;
+
+        const bool passed = bypassTransparent && lowPassCutsHighs && highPassCutsLows && extremesStable
+                            && noClick;
+
+        std::printf ("{\"filter\": {\"bypassDb\": %.4f, \"lowPass8kDb\": %.2f, \"lowPass200Db\": %.2f, "
+                     "\"highPass200Db\": %.2f, \"highPass8kDb\": %.2f, \"extremePeak\": %.4f, "
+                     "\"maxStep\": %.4f, \"nsPerSample\": %.1f, "
+                     "\"bypassTransparent\": %s, \"lowPassCutsHighs\": %s, \"highPassCutsLows\": %s, "
+                     "\"extremesStable\": %s, \"noClick\": %s, \"passed\": %s}}\n",
+                     bypassDb, lowPass8kDb, lowPass200Db, highPass200Db, highPass8kDb, extremePeak,
+                     maxStep, nsPerSample,
+                     bypassTransparent ? "true" : "false", lowPassCutsHighs ? "true" : "false",
+                     highPassCutsLows ? "true" : "false", extremesStable ? "true" : "false",
+                     noClick ? "true" : "false", passed ? "true" : "false");
 
         return passed ? 0 : 1;
     }

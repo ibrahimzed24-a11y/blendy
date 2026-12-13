@@ -1,6 +1,8 @@
 #pragma once
 
 #include <juce_audio_basics/juce_audio_basics.h>
+
+#include "Audio/DeckFilter.h"
 #include <juce_dsp/juce_dsp.h>
 
 #include <array>
@@ -56,6 +58,10 @@ public:
     /** Peak of this block's output, for the deck meter. */
     float getPeakLevel() const noexcept { return publishedPeak.load (std::memory_order_relaxed); }
     void setEqDb (int band, float db) noexcept;
+
+    /** The performance filter: -1 low-pass, 0 bypass, +1 high-pass. */
+    void setFilterAmount (float bipolar) noexcept;
+    float getFilterAmount() const noexcept { return filterAmount.load (std::memory_order_relaxed); }
     void seekSeconds (double seconds) noexcept;
     void nudgeSeconds (double delta) noexcept;
 
@@ -109,6 +115,8 @@ private:
     std::atomic<float> trimDb { 0.0f };
     std::atomic<float> publishedPeak { 0.0f };
     std::atomic<float> eqDb[numEqBands] { { 0.0f }, { 0.0f }, { 0.0f } };
+    std::atomic<float> filterAmount { 0.0f };
+    DeckFilter filter;
     std::atomic<double> publishedPosition { 0.0 };
     std::atomic<double> publishedBpm { 0.0 };
     std::atomic<double> publishedFirstBeat { 0.0 };

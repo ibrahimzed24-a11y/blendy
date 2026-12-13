@@ -2,10 +2,29 @@
 
 #include "UI/Tokens.h"
 
+#include <cmath>
+
 namespace blendy
 {
 
 using namespace tokens;
+
+namespace
+{
+/** What the filter knob is doing, in Hz, or OFF at the centre. */
+juce::String describeFilter (float amount)
+{
+    if (std::abs (amount) < 0.005f)
+        return "OFF";
+
+    const auto hz = amount < 0.0f ? DeckFilter::lowPassCutoff (amount) : DeckFilter::highPassCutoff (amount);
+    const juce::String value = hz >= 1000.0 ? juce::String (hz / 1000.0, 1) + "K"
+                                            : juce::String (juce::roundToInt (hz));
+
+    return (amount < 0.0f ? "LP " : "HP ") + value;
+}
+
+} // namespace
 
 DeckView::DeckView (int deckIndex, const juce::String& deckName)
     : index (deckIndex), name (deckName)
@@ -173,6 +192,33 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     setUpKnob (eqMid, eqMidLabel, eqMidValue, "MID");
     setUpKnob (eqHigh, eqHighLabel, eqHighValue, "HIGH");
 
+    // The performance filter: one bipolar knob, centre is off. Left sweeps a
+    // low-pass down, right sweeps a high-pass up, and the readout says which.
+    filterKnob.setRange (-1.0, 1.0, 0.01);
+    filterKnob.setValue (0.0, juce::dontSendNotification);
+    filterKnob.setDoubleClickReturnValue (true, 0.0);
+    filterLabel.setText ("FILTER", juce::dontSendNotification);
+    filterLabel.setFont (type::label());
+    filterLabel.setColour (juce::Label::textColourId, colour::textSecondary);
+    filterLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (filterLabel);
+
+    filterValue.setText ("OFF", juce::dontSendNotification);
+    filterValue.setFont (type::numericSm());
+    filterValue.setColour (juce::Label::textColourId, colour::textSecondary);
+    filterValue.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (filterValue);
+    addAndMakeVisible (filterKnob);
+
+    filterKnob.onValueChange = [this]
+    {
+        const auto amount = static_cast<float> (filterKnob.getValue());
+        filterValue.setText (describeFilter (amount), juce::dontSendNotification);
+
+        if (onFilterChanged != nullptr)
+            onFilterChanged (amount);
+    };
+
     eqLow.onValueChange = [this] { if (onEqChanged) onEqChanged (0, static_cast<float> (eqLow.getValue())); };
     eqMid.onValueChange = [this] { if (onEqChanged) onEqChanged (1, static_cast<float> (eqMid.getValue())); };
     eqHigh.onValueChange = [this] { if (onEqChanged) onEqChanged (2, static_cast<float> (eqHigh.getValue())); };
@@ -326,6 +372,12 @@ void DeckView::setCueState (const std::array<double, Deck::numCuePoints>& cues)
 void DeckView::setMixOut (bool active, double seconds)
 {
     waveform.setMixOut (active, seconds);
+}
+
+void DeckView::setFilterAmount (double amount)
+{
+    filterKnob.setValue (amount, juce::dontSendNotification);
+    filterValue.setText (describeFilter (static_cast<float> (amount)), juce::dontSendNotification);
 }
 
 void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& cues)
@@ -524,7 +576,7 @@ void DeckView::resized()
 
     meter.setBounds (meterArea.reduced (0, 8));
 
-    const int cellWidth = eqRow.getWidth() / 4;
+    const int cellWidth = eqRow.getWidth() / 5;
     auto placeKnob = [&eqRow, cellWidth] (juce::Slider& slider, juce::Label& label, juce::Label& value)
     {
         auto cell = eqRow.removeFromLeft (cellWidth);
@@ -543,6 +595,8 @@ void DeckView::resized()
     placeKnob (eqLow, eqLowLabel, eqLowValue);
     placeKnob (eqMid, eqMidLabel, eqMidValue);
     placeKnob (eqHigh, eqHighLabel, eqHighValue);
+
+    placeKnob (filterKnob, filterLabel, filterValue);
 
     levelLabel.setBounds (faderArea.removeFromTop (12));
     levelValue.setBounds (faderArea.removeFromBottom (14));

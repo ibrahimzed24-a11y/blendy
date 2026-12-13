@@ -303,3 +303,12 @@ A track whose ending he does not trust can be handed over at a point he picks. T
 **The control.** `MIX OUT` in the queue header, the same 78 x 22 as the other header buttons, `color.surface.raised`, and filled `color.accent.dim` when the current row carries a marker. It marks the current row at the playhead of whichever deck holds that track. If neither deck holds it, the status line says to load it first; the button never silently does nothing.
 
 **States.** No marker: the row shows the bar length, the strip shows nothing, and the queue plans from the bars. Marker set: the row and the strip both show it, and the queue plans from the marker to the end of the track. Cleared: alt-click cue 8, the same pad that holds it, and both marks go.
+
+## 16. The filter knob
+
+One knob per deck, in the knob row under the cue pads, after `HIGH` and before the channel fader. The row divides into five cells instead of four, so nothing else moves and the fader stays in its column.
+
+- Knob: `size.control` (44 px), rotary, bipolar, no text box of its own.
+- Label: `FILTER` at `type.label` in `color.text.secondary`, above the knob.
+- Readout: `type.numeric.sm` in `color.text.secondary`, below the knob, one of `OFF`, `LP 1.2K`, `LP 240`, `HP 1.8K`. It says which way the knob is working as well as how far, because the same travel means a different corner either side of the centre.
+- No colour change, no glow, no mode indicator: the readout carries the state. A filter that lights up is a filter he has to look at.

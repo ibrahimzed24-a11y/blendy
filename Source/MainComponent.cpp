@@ -396,6 +396,9 @@ MainComponent::MainComponent()
 
     deckA->onEqChanged = [this] (int band, float db) { engine.deck (0).setEqDb (band, db); };
     deckB->onEqChanged = [this] (int band, float db) { engine.deck (1).setEqDb (band, db); };
+
+    deckA->onFilterChanged = [this] (float amount) { engine.deck (0).setFilterAmount (amount); };
+    deckB->onFilterChanged = [this] (float amount) { engine.deck (1).setFilterAmount (amount); };
     deckA->onPflToggled = [this] (bool on) { engine.setDeckCue (0, on); };
     deckB->onPflToggled = [this] (bool on) { engine.setDeckCue (1, on); };
     deckA->onTrimChanged = [this] (float db) { engine.deck (0).setTrimDb (db); };
@@ -1486,6 +1489,11 @@ void MainComponent::stageForCapture()
         deckZero.setLoop (true, start, start + 4.0 * beatSeconds);
         deckA->setLoopState (true, 4);
     }
+
+    // The capture engages one deck's filter, so the still shows the knob and its
+    // readout in a working position rather than only at the centre.
+    engine.deck (1).setFilterAmount (0.35f);
+    deckB->setFilterAmount (0.35);
 
     std::array<double, Deck::numCuePoints> cuesB;
     cuesB.fill (-1.0);

@@ -49,6 +49,7 @@ public:
     void setCueState (const std::array<double, Deck::numCuePoints>& cues);
     void setLoopState (bool active, int beats);
     void setMixOut (bool active, double seconds);
+    void setFilterAmount (double amount);
     void refreshFromDeck();
 
     // Driven by MIDI: set the control and let its own handler run, so the UI and
@@ -71,6 +72,7 @@ public:
     std::function<void (int pad, bool altDown)> onCuePressed;
     std::function<void (bool)> onPflToggled;
     std::function<void (float)> onTrimChanged;
+    std::function<void (float)> onFilterChanged;
     std::function<void (int beats)> onLoopSet;
     std::function<void()> onLoopOff;
 
@@ -112,9 +114,11 @@ private:
     juce::Slider eqLow { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
     juce::Slider eqMid { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
     juce::Slider eqHigh { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+    juce::Slider filterKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
     juce::Slider channelFader { juce::Slider::LinearVertical, juce::Slider::NoTextBox };
 
     juce::Label eqLowLabel, eqMidLabel, eqHighLabel;
+    juce::Label filterLabel, filterValue;
     juce::Label eqLowValue, eqMidValue, eqHighValue;
     juce::Label levelLabel;
     juce::Label levelValue;

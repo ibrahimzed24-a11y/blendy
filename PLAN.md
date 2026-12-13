@@ -224,3 +224,32 @@ The bottom panel gains two tabs, `LIBRARY` and `QUEUE`. Same height, same rows, 
 
 - `blendy_selftest --queue`: the mix-out point for a known track and bar count lands on the beat and inside the track; a tempo ratio inside the window is applied and one outside it is refused with the reason; key compatibility is classified for same, neighbour, relative and clash; the queue advances, stops at the end, and refuses to skip a clash without being told to.
 - Captures at both sizes with a queue of four tracks, mid-transition, showing the playing row, the next row and the rack running.
+
+## M3.0 Per-deck filter: the specification
+
+Effects arrive one at a time, each with its own harness assertions and its own captures. The first is the filter, because it is the one a DJ reaches for on every transition and it is the cheapest to make honest.
+
+**One bipolar knob per deck.** Centre is off. Turning left sweeps a low-pass down; turning right sweeps a high-pass up. There is no separate mode switch, no mix control and no resonance control in v1: a filter with three knobs is a filter he has to look at, and this one has to be playable without looking.
+
+**Ranges.**
+- Control: -1.00 to +1.00, step 0.01, double-click returns to 0.
+- Low-pass corner: 20 kHz at the centre down to 30 Hz at -1.
+- High-pass corner: 20 Hz at the centre up to 18 kHz at +1.
+- Both exponential in frequency, so the knob travels evenly by ear.
+- Resonance: fixed Q = 1.2, which lifts the corner slightly without ringing.
+
+**Where it sits.** After the EQ and before the channel fader, so the meter shows what the filter lets through and the fader stays the last thing in the channel.
+
+**At the centre it is bypassed, not wide open.** A centred knob is bit-identical to no filter, which the harness asserts as 0.0000 dB.
+
+**Implementation.** Topology-preserving state-variable filter (Zavalishin), second order, one per channel, cutoff smoothed over 8 ms per sample, so a fast sweep moves the corner instead of stepping it. Coefficients are only recomputed while the smoothed value is moving.
+
+**What the harness measures** (`--filter`): the bypass error at the centre, the attenuation of 8 kHz at -0.5 and of 200 Hz at +0.5, the passband error at the opposite end of each, the peak and finiteness at full travel with a full-scale sine, the largest sample-to-sample jump when the knob is stepped hard, and the cost per sample.
+
+## M3.1 status (13 December, per-deck filter)
+
+Built. `DeckFilter` holds the DSP with no GUI and no device, `Deck::setFilterAmount` puts it in the channel, and the deck panel gains a `FILTER` knob with a readout (`OFF`, `LP 1.2K`, `HP 240`).
+
+`blendy_selftest --filter`, exit 0: `{"filter": {"bypassDb": 0.0000, "lowPass8kDb": -42.20, "lowPass200Db": 0.37, "highPass200Db": -18.47, "highPass8kDb": 0.03, "extremePeak": 1.1207, "maxStep": 0.0844, "nsPerSample": 42.6, "bypassTransparent": true, "lowPassCutsHighs": true, "highPassCutsLows": true, "extremesStable": true, "noClick": true, "passed": true}}`. At 48 kHz two decks cost about 4 ms per second of audio on the CI machine, well under one percent of a core before his machine is considered.
+
+Not in it: no resonance control, no filter on the master or the cue bus, and the knob is not MIDI-mappable yet (the MIDI target list is indexed per deck, and inserting a target changes the indices of the hot cues behind it; that change wants its own build and its own assertions rather than riding along here).

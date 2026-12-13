@@ -74,6 +74,7 @@ private:
     juce::Label transitionStateLabel;
     juce::Label transitionValueLabel;
     juce::Rectangle<int> progressBarBounds;
+    juce::Rectangle<int> displayBounds;
     juce::Label statusLabel;
     juce::Label crossfaderLabel { {}, "CROSSFADER" };
     juce::Label beatsLabel { {}, "LENGTH" };

@@ -510,6 +510,15 @@ void MainComponent::paint (juce::Graphics& g)
     g.setColour (colour::lineHairline);
     g.drawRoundedRectangle (mixer.toFloat().reduced (0.5f), metrics::radiusMedium, 1.0f);
 
+    // The display well behind the transition readout.
+    if (! displayBounds.isEmpty())
+    {
+        g.setColour (colour::surfaceWell);
+        g.fillRoundedRectangle (displayBounds.toFloat(), metrics::radiusSmall);
+        g.setColour (colour::lineHairline);
+        g.drawRoundedRectangle (displayBounds.toFloat().reduced (0.5f), metrics::radiusSmall, 1.0f);
+    }
+
     // Transition progress bar, drawn where the state block reserves room for it.
     if (! progressBarBounds.isEmpty())
     {
@@ -550,14 +559,22 @@ void MainComponent::resized()
 
     auto controls = mixer.reduced (metrics::space3);
 
-    // The transition button takes whatever height the fixed controls below it do
-    // not need, so the column never shows a dead void in the middle.
+    // Layout: transition control, then a display well that fills the column, then
+    // the length and mode controls, then the crossfader at the base. The display
+    // is where a hardware mixer puts its readout, so the middle is never a void.
+    transitionButton.setBounds (controls.removeFromTop (96));
+    controls.removeFromTop (metrics::space4);
+
     const int lengthBlock = 14 + metrics::controlMin;
     const int modeBlock = 14 + 28;
-    const int stateBlock = 14 + 28 + metrics::space2;
     const int crossBlock = metrics::controlMin + 18;
-    const int fixedHeight = lengthBlock + modeBlock + stateBlock + crossBlock + metrics::space4 * 3;
-    transitionButton.setBounds (controls.removeFromTop (juce::jmax (72, controls.getHeight() - fixedHeight)));
+    const int reserved = lengthBlock + modeBlock + crossBlock + metrics::space3 * 2 + metrics::space4;
+
+    displayBounds = controls.removeFromTop (juce::jmax (120, controls.getHeight() - reserved));
+    transitionValueLabel.setBounds (displayBounds.withTrimmedBottom (metrics::space5));
+    progressBarBounds = displayBounds.removeFromBottom (metrics::space2).withTrimmedLeft (metrics::space3)
+                                                                     .withTrimmedRight (metrics::space3);
+    transitionStateLabel.setBounds (displayBounds.removeFromBottom (16));
 
     controls.removeFromTop (metrics::space4);
     beatsLabel.setBounds (controls.removeFromTop (14));
@@ -572,12 +589,6 @@ void MainComponent::resized()
     controls.removeFromTop (metrics::space3);
     modeLabel.setBounds (controls.removeFromTop (14));
     modeBox.setBounds (controls.removeFromTop (28));
-
-    // State block: the transition's own readout fills what would otherwise be a void.
-    controls.removeFromTop (metrics::space4);
-    transitionStateLabel.setBounds (controls.removeFromTop (14));
-    transitionValueLabel.setBounds (controls.removeFromTop (28));
-    progressBarBounds = controls.removeFromTop (metrics::space2);
 
     auto crossRow = controls.removeFromBottom (metrics::controlMin + 18);
     crossfaderLabel.setBounds (crossRow.removeFromTop (14));

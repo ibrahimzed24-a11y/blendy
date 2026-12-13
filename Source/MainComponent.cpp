@@ -1278,6 +1278,19 @@ void MainComponent::driveAutoMix()
                 return;
             }
 
+            // An incoming deck sitting at the end of its track is no better than an
+            // empty one: the rack would fade into a deck that has nothing left. Start
+            // it from the top so both sides of the mix carry audio.
+            {
+                const double inDuration = inDeck.getDurationSeconds();
+
+                if (inDuration > 0.0 && inDeck.getPositionSeconds() >= inDuration - 0.5)
+                {
+                    inDeck.seekSeconds (0.0);
+                    inDeck.setPlaying (true);
+                }
+            }
+
             // A deck that holds a track is not necessarily playing it: a load landing
             // in this moment pauses the deck, and the rack would then run against a
             // deck that never moves. Wait until it is actually running, and keep

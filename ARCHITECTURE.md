@@ -21,6 +21,8 @@ These are constraints, not preferences. They hold for every line that runs in th
 
 **Time-stretch is Signalsmith Stretch, decided and vendored.** Ibrahim made it official on 13 December: it is a core part of the v1 engine, not an option. It is MIT, so it adds no obligation beyond the GPLv3 that JUCE already imposes. It is vendored in `third_party/signalsmith-stretch` at commit `88061fd4eda56a2353c5d65c74aa3f4ccf76f9da`, with `LICENSE.txt` intact, together with its own header-only dependency `third_party/signalsmith-linear` at commit `7bb1c8f36794d6980080ce817c91f8da8fe56a66`. It is the **only** implementation behind the `TimeStretchEngine` interface: one factory, no fallback path, no second engine behind a flag. The interface stays so a paid engine could drop in later if he ever pays for one. Rubber Band was rejected because its free licence is the GPL and its commercial licence starts at £590.
 
+Measured level behaviour, so nobody has to guess: `blendy_selftest --stretch-levels` renders the same material at 0.75x, 0.85x, 0.96882x, 1.10x, 1.25x and 1.5x and compares RMS against unity. The difference is between 0.02 dB and 0.48 dB across the whole allowed range, so **no gain compensation is applied**: a trim inside half a decibel would be inside the measurement noise and would itself be an unmeasured change.
+
 Two rules from its own documentation are binding:
 
 - **It is up to ten times slower when built without optimisation**, so its translation unit is compiled with `-O2` even in Debug builds (`CMakeLists.txt`, `set_source_files_properties`). Nobody will debug a build that crawls.

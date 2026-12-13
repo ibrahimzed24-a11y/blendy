@@ -100,3 +100,13 @@ Open, and not to be claimed as working:
 - **Key detection is wrong on the minor case.** C major now reads C maj 8B, but an A minor triad reads A# maj 6B. The chroma uses spectral-peak picking with parabolic interpolation, which fixed the major case; the minor case still misplaces the tonic. This is the first fix of the next pass.
 - Deck handover still uses a try-lock; the lock-free TrackSlot and retire FIFO from ARCHITECTURE.md are not written yet.
 - No GUI, no device layer, no time-stretch, no stems. Those are the next milestones.
+
+## M1.5 status (13 December, first window)
+
+The window exists and runs on a macOS runner. Import by file chooser and drag and drop, on-device analysis, tempo sync, three-band EQ, channel faders, equal-power crossfader, and the rack driving one beat-quantized transition. Unsigned universal dmg published: `v0.1.0-6e730d8`.
+
+Open, in order:
+- the deck header drew the deck letter under the track name (fixed, needs a capture to confirm);
+- the required captures at 1440x900 and 1180x800 did not exist: the runner display is 1024x768, so the app now snapshots its own window at a requested size (`--capture <png> --size 1440x900`) and CI produces both with two tracks loaded;
+- stretch level: measured, 0.02 to 0.48 dB across 0.75x to 1.5x, so no trim is applied;
+- not built yet: jog wheels and scratching, filters outside the rack, effects outside the rack, library, cues, MIDI, recording, light theme, and the v2 surfaces in DESIGN.md.

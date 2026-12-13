@@ -34,6 +34,7 @@ struct Options
     juce::StringArray tracks;
     int beats = 8;
     double prerollSeconds = 2.0;
+    bool stretchLevels = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -46,6 +47,8 @@ Options parseOptions (int argc, char** argv)
 
         if (arg == "--synthetic")
             options.synthetic = true;
+        else if (arg == "--stretch-levels")
+            options.stretchLevels = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -255,6 +258,61 @@ int main (int argc, char** argv)
 
     const double trueBpmA = 124.0;
     const double trueBpmB = 128.0;
+
+    // Stretch level check: the same material at 1.0x and at the sync ratio, so the
+    // compensation applied to a stretched deck is a measured number, not a guess.
+    if (options.stretchLevels)
+    {
+        auto material = makeSyntheticTrack (124.0, 9, true, 30.0, 48000.0);
+        Deck probe;
+        probe.prepare (engineRate, blockSize);
+
+        auto loaded = std::make_shared<Deck::LoadedTrack>();
+        loaded->audio = std::make_shared<juce::AudioBuffer<float>> (material);
+        loaded->info.bpm = 124.0;
+        loaded->info.sampleRate = 48000.0;
+        loaded->info.durationSeconds = 30.0;
+        loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+        loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+        probe.setTrack (loaded);
+        probe.setPlaying (true);
+
+        juce::AudioBuffer<float> probeBlock (2, blockSize);
+
+        auto measure = [&] (double rate) -> double
+        {
+            probe.seekSeconds (0.0);
+            probe.setPlaying (true);
+            probe.setRate (rate);
+            probe.render (probeBlock, blockSize);   // consumes the seek request
+            double sum = 0.0;
+            int count = 0;
+            for (int i = 0; i < static_cast<int> (3.0 * engineRate / blockSize); ++i)
+            {
+                probe.render (probeBlock, blockSize);
+                for (int ch = 0; ch < 2; ++ch)
+                    for (int n = 0; n < blockSize; ++n)
+                    {
+                        const double v = probeBlock.getSample (ch, n);
+                        sum += v * v;
+                        ++count;
+                    }
+            }
+            return juce::Decibels::gainToDecibels (std::sqrt (sum / juce::jmax (1, count)), -120.0);
+        };
+
+        const double atUnity = measure (1.0);
+        const double rates[] = { 0.75, 0.85, 0.96882, 1.10, 1.25, 1.50 };
+
+        std::printf ("{\"stretchLevels\": {\"unityDb\": %.3f, \"trimDbByRate\": {", atUnity);
+        for (size_t i = 0; i < sizeof (rates) / sizeof (rates[0]); ++i)
+        {
+            const double trimmed = atUnity - measure (rates[i]);
+            std::printf ("%s\"%.5f\": %.3f", i == 0 ? "" : ", ", rates[i], trimmed);
+        }
+        std::printf ("}}}\n");
+        return 0;
+    }
 
     if (options.synthetic)
     {

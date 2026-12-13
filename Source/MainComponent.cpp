@@ -1655,7 +1655,14 @@ void MainComponent::soakStep (int second)
     // knobs and buttons use.
     // When the queue runs out a person starts the next one, so the soak does the
     // same, just before the last track ends rather than after the silence.
+    // Not while a load is running: restarting the queue mid-load stops the load that
+    // is already going, and the next attempt stops that one too, so nothing ever
+    // lands and the session sits in silence for as long as the attempts continue.
+    const bool loading = (loadJobA != nullptr && loadJobA->isThreadRunning())
+                         || (loadJobB != nullptr && loadJobB->isThreadRunning());
+
     if (! autoMixRunning
+        && ! loading
         && engine.getTransitionState() == MixEngine::TransitionState::idle
         && queue.getNumTracks() > 1)
     {

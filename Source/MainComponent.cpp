@@ -587,7 +587,7 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         targetView.setLoopState (false, 0);
 
         setStatus (loaded->info.title.toUpperCase() + "  " + loaded->info.bpmText() + " BPM  "
-                   + loaded->info.keyText());
+                   + loaded->info.keyDetailText());
 
         // Analysis finished: the deck is ready to play.
         targetView.setSyncEnabled (engine.deck (1 - index).getBpm() > 0.0);

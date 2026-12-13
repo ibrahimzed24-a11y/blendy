@@ -272,6 +272,7 @@ KeySignature detectKey (const std::vector<float>& chroma)
 
     double bestScore = -2.0;
     double secondScore = -2.0;
+    double scores[2][12] = {};
 
     for (int mode = 0; mode < 2; ++mode)
     {
@@ -300,6 +301,7 @@ KeySignature detectKey (const std::vector<float>& chroma)
 
             const double denominator = std::sqrt (denomX * denomY);
             const double score = denominator > 1.0e-12 ? numerator / denominator : 0.0;
+            scores[mode][rotation] = score;
 
             if (score > bestScore)
             {
@@ -320,17 +322,78 @@ KeySignature detectKey (const std::vector<float>& chroma)
 
     // The third above the tonic decides the mode: profile correlation alone
     // confuses A major with A minor when the bass is loud and the pad is quiet.
+    bool modeDecided = false;
     {
         const double third = chroma[static_cast<size_t> ((best.root + 3) % 12)];
         const double majorThird = chroma[static_cast<size_t> ((best.root + 4) % 12)];
 
         if (third > majorThird * 1.15)
+        {
             best.isMinor = true;
+            modeDecided = true;
+        }
         else if (majorThird > third * 1.15)
+        {
             best.isMinor = false;
+            modeDecided = true;
+        }
     }
 
     best.confidence = static_cast<float> (juce::jlimit (0.0, 1.0, (bestScore - secondScore) * 2.0));
+
+    // A near-tie is reported as one. Two candidates matter: the other mode on
+    // the same tonic (A minor against A major, which is the case a loud bass and
+    // a quiet pad produce) and the nearest different key. Both are measured
+    // against the margin below, which the harness calibrates.
+    {
+        const int bestMode = best.isMinor ? 1 : 0;
+        const double bestModeScore = scores[bestMode][best.root];
+        const double otherModeScore = scores[1 - bestMode][best.root];
+
+        double alternativeScore = -2.0;
+        int alternativeRoot = -1;
+        bool alternativeIsMinor = false;
+
+        for (int mode = 0; mode < 2; ++mode)
+        {
+            for (int rotation = 0; rotation < 12; ++rotation)
+            {
+                if (rotation == best.root)
+                    continue;
+
+                if (scores[mode][rotation] > alternativeScore)
+                {
+                    alternativeScore = scores[mode][rotation];
+                    alternativeRoot = rotation;
+                    alternativeIsMinor = (mode == 1);
+                }
+            }
+        }
+
+        const double modeGap = bestModeScore - otherModeScore;
+        const double keyGap = bestModeScore - alternativeScore;
+
+        if (juce::SystemStats::getEnvironmentVariable ("BLENDY_DEBUG_CHROMA", "0") == "1")
+            std::fprintf (stderr, "gaps: modeGap %.4f keyGap %.4f decided %d alt %d%s\n",
+                          modeGap, keyGap, modeDecided ? 1 : 0, best.alternativeRoot,
+                          best.alternativeIsMinor ? "m" : "M");
+
+        constexpr double ambiguityMargin = 0.05;
+
+        // A mode the third could not decide is a coin flip, whatever the profile
+        // says: report both rather than pick one silently.
+        if (! modeDecided)
+        {
+            best.alternativeRoot = best.root;
+            best.alternativeIsMinor = ! best.isMinor;
+        }
+        else if (keyGap < ambiguityMargin && alternativeRoot >= 0)
+        {
+            best.alternativeRoot = alternativeRoot;
+            best.alternativeIsMinor = alternativeIsMinor;
+        }
+    }
+
     return best;
 }
 

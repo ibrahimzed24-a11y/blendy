@@ -403,7 +403,7 @@ int main (int argc, char** argv)
         for (int i = 0; i < model.getNumEntries(); ++i)
         {
             const auto entry = model.getEntry (i);
-            detected << entry.title << "=" << entry.key.name() << "/" << entry.key.camelot() << " ";
+            detected << entry.title << "=" << entry.keyDetailText() << "; ";
         }
 
         bool cacheFacts = cacheLoaded && cacheCount;
@@ -782,6 +782,8 @@ int main (int argc, char** argv)
           << "\"bpmError\": " << juce::String (info.bpm - trueBpm, 3) << ", "
           << "\"key\": \"" << info.key.name() << "\", "
           << "\"camelot\": \"" << info.key.camelot() << "\", "
+          << "\"keyAmbiguous\": " << (info.key.isAmbiguous() ? "true" : "false") << ", "
+          << "\"keyDetail\": \"" << info.keyDetailText() << "\", "
           << "\"trueKey\": \"" << truthKey << "\", "
           << "\"firstBeatSeconds\": " << juce::String (info.firstBeatSeconds, 4) << ", "
           << "\"analysisSeconds\": " << juce::String (result.analysisSeconds, 3) << ", "

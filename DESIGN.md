@@ -146,6 +146,8 @@ There are exactly three depths and no shadows.
 
 Each component is specified by tokens only.
 
+**Key readout.** The detected key is shown as name plus Camelot code, `A min  8A`, in `type.numeric.sm` at `color.text.secondary`. When the analysis could not separate two candidates, the readout carries a trailing `*` and the status bar spells both out on load: `A MIN  8A  OR  A MAJ  11B`. The `*` is the only marker; there is no tooltip and no popover. A key that is one answer never shows the marker.
+
 **Library panel.** `elevation.1`, `radius.md`, `space.3` padding, docked full width at the bottom. Header row `space.5` tall: `IMPORT FOLDER` at `size.control.min` height less padding, the count in `type.label` at `color.text.tertiary`, and the search field `220` wide on the right at `elevation.well`. Below it a scrolling list of rows `size.library.row` tall, separated by a `size.hairline` `color.line.hairline` rule. A row holds, left to right: the row number in `type.numeric.sm` at `color.text.tertiary`, the overview waveform `size.library.thumb` wide drawn from the cached peaks in `color.wave.unplayed`, the title in `type.body` at `color.text.primary` with its folder at `color.text.tertiary`, then BPM, key and length in `type.numeric.sm`, then the `A` and `B` load buttons. A row under the pointer takes `color.surface.raised`; a row being dragged is the drag image, never a highlight. A missing file draws its title in `color.state.error` with `MISSING` after it. An empty library says so in one line at `color.text.tertiary`: it never shows an empty box.
 
 **Deck panel.** `elevation.1`, `radius.md`, `space.3` padding, min width `size.deck.min`. Contains header, waveform, transport, EQ.

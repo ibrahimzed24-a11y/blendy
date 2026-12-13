@@ -12,30 +12,70 @@ struct KeySignature
     bool isMinor = false;
     float confidence = 0.0f;
 
+    // A second key the profiles could not separate from the first. -1 when the
+    // answer was clear. Blendy shows both rather than picking one silently.
+    int alternativeRoot = -1;
+    bool alternativeIsMinor = false;
+
     bool isValid() const noexcept { return root >= 0; }
+    bool isAmbiguous() const noexcept { return root >= 0 && alternativeRoot >= 0; }
+
+    static juce::String nameOf (int rootToUse, bool minor)
+    {
+        static const char* names[] = { "C", "C#", "D", "D#", "E", "F",
+                                       "F#", "G", "G#", "A", "A#", "B" };
+
+        if (rootToUse < 0 || rootToUse > 11)
+            return "--";
+
+        return juce::String (names[rootToUse]) + (minor ? " min" : " maj");
+    }
+
+    static juce::String camelotOf (int rootToUse, bool minor)
+    {
+        static const int majorCamelot[] = { 8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1 };
+        static const int minorCamelot[] = { 5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10 };
+
+        if (rootToUse < 0 || rootToUse > 11)
+            return "--";
+
+        const int number = minor ? minorCamelot[rootToUse] : majorCamelot[rootToUse];
+        return juce::String (number) + (minor ? "A" : "B");
+    }
 
     /** "A min", "F# maj" and so on. */
     juce::String name() const
     {
-        if (! isValid())
-            return "--";
-
-        static const char* names[] = { "C", "C#", "D", "D#", "E", "F",
-                                       "F#", "G", "G#", "A", "A#", "B" };
-        return juce::String (names[root]) + (isMinor ? " min" : " maj");
+        return isValid() ? nameOf (root, isMinor) : juce::String ("--");
     }
 
     /** Camelot wheel code, the notation DJs use to match keys. */
     juce::String camelot() const
     {
+        return isValid() ? camelotOf (root, isMinor) : juce::String ("--");
+    }
+
+    /** The second candidate, when there is one. */
+    juce::String alternativeName() const
+    {
+        return isAmbiguous() ? nameOf (alternativeRoot, alternativeIsMinor) : juce::String();
+    }
+
+    juce::String alternativeCamelot() const
+    {
+        return isAmbiguous() ? camelotOf (alternativeRoot, alternativeIsMinor) : juce::String();
+    }
+
+    /** Both candidates when there are two, one when there is one. */
+    juce::String detailText() const
+    {
         if (! isValid())
             return "--";
 
-        static const int majorCamelot[] = { 8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1 };
-        static const int minorCamelot[] = { 5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10 };
+        if (! isAmbiguous())
+            return name() + "  " + camelot();
 
-        const int number = isMinor ? minorCamelot[root] : majorCamelot[root];
-        return juce::String (number) + (isMinor ? "A" : "B");
+        return name() + "  " + camelot() + "  OR  " + alternativeName() + "  " + alternativeCamelot();
     }
 };
 
@@ -64,8 +104,11 @@ struct TrackInfo
         if (! key.isValid())
             return "--";
 
-        return key.name() + "  " + key.camelot();
+        return key.name() + "  " + key.camelot() + (key.isAmbiguous() ? " *" : "");
     }
+
+    /** Both candidates when the analysis could not separate them. */
+    juce::String keyDetailText() const { return key.detailText(); }
 };
 
 } // namespace blendy

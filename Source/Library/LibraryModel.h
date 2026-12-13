@@ -44,6 +44,8 @@ struct LibraryEntry
         return key.isValid() ? key.name() + "  " + key.camelot() : juce::String ("--");
     }
 
+    juce::String keyDetailText() const { return key.detailText(); }
+
     juce::String durationText() const
     {
         if (durationSeconds <= 0.0)

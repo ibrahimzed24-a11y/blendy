@@ -92,7 +92,8 @@ jobs:
           for w in soak/*.wav; do
             python3 tools/silence_check.py "$w" -50 1 || true
           done
-          echo "stall lines: $(grep -c '"'"'"stall"'"'"' soak.json || true)"
+          echo "stall lines in the session log:"
+          grep -c stall soak.json || true
 
       - name: Package unsigned dmg
         run: |

@@ -973,8 +973,10 @@ void LibraryView::updateFilterLabel()
 {
     juce::StringArray parts;
 
+    // The strip speaks in upper case, so the readout does too, rather than
+    // shouting FILTERED at a key that is written D min.
     if (hasKeyFilter)
-        parts.add (getKeyFilterText());
+        parts.add (getKeyFilterText().toUpperCase());
 
     if (bpmLow > 0)
         parts.add (getBpmFilterText());

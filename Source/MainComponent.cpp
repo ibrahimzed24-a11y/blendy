@@ -1052,7 +1052,7 @@ void MainComponent::updateMixOutMarkers()
             }
         }
 
-        (deckIndex == 0 ? *deckA : *deckB)->setMixOut (active, seconds);
+        (deckIndex == 0 ? *deckA : *deckB).setMixOut (active, seconds);
     }
 }
 

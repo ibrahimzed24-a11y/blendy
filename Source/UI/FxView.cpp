@@ -1,0 +1,149 @@
+#include "UI/FxView.h"
+
+#include "Audio/DeckEcho.h"
+#include "UI/Tokens.h"
+
+#include <cmath>
+
+namespace blendy
+{
+
+using namespace tokens;
+
+namespace
+{
+constexpr int cellWidth = 92;
+constexpr int knobSize = 44;
+constexpr int labelHeight = 12;
+constexpr int valueHeight = 14;
+} // namespace
+
+FxView::FxView()
+{
+    titleLabel.setText ("ECHO", juce::dontSendNotification);
+    titleLabel.setFont (type::label());
+    titleLabel.setColour (juce::Label::textColourId, colour::textSecondary);
+    addAndMakeVisible (titleLabel);
+
+    captionLabel.setText ("BEAT-SYNCED, ON THE MASTER, BEFORE THE LIMITER", juce::dontSendNotification);
+    captionLabel.setFont (type::label());
+    captionLabel.setColour (juce::Label::textColourId, colour::textTertiary);
+    addAndMakeVisible (captionLabel);
+
+    divisionKnob.setRange (0.0, DeckEcho::numDivisions - 1.0, 1.0);
+    divisionKnob.setValue (division, juce::dontSendNotification);
+    divisionKnob.setDoubleClickReturnValue (true, 1.0);
+    divisionKnob.onValueChange = [this]
+    {
+        division = juce::jlimit (0, DeckEcho::numDivisions - 1, juce::roundToInt (divisionKnob.getValue()));
+        refreshReadouts();
+
+        if (onDivisionChanged != nullptr)
+            onDivisionChanged (division);
+    };
+    addAndMakeVisible (divisionKnob);
+
+    mixKnob.setRange (0.0, 1.0, 0.01);
+    mixKnob.setValue (0.0, juce::dontSendNotification);
+    mixKnob.setDoubleClickReturnValue (true, 0.0);
+    mixKnob.onValueChange = [this]
+    {
+        mix = static_cast<float> (mixKnob.getValue());
+        refreshReadouts();
+
+        if (onMixChanged != nullptr)
+            onMixChanged (mix);
+    };
+    addAndMakeVisible (mixKnob);
+
+    for (auto* label : { &divisionLabel, &mixLabel, &divisionValue, &mixValue })
+    {
+        label->setFont (type::label());
+        label->setColour (juce::Label::textColourId, colour::textSecondary);
+        label->setJustificationType (juce::Justification::centred);
+        addAndMakeVisible (*label);
+    }
+
+    divisionLabel.setText ("DIVISION", juce::dontSendNotification);
+    mixLabel.setText ("MIX", juce::dontSendNotification);
+
+    for (auto* label : { &divisionValue, &mixValue })
+        label->setFont (type::numericSm());
+
+    refreshReadouts();
+}
+
+FxView::~FxView() = default;
+
+void FxView::setDivision (int index)
+{
+    division = juce::jlimit (0, DeckEcho::numDivisions - 1, index);
+    divisionKnob.setValue (division, juce::dontSendNotification);
+    refreshReadouts();
+}
+
+void FxView::setMix (float newMix)
+{
+    mix = juce::jlimit (0.0f, 1.0f, newMix);
+    mixKnob.setValue (mix, juce::dontSendNotification);
+    refreshReadouts();
+}
+
+void FxView::setDelaySeconds (double seconds)
+{
+    if (std::abs (seconds - delaySeconds) < 0.0005)
+        return;
+
+    delaySeconds = seconds;
+    refreshReadouts();
+}
+
+void FxView::refreshReadouts()
+{
+    // The division and the time it works out to, so he can see the echo land on the
+    // beat without counting.
+    juce::String divisionText = DeckEcho::divisionName (division);
+
+    if (delaySeconds > 0.0)
+        divisionText << "  " << juce::String (juce::roundToInt (delaySeconds * 1000.0)) << " MS";
+
+    divisionValue.setText (divisionText, juce::dontSendNotification);
+    mixValue.setText (juce::String (juce::roundToInt (mix * 100.0f)) + "%", juce::dontSendNotification);
+    mixValue.setColour (juce::Label::textColourId, mix > 0.0f ? colour::textPrimary : colour::textSecondary);
+}
+
+void FxView::paint (juce::Graphics& g)
+{
+    auto bounds = getLocalBounds();
+
+    g.setColour (colour::surfacePanel);
+    g.fillRoundedRectangle (bounds.toFloat(), metrics::radiusMedium);
+    g.setColour (colour::lineHighlight);
+    g.fillRect (bounds.toFloat().withHeight (2.0f));
+    g.setColour (colour::lineHairline);
+    g.drawRoundedRectangle (bounds.toFloat().reduced (0.5f), metrics::radiusMedium, 1.0f);
+}
+
+void FxView::resized()
+{
+    auto bounds = getLocalBounds().reduced (metrics::space3);
+
+    auto titleRow = bounds.removeFromTop (16);
+    titleLabel.setBounds (titleRow.removeFromLeft (60));
+    captionLabel.setBounds (titleRow);
+
+    bounds.removeFromTop (metrics::space3);
+
+    auto cell = [this] (juce::Rectangle<int> area, juce::Slider& knob, juce::Label& label, juce::Label& value)
+    {
+        label.setBounds (area.removeFromTop (labelHeight));
+        value.setBounds (area.removeFromBottom (valueHeight));
+        knob.setBounds (area.withSizeKeepingCentre (knobSize, knobSize));
+    };
+
+    cell (bounds.removeFromLeft (cellWidth), divisionKnob, divisionLabel, divisionValue);
+    bounds.removeFromLeft (metrics::space4);
+    cell (bounds.removeFromLeft (cellWidth), mixKnob, mixLabel, mixValue);
+}
+
+} // namespace blendy

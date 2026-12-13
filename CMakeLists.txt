@@ -86,6 +86,7 @@ if(BLENDY_BUILD_APP)
         Source/MainComponent.cpp
         Source/UI/BlendyLookAndFeel.cpp
         Source/UI/DeckView.cpp
+        Source/UI/FxView.cpp
         Source/UI/JogWheel.cpp
         Source/UI/LibraryView.cpp
         Source/UI/LevelMeter.cpp

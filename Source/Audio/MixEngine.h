@@ -76,8 +76,17 @@ public:
     int getEchoDivision() const noexcept { return echoDivisionAtomic.load (std::memory_order_relaxed); }
     void setEchoFeedback (float feedback) noexcept { echoFeedbackAtomic.store (feedback, std::memory_order_relaxed); }
     float getEchoFeedback() const noexcept { return echoFeedbackAtomic.load (std::memory_order_relaxed); }
-    /** The delay the echo is running at right now, for the readout and the tests. */
-    double getEchoDelaySeconds() const noexcept { return echo.getDelaySeconds(); }
+    /** The delay the echo is running at right now, computed from the published
+        tempo and division rather than read out of the audio thread's state. */
+    double getEchoDelaySeconds() const noexcept
+    {
+        const double bpm = masterBpmAtomic.load (std::memory_order_relaxed);
+
+        if (bpm <= 0.0)
+            return 0.0;
+
+        return DeckEcho::beatsForDivision (echoDivisionAtomic.load (std::memory_order_relaxed)) * 60.0 / bpm;
+    }
 
     // ---- master limiter -------------------------------------------------
     void setLimiterEnabled (bool on) noexcept { limiter.setEnabled (on); }

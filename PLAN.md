@@ -271,3 +271,11 @@ The second effect is a beat-synced echo on the summed master, in front of the li
 The ceiling is proven, not assumed: at the maximum feedback with a sustained full-scale input the echo peaks at 2.08 and its tail falls below -60 dB in 10.25 s, so it is bounded and it dies.
 
 **Not reachable from the faceplate yet.** The engine is wired into the master path, but the two knobs have no home: the middle column has 2 px of slack at 1180x800 and the FX block needs 72 px, which would mean shrinking the transition well below its 96 px minimum. That is a layout decision, and it is with the parent.
+
+## M3.3 The echo's controls: the FX tab
+
+The echo's two knobs live in a third tab of the bottom panel, `LIBRARY / QUEUE / FX`, which the parent chose over shrinking the middle column's transition well. The panel's state line moved out of the queue tab into the panel's own header, so the queue stays readable while the FX tab is open: it reads `AUTO-MIX  4 TRACKS  NEXT: 9.1 S  KEY CLASH  TRANSITION 36%` while a queue runs.
+
+`DIVISION` is stepped (`1/4`, `1/8`, `1/8.`, `1/2`) with the delay time in milliseconds under it, and `MIX` runs 0 to 100% in the same cell, label and readout language as the deck knobs. Both write straight to `MixEngine`, which is where the echo lives.
+
+The capture for this build opens the FX tab with the queue running behind it, which is the proof of the state line condition: the rows are not on screen and the queue is still visible.

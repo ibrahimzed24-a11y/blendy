@@ -189,7 +189,7 @@ QueueView::QueueView (AutoMixQueue& queueToUse) : queue (queueToUse)
 
     bars8.setToggleState (true, juce::dontSendNotification);
 
-    for (auto* label : { &barsLabel, &headerLabel })
+    for (auto* label : { &barsLabel })
     {
         label->setFont (type::label());
         label->setColour (juce::Label::textColourId, colour::textSecondary);
@@ -276,8 +276,6 @@ void QueueView::updateControls()
 
     const bool marked = index >= 0 && index < count && queue.planFor (index).usesCueMarker;
     mixOutButton.setColour (juce::TextButton::buttonColourId, marked ? colour::accentDim : colour::surfaceRaised);
-
-    headerLabel.setText (headerText(), juce::dontSendNotification);
 }
 
 void QueueView::refresh()
@@ -324,7 +322,7 @@ void QueueView::resized()
     for (auto* button : { &bars4, &bars8, &bars16 })
         button->setBounds (barsArea.removeFromLeft (26).withSizeKeepingCentre (26, 22));
 
-    headerLabel.setBounds (header.reduced (metrics::space2, 0));
+
 
     bounds.removeFromTop (metrics::space2);
     viewport.setBounds (bounds);

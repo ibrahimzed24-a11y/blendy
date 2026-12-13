@@ -470,7 +470,21 @@ MainComponent::MainComponent()
     queueView = std::make_unique<QueueView> (queue);
     addChildComponent (*queueView);
 
-    for (auto* tab : { &libraryTab, &queueTab })
+    fxView = std::make_unique<FxView>();
+    addChildComponent (*fxView);
+
+    fxView->setDivision (engine.getEchoDivision());
+    fxView->setMix (engine.getEchoMix());
+    fxView->onDivisionChanged = [this] (int division) { engine.setEchoDivision (division); };
+    fxView->onMixChanged = [this] (float mix) { engine.setEchoMix (mix); };
+
+    // The panel's own state line, so the queue is still readable while another tab
+    // is open.
+    panelStatusLabel.setFont (type::label());
+    panelStatusLabel.setColour (juce::Label::textColourId, colour::textSecondary);
+    addAndMakeVisible (panelStatusLabel);
+
+    for (auto* tab : { &libraryTab, &queueTab, &fxTab })
     {
         tab->setClickingTogglesState (true);
         tab->setRadioGroupId (9300);
@@ -482,6 +496,7 @@ MainComponent::MainComponent()
     libraryTab.setToggleState (true, juce::dontSendNotification);
     libraryTab.onClick = [this] { showTab (0); };
     queueTab.onClick = [this] { showTab (1); };
+    fxTab.onClick = [this] { showTab (2); };
 
     queueView->onAdd = [this] { addSelectedToQueue(); };
     queueView->onStart = [this] { startAutoMix(); };
@@ -906,12 +921,12 @@ void MainComponent::stopRecording()
 
 void MainComponent::showTab (int index)
 {
-    const bool showQueue = index == 1;
-
-    libraryView->setVisible (! showQueue);
-    queueView->setVisible (showQueue);
-    libraryTab.setToggleState (! showQueue, juce::dontSendNotification);
-    queueTab.setToggleState (showQueue, juce::dontSendNotification);
+    libraryView->setVisible (index == 0);
+    queueView->setVisible (index == 1);
+    fxView->setVisible (index == 2);
+    libraryTab.setToggleState (index == 0, juce::dontSendNotification);
+    queueTab.setToggleState (index == 1, juce::dontSendNotification);
+    fxTab.setToggleState (index == 2, juce::dontSendNotification);
 }
 
 void MainComponent::addSelectedToQueue()
@@ -1437,6 +1452,15 @@ void MainComponent::stageQueueForCapture()
     queue.setBars (8);
     startAutoMix();
 
+    // The capture shows the FX tab with the queue running behind it, so the panel's
+    // state line is the proof that the queue stays readable from another tab. It
+    // goes after startAutoMix, which opens the queue tab itself.
+    engine.setEchoDivision (1);
+    engine.setEchoMix (0.35f);
+    fxView->setDivision (1);
+    fxView->setMix (0.35f);
+    showTab (2);
+
     // The decks are still loading here, so the seek waits until the outgoing deck
     // actually holds a track: the driver does it on the next tick.
     captureSeekPending = true;
@@ -1593,6 +1617,23 @@ void MainComponent::timerCallback()
 
     updateTransitionUi();
 
+    // The panel's state line: what the queue is doing, on every tab.
+    juce::String panelState = queueView->headerText();
+    const auto transition = engine.getTransitionState();
+
+    if (transition == MixEngine::TransitionState::running)
+        panelState << "  TRANSITION "
+                   << juce::roundToInt (engine.getTransitionProgress() * 100.0f) << "%";
+    else if (transition == MixEngine::TransitionState::tailing)
+        panelState << "  TRANSITION TAIL";
+
+    if (autoMixRunning)
+        panelState = "AUTO-MIX  " + panelState;
+
+    panelStatusLabel.setText (panelState, juce::dontSendNotification);
+
+    fxView->setDelaySeconds (engine.getEchoDelaySeconds());
+
     deckA->refreshFromDeck();
     deckB->refreshFromDeck();
 
@@ -1694,13 +1735,22 @@ void MainComponent::resized()
     // The tab rail sits to the left of the bottom panel, so neither panel has to
     // give up part of its own header for it.
     auto tabRail = libraryArea.removeFromLeft (150);
+
+    // The state line belongs to the panel, not to the queue tab, so it stays put
+    // whichever tab is open.
+    panelStatusLabel.setBounds (libraryArea.removeFromTop (metrics::libraryHeader));
+    libraryArea.removeFromTop (metrics::space1);
+
     libraryView->setBounds (libraryArea);
     queueView->setBounds (libraryArea);
+    fxView->setBounds (libraryArea);
 
     auto tabs = tabRail.withTrimmedTop (metrics::space3);
     libraryTab.setBounds (tabs.removeFromTop (metrics::libraryHeader).removeFromLeft (140));
     tabs.removeFromTop (metrics::space1);
     queueTab.setBounds (tabs.removeFromTop (metrics::libraryHeader).removeFromLeft (140));
+    tabs.removeFromTop (metrics::space1);
+    fxTab.setBounds (tabs.removeFromTop (metrics::libraryHeader).removeFromLeft (140));
 
     const int deckWidth = juce::jmax (metrics::deckMinWidth,
                                       (content.getWidth() - metrics::mixerWidth - metrics::space5 * 2) / 2);

@@ -36,12 +36,15 @@ public:
     /** Called whenever the rows change, so the panel can be rebuilt. */
     void setRunning (bool running);
 
+    /** The queue's state line. It is drawn by the panel header, not by this tab, so
+        it stays visible whichever tab is open. */
+    juce::String headerText() const;
+
 private:
     class Row;
 
     void rebuildRows();
     void updateControls();
-    juce::String headerText() const;
 
     AutoMixQueue& queue;
 
@@ -54,7 +57,6 @@ private:
     juce::TextButton mixOutButton { "MIX OUT" };
     juce::TextButton bars4 { "4" }, bars8 { "8" }, bars16 { "16" };
     juce::Label barsLabel { {}, "BARS" };
-    juce::Label headerLabel;
     juce::Label emptyLabel;
 
     juce::Viewport viewport;

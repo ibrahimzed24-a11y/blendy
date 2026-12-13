@@ -12,6 +12,7 @@
 #include "Library/LibraryModel.h"
 #include "Midi/MidiMapping.h"
 #include "Queue/AutoMixQueue.h"
+#include "UI/FxView.h"
 #include "UI/QueueView.h"
 #include "UI/DeckView.h"
 #include "UI/LibraryView.h"
@@ -126,9 +127,12 @@ private:
     LibraryScanner libraryScanner { libraryModel };
     std::unique_ptr<LibraryView> libraryView;
     std::unique_ptr<QueueView> queueView;
+    std::unique_ptr<FxView> fxView;
     AutoMixQueue queue;
     juce::TextButton libraryTab { "LIBRARY" };
     juce::TextButton queueTab { "QUEUE" };
+    juce::TextButton fxTab { "FX" };
+    juce::Label panelStatusLabel;
     bool autoMixRunning = false;
     bool transitionFired = false;
     bool captureSeekPending = false;

@@ -312,3 +312,15 @@ One knob per deck, in the knob row under the cue pads, after `HIGH` and before t
 - Label: `FILTER` at `type.label` in `color.text.secondary`, above the knob.
 - Readout: `type.numeric.sm` in `color.text.secondary`, below the knob, one of `OFF`, `LP 1.2K`, `LP 240`, `HP 1.8K`. It says which way the knob is working as well as how far, because the same travel means a different corner either side of the centre.
 - No colour change, no glow, no mode indicator: the readout carries the state. A filter that lights up is a filter he has to look at.
+
+## 17. The FX tab
+
+The bottom panel gains a third tab, `FX`, beside `LIBRARY` and `QUEUE`. The tab rail already exists, so nothing on the faceplate moves and the transition well keeps its height.
+
+**The panel state line moves out of the queue tab.** It sits in the panel's own header strip, `size.libraryheader` tall, above whichever tab is open, at `type.label` in `color.text.secondary`. It reads `AUTO-MIX  4 TRACKS  NEXT: 9.1 S  KEY CLASH  TRANSITION 36%` while a queue runs, and the queue count and next transition otherwise. The queue tab keeps its buttons and its rows; only the text moved, because a state line that disappears when he opens another tab is a state line he cannot trust mid-set.
+
+**The FX body.** A title row (`ECHO` at `type.label` in `color.text.secondary`, then `BEAT-SYNCED, ON THE MASTER, BEFORE THE LIMITER` at `type.label` in `color.text.tertiary`), then two cells in the deck's own language: label above at `type.label`, a `size.control` (44 px) knob, readout below at `type.numeric.sm`.
+
+- `DIVISION` is stepped: `1/4`, `1/8`, `1/8.`, `1/2`. Its readout carries the time it works out to at the current tempo, e.g. `1/8  242 MS`, so the division is visible as a duration and not only as a name.
+- `MIX` runs 0 to 100%. At zero the readout is `color.text.secondary`; above zero it is `color.text.primary`, because a live echo is a state worth seeing.
+- No feedback knob, no on/off switch: mix at zero is off, and that is one control fewer to explain.

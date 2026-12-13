@@ -81,7 +81,10 @@ public:
         tempo and division rather than read out of the audio thread's state. */
     double getEchoDelaySeconds() const noexcept
     {
-        const double bpm = masterBpmAtomic.load (std::memory_order_relaxed);
+        // A tapped tempo wins here too, or the readout would say one thing and the
+        // echo would do another.
+        const double tapped = echoTempoOverrideAtomic.load (std::memory_order_relaxed);
+        const double bpm = tapped > 0.0 ? tapped : masterBpmAtomic.load (std::memory_order_relaxed);
 
         if (bpm <= 0.0)
             return 0.0;

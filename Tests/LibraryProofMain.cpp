@@ -156,46 +156,6 @@ juce::Component* findDeep (juce::Component& root, const juce::String& componentI
     return nullptr;
 }
 
-struct CacheEntry
-{
-    double bpm = 0.0;
-    int root = -1;
-    bool minor = false;
-};
-
-std::map<juce::String, CacheEntry> readCache (const juce::File& file)
-{
-    std::map<juce::String, CacheEntry> entries;
-
-    if (! file.existsAsFile())
-        return entries;
-
-    const auto parsed = juce::JSON::parse (file.loadFileAsString());
-    auto* object = parsed.getDynamicObject();
-
-    if (object == nullptr)
-        return entries;
-
-    const auto list = object->getProperty ("entries");
-
-    if (! list.isArray())
-        return entries;
-
-    for (const auto& item : *list.getArray())
-    {
-        if (auto* entry = item.getDynamicObject())
-        {
-            CacheEntry value;
-            value.bpm = static_cast<double> (entry->getProperty ("bpm"));
-            value.root = static_cast<int> (entry->getProperty ("root"));
-            value.minor = static_cast<bool> (entry->getProperty ("minor"));
-            entries[entry->getProperty ("path").toString()] = value;
-        }
-    }
-
-    return entries;
-}
-
 /** Fraction of pixels that differ from the top-left one: a blank capture fails. */
 double inkFraction (const juce::Image& image)
 {
@@ -316,7 +276,6 @@ private:
         appData.getChildFile ("crates.json").deleteFile();
         appData.getChildFile ("cues.json").deleteFile();
         juce::File (LibraryModel::defaultFolderPath()).replaceWithText (musicDir.getFullPathName());
-        cacheFile = juce::File (LibraryModel::defaultCachePath());
     }
 
     // ---- headless model checks ------------------------------------------
@@ -411,6 +370,10 @@ private:
             return false;
 
         button->triggerClick();
+
+        // Button::triggerClick posts its click as a command message, so without
+        // this the next line would read the state from before the press.
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (25);
         return true;
     }
 
@@ -425,7 +388,7 @@ private:
         return paths;
     }
 
-    juce::StringArray visibleKeys (const std::map<juce::String, CacheEntry>& cache) const
+    juce::StringArray visibleKeys() const
     {
         juce::StringArray keys;
 
@@ -433,37 +396,21 @@ private:
         {
             for (int i = 0; i < library->getNumVisibleRows(); ++i)
             {
-                const auto path = library->getVisibleEntryPath (i);
-                const auto found = cache.find (path);
-
-                if (found == cache.end() || found->second.root < 0)
-                {
-                    keys.add ("--");
-                    continue;
-                }
-
-                KeySignature key;
-                key.root = found->second.root;
-                key.isMinor = found->second.minor;
-                keys.add (key.name());
+                const auto entry = library->getVisibleEntry (i);
+                keys.add (entry.key.isValid() ? entry.key.name() : juce::String ("--"));
             }
         }
 
         return keys;
     }
 
-    std::vector<double> visibleBpms (const std::map<juce::String, CacheEntry>& cache) const
+    std::vector<double> visibleBpms() const
     {
         std::vector<double> bpms;
 
         if (auto* library = view())
-        {
             for (int i = 0; i < library->getNumVisibleRows(); ++i)
-            {
-                const auto found = cache.find (library->getVisibleEntryPath (i));
-                bpms.push_back (found != cache.end() ? found->second.bpm : 0.0);
-            }
-        }
+                bpms.push_back (library->getVisibleEntry (i).bpm);
 
         return bpms;
     }
@@ -481,8 +428,6 @@ private:
             finish();
             return;
         }
-
-        const auto cache = readCache (cacheFile);
 
         switch (step)
         {
@@ -545,14 +490,14 @@ private:
                 const bool pressed = press ("sort-bpm");
                 add ("order/bpm-chip-pressed", pressed, "sort-bpm");
 
-                const auto ascending = visibleBpms (cache);
+                const auto ascending = visibleBpms();
                 const bool isAscending = std::is_sorted (ascending.begin(), ascending.end());
                 add ("order/bpm-ascending", isAscending, bpmText (ascending));
 
                 const bool flipped = press ("sort-direction");
                 add ("order/direction-pressed", flipped, "sort-direction");
 
-                const auto descending = visibleBpms (cache);
+                const auto descending = visibleBpms();
                 const bool isDescending = std::is_sorted (descending.rbegin(), descending.rend());
                 add ("order/bpm-descending", isDescending, bpmText (descending));
 
@@ -622,17 +567,13 @@ private:
 
                 // Filter to the key of the first row, whichever key that turned
                 // out to be, and check every remaining row really has it.
-                const auto path = library->getVisibleEntryPath (0);
-                const auto found = cache.find (path);
-                const bool haveKey = found != cache.end() && found->second.root >= 0;
-                add ("filter/key-known", haveKey, path);
+                const auto first = library->getVisibleEntry (0);
+                const bool haveKey = first.key.isValid();
+                add ("filter/key-known", haveKey, first.path);
 
                 if (haveKey)
                 {
-                    KeySignature key;
-                    key.root = found->second.root;
-                    key.isMinor = found->second.minor;
-
+                    const auto key = first.key;
                     const auto wanted = key.name() + "  " + key.camelot();
                     bool chose = false;
 
@@ -648,7 +589,7 @@ private:
 
                     add ("filter/key-chosen-in-the-combo", chose, wanted);
 
-                    const auto keys = visibleKeys (cache);
+                    const auto keys = visibleKeys();
                     bool allMatch = keys.size() > 0;
 
                     for (const auto& shown : keys)
@@ -657,9 +598,13 @@ private:
 
                     int expected = 0;
 
-                    for (const auto& [entryPath, entry] : cache)
-                        if (entry.root == found->second.root && entry.minor == found->second.minor)
+                    for (int i = 0; i < library->getNumEntries(); ++i)
+                    {
+                        const auto entry = library->getEntry (i);
+
+                        if (entry.key.isValid() && entry.key.root == key.root && entry.key.isMinor == key.isMinor)
                             ++expected;
+                    }
 
                     add ("filter/key-matches-every-row", allMatch && keys.size() == expected,
                          key.name() + ": " + juce::String (keys.size()) + " of " + juce::String (expected));
@@ -674,7 +619,7 @@ private:
                         if (box->getItemText (i) == "120-129")
                             box->setSelectedId (box->getItemId (i), juce::sendNotificationSync);
 
-                const auto bandBpms = visibleBpms (cache);
+                const auto bandBpms = visibleBpms();
                 bool bandOk = bandBpms.size() > 0;
 
                 for (const auto bpm : bandBpms)
@@ -907,7 +852,6 @@ private:
 
     juce::File outDir;
     juce::File musicDir;
-    juce::File cacheFile;
     std::unique_ptr<BlendyLookAndFeel> lookAndFeel;
     std::unique_ptr<MainComponent> component;
     std::vector<Check> checks;

@@ -93,6 +93,12 @@ public:
     int getVisibleEntryIndex (int visibleRow) const;
     juce::String getVisibleEntryPath (int visibleRow) const;
 
+    /** What that row shows, analysed numbers included. */
+    LibraryEntry getVisibleEntry (int visibleRow) const;
+
+    /** One entry by its library index, for the proof's counts. */
+    LibraryEntry getEntry (int entryIndex) const { return model.getEntry (entryIndex); }
+
     // ---- folder watch ----------------------------------------------------
     /** Runs a folder watch poll now instead of waiting for the timer. */
     void pollFolderNow();

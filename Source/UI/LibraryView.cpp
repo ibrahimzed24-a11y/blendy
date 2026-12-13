@@ -859,6 +859,12 @@ juce::String LibraryView::getVisibleEntryPath (int visibleRow) const
     return index >= 0 ? model.getEntry (index).path : juce::String();
 }
 
+LibraryEntry LibraryView::getVisibleEntry (int visibleRow) const
+{
+    const int index = getVisibleEntryIndex (visibleRow);
+    return index >= 0 ? model.getEntry (index) : LibraryEntry();
+}
+
 void LibraryView::handleRowClicked (int index, int deck)
 {
     if (onLoadRequested != nullptr)

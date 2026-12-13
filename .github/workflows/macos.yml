@@ -79,6 +79,13 @@ jobs:
           cp "$HOME/Music/Blendy/"*.wav soak/ 2>/dev/null || true
           ls -la soak
           du -sh soak
+          # The pass bar: no gap over one second anywhere in the recorded session.
+          for w in soak/*.wav; do
+            echo "== $w"
+            ffprobe -v error -show_entries format=duration -of csv=p=0 "$w"
+            ffmpeg -hide_banner -nostats -i "$w" -af silencedetect=n=-50dB:d=1 -f null - 2>&1 \
+              | grep -E "silence_start|silence_end" || echo "no gaps over one second"
+          done
 
       - name: Package unsigned dmg
         run: |

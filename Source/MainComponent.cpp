@@ -871,6 +871,21 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
             captureSeekPending = false;
         }
 
+        // The queue's current track has to be audible the moment it is ready. A load
+        // that landed while a transition finished used to leave this deck stopped,
+        // and the set sat in silence with nothing to restart it.
+        if (autoMixRunning)
+        {
+            const int currentIndex = queue.getCurrentIndex();
+
+            if (currentIndex >= 0 && currentIndex < queue.getNumTracks()
+                && queue.getTrack (currentIndex).path == loaded->info.filePath)
+            {
+                deck.setPlaying (true);
+                targetView.setPlayingState (true);
+            }
+        }
+
         updateMixOutMarkers();
     };
 
@@ -1638,6 +1653,27 @@ void MainComponent::soakStep (int second)
 
     // The controls a performer moves while it plays, through the same handlers the
     // knobs and buttons use.
+    // When the queue runs out a person starts the next one, so the soak does the
+    // same, just before the last track ends rather than after the silence.
+    if (! autoMixRunning
+        && engine.getTransitionState() == MixEngine::TransitionState::idle
+        && queue.getNumTracks() > 1)
+    {
+        double remaining = 1.0e9;
+
+        for (int d = 0; d < 2; ++d)
+        {
+            auto& deck = engine.deck (d);
+            const auto track = deck.getTrack();
+
+            if (track != nullptr && deck.isPlaying())
+                remaining = juce::jmin (remaining, track->info.durationSeconds - deck.getPositionSeconds());
+        }
+
+        if (remaining < 2.0)
+            startAutoMix();
+    }
+
     if ((second % 9) == 3)
     {
         soakFilterSign = -soakFilterSign;
@@ -1704,6 +1740,13 @@ juce::String MainComponent::soakReport()
          << ", \"masterPeak\": " << juce::String (engine.getMasterPeak(), 4)
          << ", \"limiterReductionDb\": " << juce::String (engine.getLimiterReductionDb(), 2)
          << ", \"queueTracks\": " << queue.getNumTracks()
+         << ", \"queueIndex\": " << queue.getCurrentIndex()
+         << ", \"queueRunning\": " << (autoMixRunning ? "true" : "false")
+         << ", \"deckAPos\": " << juce::String (engine.deck (0).getPositionSeconds(), 2)
+         << ", \"deckBPos\": " << juce::String (engine.deck (1).getPositionSeconds(), 2)
+         << ", \"deckAPlaying\": " << (engine.deck (0).isPlaying() ? "true" : "false")
+         << ", \"deckBPlaying\": " << (engine.deck (1).isPlaying() ? "true" : "false")
+         << ", \"status\": \"" << statusLabel.getText() << "\""
          << ", \"peakRssMb\": " << (soakPeakRssBytes() / (1024 * 1024))
          << ", \"playing\": " << ((engine.deck (0).isPlaying() || engine.deck (1).isPlaying()) ? "true" : "false")
          << ", \"recording\": " << (recorderWriter != nullptr ? "true" : "false")

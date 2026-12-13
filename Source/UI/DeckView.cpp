@@ -180,7 +180,8 @@ void DeckView::paint (juce::Graphics& g)
     // Deck letter, quiet, top-left of the panel edge.
     g.setColour (colour::textTertiary);
     g.setFont (type::label());
-    g.drawText (name, getLocalBounds().reduced (metrics::space3).removeFromTop (metrics::deckHeader),
+    g.drawText (name, getLocalBounds().reduced (metrics::space3).removeFromTop (metrics::deckHeader)
+                          .removeFromLeft (48),
                 juce::Justification::centredLeft, false);
 
     if (dragHighlight)
@@ -201,7 +202,7 @@ void DeckView::resized()
     auto bounds = getLocalBounds().reduced (metrics::space3);
 
     auto header = bounds.removeFromTop (metrics::deckHeader);
-    header.removeFromLeft (metrics::space4);   // deck letter sits in the paint
+    header.removeFromLeft (52);   // gutter for the deck letter drawn in paint()
     auto meta = header.removeFromRight (120);
     bpmLabel.setBounds (meta.removeFromTop (24));
     keyLabel.setBounds (meta);

@@ -42,6 +42,9 @@ public:
     /** Called by the application with files from the command line or a double click. */
     void loadFilesIntoDecks (const juce::StringArray& paths);
 
+    /** True once both decks hold an analysed track and no load is running. */
+    bool isReadyForCapture() const;
+
 private:
     void timerCallback() override;
 

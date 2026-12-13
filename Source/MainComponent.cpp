@@ -395,6 +395,14 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
     }
 }
 
+bool MainComponent::isReadyForCapture() const
+{
+    const bool decksLoaded = engine.deck (0).hasTrack() && engine.deck (1).hasTrack();
+    const bool loadA = loadJobA != nullptr && loadJobA->isThreadRunning();
+    const bool loadB = loadJobB != nullptr && loadJobB->isThreadRunning();
+    return decksLoaded && ! loadA && ! loadB;
+}
+
 void MainComponent::setStatus (const juce::String& message, bool isError)
 {
     statusLabel.setText (message, juce::dontSendNotification);

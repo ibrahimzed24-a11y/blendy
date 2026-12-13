@@ -7,9 +7,18 @@ namespace blendy
 
 using namespace tokens;
 
+namespace
+{
+constexpr float stripHeight = 22.0f;
+constexpr float stripGap = 4.0f;
+constexpr double minZoomSeconds = 2.0;
+constexpr double maxZoomSeconds = 30.0;
+} // namespace
+
 WaveformView::WaveformView()
 {
     setOpaque (true);
+    cues.fill (-1.0);
 }
 
 void WaveformView::setPeaks (std::shared_ptr<const std::vector<float>> minValues,
@@ -33,6 +42,24 @@ void WaveformView::setPositionProvider (std::function<double()> provider)
     positionProvider = std::move (provider);
 }
 
+void WaveformView::setCues (const std::array<double, numCueMarkers>& cueSeconds)
+{
+    cues = cueSeconds;
+}
+
+void WaveformView::setLoop (bool active, double startSeconds, double endSeconds)
+{
+    loopActive = active;
+    loopStart = startSeconds;
+    loopEnd = endSeconds;
+}
+
+void WaveformView::setZoomSeconds (double seconds)
+{
+    zoomSeconds = juce::jlimit (minZoomSeconds, maxZoomSeconds, seconds);
+    repaint();
+}
+
 void WaveformView::setEmptyMessage (const juce::String& message)
 {
     emptyMessage = message;
@@ -44,6 +71,34 @@ void WaveformView::setErrorMessage (const juce::String& message)
 {
     errorMessage = message;
     repaint();
+}
+
+juce::Rectangle<float> WaveformView::windowArea() const
+{
+    auto inner = getLocalBounds().toFloat().reduced (1.0f);
+    inner.removeFromBottom (stripHeight + stripGap);
+    return inner;
+}
+
+juce::Rectangle<float> WaveformView::stripArea() const
+{
+    auto inner = getLocalBounds().toFloat().reduced (1.0f);
+    return inner.removeFromBottom (stripHeight);
+}
+
+double WaveformView::windowLength() const
+{
+    return juce::jlimit (minZoomSeconds, juce::jmax (minZoomSeconds, duration), zoomSeconds);
+}
+
+double WaveformView::windowStartFor (double position) const
+{
+    const double length = windowLength();
+
+    if (duration <= length)
+        return 0.0;
+
+    return juce::jlimit (0.0, duration - length, position - length * 0.5);
 }
 
 void WaveformView::paint (juce::Graphics& g)
@@ -87,50 +142,186 @@ void WaveformView::paint (juce::Graphics& g)
     }
 
     const double position = positionProvider != nullptr ? positionProvider() : 0.0;
-    const float progress = duration > 0.0
-                             ? static_cast<float> (juce::jlimit (0.0, 1.0, position / duration))
-                             : 0.0f;
-
-    // Beat grid, drawn under the peaks.
-    if (bpm > 0.0)
-    {
-        const double beatSeconds = 60.0 / bpm;
-        int beatIndex = 0;
-
-        for (double t = firstBeat; t < duration; t += beatSeconds, ++beatIndex)
-        {
-            const float x = inner.getX() + inner.getWidth() * static_cast<float> (t / duration);
-            const bool downbeat = (beatIndex % 4) == 0;
-            g.setColour (downbeat ? colour::waveGridDownbeat : colour::waveGrid);
-            g.fillRect (juce::Rectangle<float> (1.0f, inner.getHeight()).withX (x));
-        }
-    }
-
-    // Peaks.
     const int numPeaks = static_cast<int> (peaksMin->size());
-    const float midY = inner.getCentreY();
-    const float halfHeight = inner.getHeight() * 0.46f;
 
-    for (int x = 0; x < static_cast<int> (inner.getWidth()); ++x)
+    const auto window = windowArea();
+    const auto strip = stripArea();
+
+    const double length = windowLength();
+    const double start = windowStartFor (position);
+    const double end = juce::jmin (duration, start + length);
+
+    auto drawPeaks = [&] (juce::Rectangle<float> area, double from, double to)
     {
-        const int bucket = juce::jlimit (0, numPeaks - 1,
-                                         static_cast<int> ((*peaksMin).size() * x / juce::jmax (1.0f, inner.getWidth())));
-        const float lo = (*peaksMin)[static_cast<size_t> (bucket)];
-        const float hi = (*peaksMax)[static_cast<size_t> (bucket)];
+        const int columns = static_cast<int> (area.getWidth());
 
-        const float played = (static_cast<float> (x) / juce::jmax (1.0f, inner.getWidth()));
-        g.setColour (played <= progress ? colour::wavePlayed : colour::waveUnplayed);
+        if (columns <= 0 || to <= from)
+            return;
 
-        const float top = midY - hi * halfHeight;
-        const float bottom = midY - lo * halfHeight;
-        g.fillRect (juce::Rectangle<float> (static_cast<float> (x) + inner.getX(), top,
-                                            1.0f, juce::jmax (1.0f, bottom - top)));
+        const float midY = area.getCentreY();
+        const float halfHeight = area.getHeight() * 0.46f;
+        const double span = to - from;
+
+        for (int x = 0; x < columns; ++x)
+        {
+            const double t0 = from + span * x / columns;
+            const double t1 = from + span * (x + 1) / columns;
+
+            const int b0 = juce::jlimit (0, numPeaks - 1, static_cast<int> (t0 / duration * numPeaks));
+            const int b1 = juce::jlimit (0, numPeaks - 1, static_cast<int> (t1 / duration * numPeaks));
+
+            float lo = 0.0f, hi = 0.0f;
+            for (int b = b0; b <= b1; ++b)
+            {
+                lo = juce::jmin (lo, (*peaksMin)[static_cast<size_t> (b)]);
+                hi = juce::jmax (hi, (*peaksMax)[static_cast<size_t> (b)]);
+            }
+
+            g.setColour (t0 <= position ? colour::wavePlayed : colour::waveUnplayed);
+
+            const float top = midY - hi * halfHeight;
+            const float bottom = midY - lo * halfHeight;
+            g.fillRect (juce::Rectangle<float> (area.getX() + static_cast<float> (x), top,
+                                                1.0f, juce::jmax (1.0f, bottom - top)));
+        }
+    };
+
+    // ---- zoomed window ---------------------------------------------------
+    {
+        // The window is the instrument: it gets the beat grid, the loop, the cue
+        // lines and a centred playhead.
+        g.saveState();
+        g.reduceClipRegion (window.toNearestInt());
+
+        if (loopActive && loopEnd > loopStart)
+        {
+            const float x1 = window.getX() + window.getWidth() * static_cast<float> ((loopStart - start) / (end - start));
+            const float x2 = window.getX() + window.getWidth() * static_cast<float> ((loopEnd - start) / (end - start));
+            g.setColour (colour::accentSignal.withAlpha (0.08f));
+            g.fillRect (juce::Rectangle<float> (x1, window.getY(), juce::jmax (1.0f, x2 - x1), window.getHeight()));
+        }
+
+        if (bpm > 0.0)
+        {
+            const double beatSeconds = 60.0 / bpm;
+            const int firstIndex = static_cast<int> (std::floor ((start - firstBeat) / beatSeconds));
+
+            for (int beat = juce::jmax (0, firstIndex); ; ++beat)
+            {
+                const double t = firstBeat + beat * beatSeconds;
+
+                if (t > end)
+                    break;
+
+                if (t < start)
+                    continue;
+
+                const float x = window.getX() + window.getWidth() * static_cast<float> ((t - start) / (end - start));
+                const bool downbeat = (beat % 4) == 0;
+                g.setColour (downbeat ? colour::waveGridDownbeat : colour::waveGrid);
+                g.fillRect (juce::Rectangle<float> (1.0f, window.getHeight()).withX (x));
+            }
+        }
+
+        drawPeaks (window, start, end);
+
+        for (int pad = 0; pad < numCueMarkers; ++pad)
+        {
+            const double cue = cues[static_cast<size_t> (pad)];
+
+            if (cue < start || cue > end)
+                continue;
+
+            const float x = window.getX() + window.getWidth() * static_cast<float> ((cue - start) / (end - start));
+            g.setColour (colour::accentDim);
+            g.fillRect (juce::Rectangle<float> (1.0f, window.getHeight()).withX (x));
+        }
+
+        if (position >= start && position <= end)
+        {
+            const float x = window.getX() + window.getWidth() * static_cast<float> ((position - start) / (end - start));
+            g.setColour (colour::accentSignal);
+            g.fillRect (juce::Rectangle<float> (1.0f, window.getHeight()).withX (x));
+        }
+
+        g.restoreState();
     }
 
-    // Playhead.
-    const float playheadX = inner.getX() + inner.getWidth() * progress;
-    g.setColour (colour::accentSignal);
-    g.fillRect (juce::Rectangle<float> (1.0f, inner.getHeight()).withX (playheadX));
+    // ---- whole-track strip ----------------------------------------------
+    {
+        g.setColour (colour::lineHairline);
+        g.fillRect (juce::Rectangle<float> (inner.getX(), strip.getY() - stripGap * 0.5f, inner.getWidth(), 1.0f));
+
+        drawPeaks (strip, 0.0, duration);
+
+        if (loopActive && loopEnd > loopStart)
+        {
+            const float x1 = strip.getX() + strip.getWidth() * static_cast<float> (loopStart / duration);
+            const float x2 = strip.getX() + strip.getWidth() * static_cast<float> (loopEnd / duration);
+            g.setColour (colour::accentSignal.withAlpha (0.25f));
+            g.fillRect (juce::Rectangle<float> (x1, strip.getY(), juce::jmax (1.0f, x2 - x1), strip.getHeight()));
+        }
+
+        for (int pad = 0; pad < numCueMarkers; ++pad)
+        {
+            const double cue = cues[static_cast<size_t> (pad)];
+
+            if (cue < 0.0 || cue > duration)
+                continue;
+
+            const float x = strip.getX() + strip.getWidth() * static_cast<float> (cue / duration);
+            g.setColour (colour::accentDim);
+            g.fillRect (juce::Rectangle<float> (1.0f, 5.0f).withPosition (x, strip.getY()));
+        }
+
+        // The part of the track the window is showing.
+        if (duration > length)
+        {
+            const float x1 = strip.getX() + strip.getWidth() * static_cast<float> (start / duration);
+            const float x2 = strip.getX() + strip.getWidth() * static_cast<float> (end / duration);
+            g.setColour (colour::lineStrong);
+            g.drawRect (juce::Rectangle<float> (x1, strip.getY(), juce::jmax (1.0f, x2 - x1), strip.getHeight()), 1.0f);
+        }
+
+        const float playheadX = strip.getX() + strip.getWidth() * static_cast<float> (juce::jlimit (0.0, 1.0, position / duration));
+        g.setColour (colour::accentSignal);
+        g.fillRect (juce::Rectangle<float> (2.0f, strip.getHeight()).withX (playheadX));
+    }
+}
+
+void WaveformView::seekFromPoint (juce::Point<float> point)
+{
+    if (onSeek == nullptr || duration <= 0.0)
+        return;
+
+    if (stripArea().contains (point))
+    {
+        onSeek (juce::jlimit (0.0, duration, duration * (point.getX() - stripArea().getX()) / juce::jmax (1.0f, stripArea().getWidth())));
+        return;
+    }
+
+    const auto window = windowArea();
+    const double start = windowStartFor (positionProvider != nullptr ? positionProvider() : 0.0);
+    const double fraction = juce::jlimit (0.0, 1.0,
+                                          (point.getX() - window.getX()) / juce::jmax (1.0f, window.getWidth()));
+
+    onSeek (juce::jlimit (0.0, duration, start + windowLength() * fraction));
+}
+
+void WaveformView::mouseDown (const juce::MouseEvent& event)
+{
+    seekFromPoint (event.position);
+}
+
+void WaveformView::mouseDrag (const juce::MouseEvent& event)
+{
+    seekFromPoint (event.position);
+}
+
+void WaveformView::mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails& wheel)
+{
+    const double factor = wheel.deltaY > 0.0f ? 1.25 : 0.8;
+    setZoomSeconds (zoomSeconds * factor);
 }
 
 } // namespace blendy

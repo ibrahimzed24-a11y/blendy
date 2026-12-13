@@ -630,6 +630,42 @@ bool MainComponent::isReadyForCapture()
     return decksLoaded && ! loadA && ! loadB && libraryIdle;
 }
 
+void MainComponent::stageForCapture()
+{
+    auto& deckZero = engine.deck (0);
+    auto& deckOne = engine.deck (1);
+
+    const double durationA = deckZero.getDurationSeconds();
+    const double durationB = deckOne.getDurationSeconds();
+
+    if (durationA > 20.0)
+        deckZero.seekSeconds (durationA * 0.45);
+
+    if (durationB > 20.0)
+        deckOne.seekSeconds (durationB * 0.22);
+
+    std::array<double, Deck::numCuePoints> cuesA;
+    cuesA.fill (-1.0);
+    if (durationA > 8.0)
+    {
+        cuesA[0] = durationA * 0.12;
+        cuesA[1] = durationA * 0.45;
+        cuesA[2] = durationA * 0.78;
+    }
+    deckA->setCueState (cuesA);
+
+    std::array<double, Deck::numCuePoints> cuesB;
+    cuesB.fill (-1.0);
+    if (durationB > 8.0)
+    {
+        cuesB[0] = durationB * 0.22;
+        cuesB[1] = durationB * 0.60;
+    }
+    deckB->setCueState (cuesB);
+
+    handleLoop (0, 4);
+}
+
 juce::String MainComponent::captureState()
 {
     const int decks = (engine.deck (0).hasTrack() ? 1 : 0) + (engine.deck (1).hasTrack() ? 1 : 0);

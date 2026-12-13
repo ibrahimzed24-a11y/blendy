@@ -2,6 +2,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <vector>
@@ -10,12 +11,21 @@ namespace blendy
 {
 
 /**
-    The deck's waveform well: peaks, beat grid, playhead. It never computes
-    musical time itself; the position and the beat grid come from the engine.
+    The deck's waveform well: a zoomed window that follows the playhead, with the
+    whole track on a strip along the bottom of the same well.
+
+    The window is what a DJ beat-matches on; the strip is where he is in the
+    track, with the cue points and the loop marked on it. Clicking or dragging on
+    either area seeks. The wheel zooms the window between two and thirty seconds.
+
+    It never computes musical time itself: the position and the beat grid come
+    from the engine.
 */
 class WaveformView final : public juce::Component
 {
 public:
+    static constexpr int numCueMarkers = 8;
+
     WaveformView();
 
     void setPeaks (std::shared_ptr<const std::vector<float>> minValues,
@@ -24,19 +34,43 @@ public:
     void setTiming (double bpm, double firstBeatSeconds, double durationSeconds);
     void setPositionProvider (std::function<double()> provider);
 
+    void setCues (const std::array<double, numCueMarkers>& cueSeconds);
+    void setLoop (bool active, double startSeconds, double endSeconds);
+    void setZoomSeconds (double seconds);
+    double getZoomSeconds() const noexcept { return zoomSeconds; }
+
     void setEmptyMessage (const juce::String& message);
     void setErrorMessage (const juce::String& message);
 
     void paint (juce::Graphics&) override;
 
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
+
+    /** Called with a position in seconds when the user clicks or drags. */
+    std::function<void (double)> onSeek;
+
 private:
+    juce::Rectangle<float> windowArea() const;
+    juce::Rectangle<float> stripArea() const;
+    double windowStartFor (double position) const;
+    double windowLength() const;
+    void seekFromPoint (juce::Point<float> point);
+
     std::shared_ptr<const std::vector<float>> peaksMin;
     std::shared_ptr<const std::vector<float>> peaksMax;
     std::function<double()> positionProvider;
 
+    std::array<double, numCueMarkers> cues {};
+    bool loopActive = false;
+    double loopStart = 0.0;
+    double loopEnd = 0.0;
+
     double bpm = 0.0;
     double firstBeat = 0.0;
     double duration = 0.0;
+    double zoomSeconds = 8.0;
 
     juce::String emptyMessage { "DROP A TRACK OR PRESS LOAD" };
     juce::String errorMessage;

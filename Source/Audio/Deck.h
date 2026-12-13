@@ -34,7 +34,7 @@ public:
     };
 
     static constexpr int numEqBands = 3;   // 0 = low shelf, 1 = mid peak, 2 = high shelf
-    static constexpr int numPeaks = 1024;
+    static constexpr int numPeaks = 16384;   // fine enough for a zoomed window
 
     Deck() = default;
 

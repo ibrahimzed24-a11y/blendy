@@ -124,6 +124,14 @@ public:
                 std::printf ("warning: decks were not ready after 60 s; capturing anyway\n");
             }
 
+            if (! staged)
+            {
+                // One extra tick, so the seeks have been rendered before the shot.
+                component.stageForCapture();
+                staged = true;
+                return;
+            }
+
             std::printf ("state: %s after %d checks\n", component.captureState().toRawUTF8(), attempts);
 
             const auto image = component.createComponentSnapshot (component.getLocalBounds(), true);
@@ -145,6 +153,7 @@ public:
         MainComponent& component;
         juce::File file;
         int attempts = 0;
+        bool staged = false;
     };
 
     class MainWindow final : public juce::DocumentWindow

@@ -38,6 +38,13 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     addAndMakeVisible (jog);
     addAndMakeVisible (waveform);
 
+    // A click or drag on the waveform or its strip seeks the deck.
+    waveform.onSeek = [this] (double seconds)
+    {
+        if (deck != nullptr)
+            deck->seekSeconds (seconds);
+    };
+
     loadButton.onClick = [this] { if (onLoad != nullptr) onLoad(); };
     playButton.onClick = [this] { if (onPlayPause != nullptr) onPlayPause (! playButton.getToggleState()); };
     syncButton.onClick = [this] { if (onSync != nullptr) onSync(); };
@@ -274,6 +281,7 @@ void DeckView::setSyncEnabled (bool canSync)
 void DeckView::setCueState (const std::array<double, Deck::numCuePoints>& cues)
 {
     updateCueButtons (cues);
+    waveform.setCues (cues);
 }
 
 void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& cues)
@@ -290,6 +298,9 @@ void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& c
 void DeckView::setLoopState (bool active, int beats)
 {
     updateLoopButtons (active, beats);
+
+    if (deck != nullptr)
+        waveform.setLoop (active, deck->getLoopStart(), deck->getLoopEnd());
 }
 
 void DeckView::updateLoopButtons (bool active, int beats)
@@ -313,6 +324,8 @@ void DeckView::refreshFromDeck()
         jog.setPositionFraction (duration > 0.0
                                      ? static_cast<float> (deck->getPositionSeconds() / duration)
                                      : 0.0f);
+
+        waveform.setLoop (deck->isLoopActive(), deck->getLoopStart(), deck->getLoopEnd());
     }
 
     waveform.repaint();

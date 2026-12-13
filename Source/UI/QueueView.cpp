@@ -78,7 +78,7 @@ public:
         else if (plan.usesCueMarker)
             rule = "MIX OUT " + clockText (track.cueMarkerSeconds);
         else
-            rule = juce::String (plan.lengthSeconds, 0) + " S";
+            rule = juce::String (plan.lengthSeconds, 1) + " S";
 
         if (! last && plan.tempo == TempoVerdict::outsideWindow)
             rule << "  TEMPO!";

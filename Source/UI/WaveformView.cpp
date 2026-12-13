@@ -303,7 +303,8 @@ void WaveformView::seekFromPoint (juce::Point<float> point)
     const auto window = windowArea();
     const double start = windowStartFor (positionProvider != nullptr ? positionProvider() : 0.0);
     const double fraction = juce::jlimit (0.0, 1.0,
-                                          (point.getX() - window.getX()) / juce::jmax (1.0f, window.getWidth()));
+                                          static_cast<double> (point.getX() - window.getX())
+                                              / juce::jmax (1.0, static_cast<double> (window.getWidth())));
 
     onSeek (juce::jlimit (0.0, duration, start + windowLength() * fraction));
 }

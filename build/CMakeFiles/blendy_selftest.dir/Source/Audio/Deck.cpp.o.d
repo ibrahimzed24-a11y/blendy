@@ -611,4 +611,5 @@ CMakeFiles/blendy_selftest.dir/Source/Audio/Deck.cpp.o: \
  /tmp/juce/modules/juce_dsp/widgets/juce_Limiter.h \
  /tmp/juce/modules/juce_dsp/widgets/juce_Phaser.h \
  /tmp/juce/modules/juce_dsp/widgets/juce_Chorus.h \
+ /tmp/blendy/Source/Audio/TimeStretchEngine.h \
  /tmp/blendy/Source/Model/TrackInfo.h

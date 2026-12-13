@@ -19,7 +19,14 @@ Vendored unmodified in third_party/GridTransitionRack and linked into the applic
 ----
 Signalsmith Stretch (time-stretching and pitch-shifting, v1)
 Copyright (c) 2022 Geraint Luff / Signalsmith Audio Ltd.
-MIT License. Full text to ship beside the source when the engine is linked, and in the installer.
+MIT License. Full text: third_party/signalsmith-stretch/LICENSE.txt
+Vendored at commit 88061fd4eda56a2353c5d65c74aa3f4ccf76f9da, unmodified.
+
+----
+Signalsmith Linear (header-only FFT/STFT dependency of Signalsmith Stretch)
+Copyright (c) 2022 Geraint Luff / Signalsmith Audio Ltd.
+MIT License. Full text: third_party/signalsmith-linear/LICENSE.txt
+Vendored at commit 7bb1c8f36794d6980080ce817c91f8da8fe56a66, unmodified.
 
 ----
 Not used, recorded so nobody has to ask again: Rubber Band Library (free licence is the GPL, commercial licence costs money), zplane élastique (commercial SDK), and any streaming or account service. Blendy makes no network calls in v1 or v2.

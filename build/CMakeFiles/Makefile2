@@ -81,12 +81,12 @@ clean: CMakeFiles/blendy_selftest.dir/clean
 CMakeFiles/blendy_selftest.dir/all:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/blendy_selftest.dir/build.make CMakeFiles/blendy_selftest.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/blendy_selftest.dir/build.make CMakeFiles/blendy_selftest.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=1,2,3,4,5,6,7,8,9,10,11 "Built target blendy_selftest"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=1,2,3,4,5,6,7,8,9,10,11,12 "Built target blendy_selftest"
 .PHONY : CMakeFiles/blendy_selftest.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/blendy_selftest.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /tmp/blendy/build/CMakeFiles 11
+	$(CMAKE_COMMAND) -E cmake_progress_start /tmp/blendy/build/CMakeFiles 12
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/blendy_selftest.dir/all
 	$(CMAKE_COMMAND) -E cmake_progress_start /tmp/blendy/build/CMakeFiles 0
 .PHONY : CMakeFiles/blendy_selftest.dir/rule

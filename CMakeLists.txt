@@ -36,6 +36,7 @@ endif()
 set(BLENDY_ENGINE_SOURCES
     Source/Analysis/TrackAnalyzer.cpp
     Source/Audio/Deck.cpp
+    Source/Audio/SignalsmithTimeStretch.cpp
     Source/Audio/TransitionRack.cpp
     Source/Audio/MixEngine.cpp
 )
@@ -43,6 +44,10 @@ set(BLENDY_ENGINE_SOURCES
 set(BLENDY_ENGINE_INCLUDES
     ${CMAKE_CURRENT_SOURCE_DIR}/Source
     ${CMAKE_CURRENT_SOURCE_DIR}/third_party/GridTransitionRack/Source
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/signalsmith-stretch
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/signalsmith-linear/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/signalsmith-linear
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party
 )
 
 set(BLENDY_COMMON_DEFINITIONS
@@ -51,6 +56,11 @@ set(BLENDY_COMMON_DEFINITIONS
     JUCE_DISPLAY_SPLASH_SCREEN=0
     JUCE_MODAL_LOOPS_PERMITTED=1
 )
+
+# Signalsmith Stretch is up to ten times slower when built without optimisation,
+# so its translation unit is optimised even in Debug builds.
+set_source_files_properties(Source/Audio/SignalsmithTimeStretch.cpp PROPERTIES
+    COMPILE_OPTIONS "$<$<CONFIG:Debug>:-O2>")
 
 # ---------------------------------------------------------------------------
 # GUI application

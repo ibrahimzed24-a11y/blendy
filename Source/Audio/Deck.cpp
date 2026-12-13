@@ -25,6 +25,11 @@ void Deck::prepare (double newSampleRate, int maxBlockSize)
     engineSampleRate = newSampleRate > 0.0 ? newSampleRate : 48000.0;
     blockSize = std::max (1, maxBlockSize);
 
+    stretch = makeTimeStretchEngine();
+    stretch->prepare (engineSampleRate, blockSize, 2);
+    stretchInput.setSize (2, blockSize * 2, false, true, true);
+    stretchOutput.setSize (2, blockSize, false, true, true);
+
     gainSmoother.reset (engineSampleRate, 0.02);
     gainSmoother.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (gainDb.load()));
 
@@ -52,6 +57,9 @@ void Deck::reset() noexcept
     seekRequest.store (-1.0);
     nudgeRequest.store (0.0);
 
+    if (stretch != nullptr)
+        stretch->reset();
+
     for (int band = 0; band < numEqBands; ++band)
         for (int ch = 0; ch < 2; ++ch)
             eqFilters[band][ch].reset();
@@ -67,6 +75,9 @@ void Deck::setTrack (std::shared_ptr<const LoadedTrack> newTrack)
     positionSamples = 0.0;
     seekRequest.store (-1.0);
     nudgeRequest.store (0.0);
+
+    if (stretch != nullptr)
+        stretch->reset();
 
     if (currentTrack != nullptr)
     {
@@ -185,7 +196,8 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
     const int sourceChannels = source.getNumChannels();
     const int sourceLength = source.getNumSamples();
     const double sourceRate = track->info.sampleRate > 0.0 ? track->info.sampleRate : engineSampleRate;
-    const double step = rate.load (std::memory_order_relaxed) * (sourceRate / engineSampleRate);
+    const double sourceStep = sourceRate / engineSampleRate;   // sample-rate conversion only
+    const double playbackRate = rate.load (std::memory_order_relaxed);
 
     const double seek = seekRequest.exchange (-1.0, std::memory_order_relaxed);
     if (seek >= 0.0)
@@ -203,7 +215,6 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
 
     if (! playing.load (std::memory_order_relaxed))
     {
-        // Keep the filters warm so a pause and resume does not click.
         gainSmoother.skip (numSamples);
         for (auto& smoother : eqSmoother)
             smoother.skip (numSamples);
@@ -216,42 +227,72 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
     float* outL = dest.getWritePointer (0);
     float* outR = dest.getNumChannels() > 1 ? dest.getWritePointer (1) : nullptr;
 
-    double pos = positionSamples;
+    const bool needsStretch = stretch != nullptr && std::abs (playbackRate - 1.0) > 1.0e-6;
 
-    for (int i = 0; i < numSamples; ++i)
+    // Reads the source at unity tempo, with sample-rate conversion only.
+    auto readSource = [&] (int frames, float* left, float* right) noexcept
     {
-        if (pos >= static_cast<double> (sourceLength - 1))
+        for (int i = 0; i < frames; ++i)
         {
-            playing.store (false, std::memory_order_relaxed);
-            pos = static_cast<double> (sourceLength - 1);
-            break;
+            if (positionSamples >= static_cast<double> (sourceLength - 1))
+            {
+                playing.store (false, std::memory_order_relaxed);
+                positionSamples = static_cast<double> (sourceLength - 1);
+                left[i] = 0.0f;
+                if (right != nullptr)
+                    right[i] = 0.0f;
+                continue;
+            }
+
+            const int index = static_cast<int> (positionSamples);
+            const float frac = static_cast<float> (positionSamples - index);
+            const float s0 = source.getSample (0, index);
+            const float s1 = source.getSample (0, index + 1);
+            const float l = s0 + (s1 - s0) * frac;
+
+            float r = l;
+            if (sourceChannels > 1)
+            {
+                const float t0 = source.getSample (1, index);
+                const float t1 = source.getSample (1, index + 1);
+                r = t0 + (t1 - t0) * frac;
+            }
+
+            left[i] = l;
+            if (right != nullptr)
+                right[i] = r;
+
+            positionSamples += sourceStep;
         }
+    };
 
-        const int index = static_cast<int> (pos);
-        const float frac = static_cast<float> (pos - index);
+    if (needsStretch)
+    {
+        const int inputFrames = juce::jmin (stretchInput.getNumSamples(),
+                                           static_cast<int> (std::ceil (numSamples * playbackRate)) + 2);
 
-        const float s0 = source.getSample (0, index);
-        const float s1 = source.getSample (0, index + 1);
-        float left = s0 + (s1 - s0) * frac;
+        stretch->setRate (playbackRate);
 
-        float right = left;
-        if (sourceChannels > 1)
-        {
-            const float t0 = source.getSample (1, index);
-            const float t1 = source.getSample (1, index + 1);
-            right = t0 + (t1 - t0) * frac;
-        }
+        float* inL = stretchInput.getWritePointer (0);
+        float* inR = stretchInput.getWritePointer (1);
+        readSource (inputFrames, inL, inR);
 
-        outL[i] = left;
+        float* outPtrs[2] = { stretchOutput.getWritePointer (0),
+                              stretchOutput.getWritePointer (1) };
+        const float* inPtrs[2] = { inL, inR };
+
+        stretch->process (inPtrs, inputFrames, outPtrs, numSamples);
+
+        juce::FloatVectorOperations::copy (outL, outPtrs[0], numSamples);
         if (outR != nullptr)
-            outR[i] = right;
-
-        pos += step;
+            juce::FloatVectorOperations::copy (outR, outPtrs[1], numSamples);
+    }
+    else
+    {
+        readSource (numSamples, outL, outR);
     }
 
-    positionSamples = pos;
-
-    // EQ, coefficient refresh every 64 samples.
+    // EQ, coefficient refresh every 64 samples, then channel gain.
     for (int i = 0; i < numSamples; ++i)
     {
         if ((i % coefficientUpdateInterval) == 0)

@@ -201,6 +201,30 @@ Source/Audio/MixEngine.cpp.s:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/blendy_selftest.dir/build.make CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.s
 .PHONY : Source/Audio/MixEngine.cpp.s
 
+Source/Audio/SignalsmithTimeStretch.o: Source/Audio/SignalsmithTimeStretch.cpp.o
+.PHONY : Source/Audio/SignalsmithTimeStretch.o
+
+# target to build an object file
+Source/Audio/SignalsmithTimeStretch.cpp.o:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/blendy_selftest.dir/build.make CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o
+.PHONY : Source/Audio/SignalsmithTimeStretch.cpp.o
+
+Source/Audio/SignalsmithTimeStretch.i: Source/Audio/SignalsmithTimeStretch.cpp.i
+.PHONY : Source/Audio/SignalsmithTimeStretch.i
+
+# target to preprocess a source file
+Source/Audio/SignalsmithTimeStretch.cpp.i:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/blendy_selftest.dir/build.make CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.i
+.PHONY : Source/Audio/SignalsmithTimeStretch.cpp.i
+
+Source/Audio/SignalsmithTimeStretch.s: Source/Audio/SignalsmithTimeStretch.cpp.s
+.PHONY : Source/Audio/SignalsmithTimeStretch.s
+
+# target to generate assembly for a file
+Source/Audio/SignalsmithTimeStretch.cpp.s:
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/blendy_selftest.dir/build.make CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.s
+.PHONY : Source/Audio/SignalsmithTimeStretch.cpp.s
+
 Source/Audio/TransitionRack.o: Source/Audio/TransitionRack.cpp.o
 .PHONY : Source/Audio/TransitionRack.o
 
@@ -387,6 +411,9 @@ help:
 	@echo "... Source/Audio/MixEngine.o"
 	@echo "... Source/Audio/MixEngine.i"
 	@echo "... Source/Audio/MixEngine.s"
+	@echo "... Source/Audio/SignalsmithTimeStretch.o"
+	@echo "... Source/Audio/SignalsmithTimeStretch.i"
+	@echo "... Source/Audio/SignalsmithTimeStretch.s"
 	@echo "... Source/Audio/TransitionRack.o"
 	@echo "... Source/Audio/TransitionRack.i"
 	@echo "... Source/Audio/TransitionRack.s"

@@ -7,6 +7,7 @@
 #include <memory>
 #include <vector>
 
+#include "Audio/TimeStretchEngine.h"
 #include "Model/TrackInfo.h"
 
 namespace blendy
@@ -87,6 +88,10 @@ private:
     std::atomic<double> nudgeRequest { 0.0 };
 
     double positionSamples = 0.0;
+
+    std::unique_ptr<TimeStretchEngine> stretch;
+    juce::AudioBuffer<float> stretchInput;
+    juce::AudioBuffer<float> stretchOutput;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gainSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> eqSmoother[numEqBands];

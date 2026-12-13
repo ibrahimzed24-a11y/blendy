@@ -125,10 +125,24 @@ CMakeFiles/blendy_selftest.dir/Source/Audio/Deck.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green "Compiling CXX source to assembly CMakeFiles/blendy_selftest.dir/Source/Audio/Deck.cpp.s"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /tmp/blendy/Source/Audio/Deck.cpp -o CMakeFiles/blendy_selftest.dir/Source/Audio/Deck.cpp.s
 
+CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o: CMakeFiles/blendy_selftest.dir/flags.make
+CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o: ../Source/Audio/SignalsmithTimeStretch.cpp
+CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o: CMakeFiles/blendy_selftest.dir/compiler_depend.ts
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_5) "Building CXX object CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o -MF CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o.d -o CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o -c /tmp/blendy/Source/Audio/SignalsmithTimeStretch.cpp
+
+CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.i: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green "Preprocessing CXX source to CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.i"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /tmp/blendy/Source/Audio/SignalsmithTimeStretch.cpp > CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.i
+
+CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.s: cmake_force
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green "Compiling CXX source to assembly CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.s"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /tmp/blendy/Source/Audio/SignalsmithTimeStretch.cpp -o CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.s
+
 CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o: CMakeFiles/blendy_selftest.dir/flags.make
 CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o: ../Source/Audio/TransitionRack.cpp
 CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o: CMakeFiles/blendy_selftest.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_5) "Building CXX object CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_6) "Building CXX object CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o -MF CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o.d -o CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o -c /tmp/blendy/Source/Audio/TransitionRack.cpp
 
 CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.i: cmake_force
@@ -142,7 +156,7 @@ CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.s: cmake_force
 CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o: CMakeFiles/blendy_selftest.dir/flags.make
 CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o: ../Source/Audio/MixEngine.cpp
 CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o: CMakeFiles/blendy_selftest.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_6) "Building CXX object CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_7) "Building CXX object CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o -MF CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o.d -o CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o -c /tmp/blendy/Source/Audio/MixEngine.cpp
 
 CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.i: cmake_force
@@ -156,7 +170,7 @@ CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.s: cmake_force
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_core/juce_core.cpp.o: CMakeFiles/blendy_selftest.dir/flags.make
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_core/juce_core.cpp.o: /tmp/juce/modules/juce_core/juce_core.cpp
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_core/juce_core.cpp.o: CMakeFiles/blendy_selftest.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_7) "Building CXX object CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_core/juce_core.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_8) "Building CXX object CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_core/juce_core.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_core/juce_core.cpp.o -MF CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_core/juce_core.cpp.o.d -o CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_core/juce_core.cpp.o -c /tmp/juce/modules/juce_core/juce_core.cpp
 
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_core/juce_core.cpp.i: cmake_force
@@ -170,7 +184,7 @@ CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_core/juce_core.cpp.s: cmake
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_basics/juce_audio_basics.cpp.o: CMakeFiles/blendy_selftest.dir/flags.make
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_basics/juce_audio_basics.cpp.o: /tmp/juce/modules/juce_audio_basics/juce_audio_basics.cpp
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_basics/juce_audio_basics.cpp.o: CMakeFiles/blendy_selftest.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_8) "Building CXX object CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_basics/juce_audio_basics.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_9) "Building CXX object CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_basics/juce_audio_basics.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_basics/juce_audio_basics.cpp.o -MF CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_basics/juce_audio_basics.cpp.o.d -o CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_basics/juce_audio_basics.cpp.o -c /tmp/juce/modules/juce_audio_basics/juce_audio_basics.cpp
 
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_basics/juce_audio_basics.cpp.i: cmake_force
@@ -184,7 +198,7 @@ CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_basics/juce_audio_bas
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_formats/juce_audio_formats.cpp.o: CMakeFiles/blendy_selftest.dir/flags.make
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_formats/juce_audio_formats.cpp.o: /tmp/juce/modules/juce_audio_formats/juce_audio_formats.cpp
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_formats/juce_audio_formats.cpp.o: CMakeFiles/blendy_selftest.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_9) "Building CXX object CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_formats/juce_audio_formats.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_10) "Building CXX object CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_formats/juce_audio_formats.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_formats/juce_audio_formats.cpp.o -MF CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_formats/juce_audio_formats.cpp.o.d -o CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_formats/juce_audio_formats.cpp.o -c /tmp/juce/modules/juce_audio_formats/juce_audio_formats.cpp
 
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_formats/juce_audio_formats.cpp.i: cmake_force
@@ -198,7 +212,7 @@ CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_formats/juce_audio_fo
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_dsp/juce_dsp.cpp.o: CMakeFiles/blendy_selftest.dir/flags.make
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_dsp/juce_dsp.cpp.o: /tmp/juce/modules/juce_dsp/juce_dsp.cpp
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_dsp/juce_dsp.cpp.o: CMakeFiles/blendy_selftest.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_10) "Building CXX object CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_dsp/juce_dsp.cpp.o"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_11) "Building CXX object CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_dsp/juce_dsp.cpp.o"
 	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_dsp/juce_dsp.cpp.o -MF CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_dsp/juce_dsp.cpp.o.d -o CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_dsp/juce_dsp.cpp.o -c /tmp/juce/modules/juce_dsp/juce_dsp.cpp
 
 CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_dsp/juce_dsp.cpp.i: cmake_force
@@ -215,6 +229,7 @@ blendy_selftest_OBJECTS = \
 "CMakeFiles/blendy_selftest.dir/Tests/CompilationStamp.cpp.o" \
 "CMakeFiles/blendy_selftest.dir/Source/Analysis/TrackAnalyzer.cpp.o" \
 "CMakeFiles/blendy_selftest.dir/Source/Audio/Deck.cpp.o" \
+"CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o" \
 "CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o" \
 "CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o" \
 "CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_core/juce_core.cpp.o" \
@@ -229,6 +244,7 @@ blendy_selftest: CMakeFiles/blendy_selftest.dir/Tests/SelfTest.cpp.o
 blendy_selftest: CMakeFiles/blendy_selftest.dir/Tests/CompilationStamp.cpp.o
 blendy_selftest: CMakeFiles/blendy_selftest.dir/Source/Analysis/TrackAnalyzer.cpp.o
 blendy_selftest: CMakeFiles/blendy_selftest.dir/Source/Audio/Deck.cpp.o
+blendy_selftest: CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o
 blendy_selftest: CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o
 blendy_selftest: CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o
 blendy_selftest: CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_core/juce_core.cpp.o
@@ -237,7 +253,7 @@ blendy_selftest: CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_audio_form
 blendy_selftest: CMakeFiles/blendy_selftest.dir/tmp/juce/modules/juce_dsp/juce_dsp.cpp.o
 blendy_selftest: CMakeFiles/blendy_selftest.dir/build.make
 blendy_selftest: CMakeFiles/blendy_selftest.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --bold --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_11) "Linking CXX executable blendy_selftest"
+	@$(CMAKE_COMMAND) -E cmake_echo_color --switch=$(COLOR) --green --bold --progress-dir=/tmp/blendy/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_12) "Linking CXX executable blendy_selftest"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/blendy_selftest.dir/link.txt --verbose=$(VERBOSE)
 
 # Rule to build all files generated by this target.

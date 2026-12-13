@@ -11,6 +11,7 @@ set(CMAKE_DEPENDS_DEPENDENCY_FILES
   "/tmp/blendy/Source/Analysis/TrackAnalyzer.cpp" "CMakeFiles/blendy_selftest.dir/Source/Analysis/TrackAnalyzer.cpp.o" "gcc" "CMakeFiles/blendy_selftest.dir/Source/Analysis/TrackAnalyzer.cpp.o.d"
   "/tmp/blendy/Source/Audio/Deck.cpp" "CMakeFiles/blendy_selftest.dir/Source/Audio/Deck.cpp.o" "gcc" "CMakeFiles/blendy_selftest.dir/Source/Audio/Deck.cpp.o.d"
   "/tmp/blendy/Source/Audio/MixEngine.cpp" "CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o" "gcc" "CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o.d"
+  "/tmp/blendy/Source/Audio/SignalsmithTimeStretch.cpp" "CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o" "gcc" "CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o.d"
   "/tmp/blendy/Source/Audio/TransitionRack.cpp" "CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o" "gcc" "CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o.d"
   "/tmp/blendy/Tests/CompilationStamp.cpp" "CMakeFiles/blendy_selftest.dir/Tests/CompilationStamp.cpp.o" "gcc" "CMakeFiles/blendy_selftest.dir/Tests/CompilationStamp.cpp.o.d"
   "/tmp/blendy/Tests/SelfTest.cpp" "CMakeFiles/blendy_selftest.dir/Tests/SelfTest.cpp.o" "gcc" "CMakeFiles/blendy_selftest.dir/Tests/SelfTest.cpp.o.d"

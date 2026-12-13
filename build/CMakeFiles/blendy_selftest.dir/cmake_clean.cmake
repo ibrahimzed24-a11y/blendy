@@ -5,6 +5,8 @@ file(REMOVE_RECURSE
   "CMakeFiles/blendy_selftest.dir/Source/Audio/Deck.cpp.o.d"
   "CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o"
   "CMakeFiles/blendy_selftest.dir/Source/Audio/MixEngine.cpp.o.d"
+  "CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o"
+  "CMakeFiles/blendy_selftest.dir/Source/Audio/SignalsmithTimeStretch.cpp.o.d"
   "CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o"
   "CMakeFiles/blendy_selftest.dir/Source/Audio/TransitionRack.cpp.o.d"
   "CMakeFiles/blendy_selftest.dir/Tests/CompilationStamp.cpp.o"

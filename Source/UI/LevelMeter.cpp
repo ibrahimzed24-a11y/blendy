@@ -1,5 +1,7 @@
 #include "UI/LevelMeter.h"
 
+#include <juce_audio_basics/juce_audio_basics.h>
+
 #include "UI/Tokens.h"
 
 namespace blendy

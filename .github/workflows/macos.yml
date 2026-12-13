@@ -82,8 +82,14 @@ jobs:
           # The captures above imported selftest-out, which holds the harness's own
           # recordings, and the app remembers a library between runs. Clear that, so
           # the soak's library is the music folder and nothing else.
-          rm -f "$HOME/Library/Application Support/Blendy/library.json"
-          rm -f "$HOME/Library/Application Support/Blendy/library-folder.txt"
+          # JUCE puts the application data directory at ~/Library on macOS, so this is
+          # where the app keeps its library, its remembered folder and its cues.
+          find "$HOME/Library" -path '*Blendy*' -type f \
+            \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
+            -delete 2>/dev/null || true
+          ls -la "$HOME/Library/Blendy" 2>/dev/null || echo "no app data left"
+          echo "music folder:"
+          ls -la soak-music
           "$APP/Contents/MacOS/Blendy" --soak 10 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee soak.json
           cp "$HOME/Music/Blendy/"*.wav soak/ 2>/dev/null || true
           ls -la soak

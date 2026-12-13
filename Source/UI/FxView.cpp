@@ -270,6 +270,10 @@ void FxView::resized()
     const int echoWidth = groupWidth (2, 3);
     const int reverbWidth = groupWidth (2, 1);
 
+    // The shared toggle takes the strip between the groups, measured before either
+    // group is cut out of the body.
+    auto middle = body.withTrimmedLeft (echoWidth).withTrimmedRight (reverbWidth);
+
     // The two groups anchor to the two ends of the panel, so the space between them
     // is a gap rather than a void at one end.
     auto echoArea = body.removeFromLeft (echoWidth);
@@ -300,7 +304,6 @@ void FxView::resized()
 
     // The shared choice sits between the two groups, where it reads as applying to
     // both of them.
-    auto middle = body.withTrimmedLeft (echoWidth).withTrimmedRight (reverbWidth);
     auto toggle = middle.withSizeKeepingCentre (juce::jmin (middle.getWidth(), 96), 24 + 14);
 
     cueFxButton.setBounds (toggle.removeFromTop (24).withSizeKeepingCentre (juce::jmin (toggle.getWidth(), 76), 24));

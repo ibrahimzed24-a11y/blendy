@@ -77,7 +77,10 @@ jobs:
           # A folder of tracks and nothing else: the harness leaves its own recordings
           # in selftest-out, and a five second test tone is not a track to mix.
           mkdir -p soak soak-music
+          # Five distinct 24 second tracks, so the queue has more than the two the
+          # synthetic pair writes and a session is not just those two on repeat.
           cp selftest-out/synthetic-*.wav soak-music/
+          cp selftest-out/library-test/*.wav soak-music/ 2>/dev/null || true
           ls -la soak-music
           # The captures above imported selftest-out, which holds the harness's own
           # recordings, and the app remembers a library between runs. Clear that, so

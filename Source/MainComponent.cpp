@@ -735,6 +735,24 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
 
         // Analysis finished: the deck is ready to play.
         targetView.setSyncEnabled (engine.deck (1 - index).getBpm() > 0.0);
+
+        // Capture staging: the seek belongs to the track the queue just loaded, so
+        // it happens here, after setTrack. On a timer tick it can land while the
+        // deck still holds the previous track, and the load then wipes it.
+        if (captureSeekPending && autoMixRunning && index == outgoingDeck)
+        {
+            const int queueIndex = queue.getCurrentIndex();
+
+            if (queueIndex >= 0 && queueIndex < queue.getNumTracks())
+            {
+                const auto plan = queue.planFor (queueIndex);
+                deck.seekSeconds (juce::jmax (0.0, plan.startSeconds - 1.0));
+                deck.setPlaying (true);
+                targetView.setPlayingState (true);
+            }
+
+            captureSeekPending = false;
+        }
     };
 
     auto onFailed = [this] (int index, const juce::String& message)
@@ -952,19 +970,24 @@ void MainComponent::driveAutoMix()
     auto& outDeck = engine.deck (outgoingDeck);
     const int incomingDeck = 1 - outgoingDeck;
 
-    // Capture staging: once the outgoing deck has its track, jump to just before
-    // the mix-out point and play, so the shot lands mid-transition.
-    if (captureSeekPending && outDeck.hasTrack() && outDeck.getBpm() > 0.0)
-    {
-        captureSeekPending = false;
-        outDeck.seekSeconds (juce::jmax (0.0, plan.startSeconds - 1.0));
-        outDeck.setPlaying (true);
-    }
-
     if (! transitionFired)
     {
-        if (! outDeck.hasTrack() || outDeck.getBpm() <= 0.0)
+        const auto held = outDeck.getTrack();
+
+        // Wait until the deck holds the queue's own track. Until the load lands
+        // the deck may still be holding the previous one, and starting or
+        // measuring that one would fire the transition in the wrong place.
+        if (held == nullptr || held->info.filePath != queue.getTrack (index).path)
             return;
+
+        if (outDeck.getBpm() <= 0.0)
+            return;
+
+        // Loading a track leaves the deck stopped, so the queue starts it here.
+        // Without this, START loads both decks, marks the queue running, and
+        // nothing ever plays.
+        if (! outDeck.isPlaying())
+            outDeck.setPlaying (true);
 
         // The outgoing deck plays until the mix-out point, then the incoming deck
         // starts and the rack takes over on the next beat.

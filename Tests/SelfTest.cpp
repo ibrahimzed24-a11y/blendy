@@ -1677,11 +1677,25 @@ int main (int argc, char** argv)
                                    && midiTargetAt (17) == target (MidiTargetKind::hotCue, 1, 0)
                                    && midiTargetAt (24) == target (MidiTargetKind::hotCue, 1, 7);
 
-        const bool fxTargets = midiTargetAt (25) == target (MidiTargetKind::echoMix, -1)
-                               && midiTargetAt (26) == target (MidiTargetKind::echoDivision, -1)
-                               && midiTargetAt (27) == target (MidiTargetKind::echoFeedback, -1)
-                               && midiTargetAt (28) == target (MidiTargetKind::reverbMix, -1)
-                               && midiTargetAt (29) == target (MidiTargetKind::reverbDecay, -1);
+        // Each deck's remaining controls sit right behind that deck's own cues, and
+        // the FX block keeps its shape with CUE FX on the end of it.
+        const bool deckControls = midiTargetAt (25) == target (MidiTargetKind::trim, 0)
+                                  && midiTargetAt (26) == target (MidiTargetKind::eqLow, 0)
+                                  && midiTargetAt (27) == target (MidiTargetKind::eqMid, 0)
+                                  && midiTargetAt (28) == target (MidiTargetKind::eqHigh, 0)
+                                  && midiTargetAt (29) == target (MidiTargetKind::pfl, 0)
+                                  && midiTargetAt (30) == target (MidiTargetKind::loopToggle, 0)
+                                  && midiTargetAt (31) == target (MidiTargetKind::trim, 1)
+                                  && midiTargetAt (36) == target (MidiTargetKind::loopToggle, 1);
+
+        const bool fxTargets = midiTargetAt (37) == target (MidiTargetKind::echoMix, -1)
+                               && midiTargetAt (38) == target (MidiTargetKind::echoDivision, -1)
+                               && midiTargetAt (39) == target (MidiTargetKind::echoFeedback, -1)
+                               && midiTargetAt (40) == target (MidiTargetKind::reverbMix, -1)
+                               && midiTargetAt (41) == target (MidiTargetKind::reverbDecay, -1)
+                               && midiTargetAt (42) == target (MidiTargetKind::cueFx, -1);
+
+        const bool targetCount = midiLearnTargets().size() == 46;
 
         bool idsRoundTrip = true;
         for (const auto& entry : midiLearnTargets())
@@ -1692,14 +1706,17 @@ int main (int argc, char** argv)
                             && ignoresNumber && ignoresPitchBend && replacedTarget && replacedMessage
                             && rangeLow && rangeHigh && rangeMid && rangeInverted
                             && saved && loaded && sameCount && sameTargets && invertKept && namesRead
-                            && listOrder && hotCueNumbers && fxTargets && idsRoundTrip;
+                            && listOrder && hotCueNumbers && deckControls && fxTargets
+                            && targetCount && idsRoundTrip;
 
         std::printf ("{\"midi\": {\"bindings\": %d, \"resolvesCc\": %s, \"resolvesNote\": %s, "
                      "\"resolvesOtherChannel\": %s, \"ignoresChannel\": %s, \"ignoresNumber\": %s, "
                      "\"ignoresPitchBend\": %s, \"replacedTarget\": %s, \"replacedMessage\": %s, "
                      "\"rangeLow\": %s, \"rangeHigh\": %s, \"rangeMid\": %s, \"rangeInverted\": %s, "
                      "\"saved\": %s, \"loaded\": %s, \"sameCount\": %s, \"sameTargets\": %s, "
-                     "\"invertKept\": %s, \"namesRead\": %s, \"listOrder\": %s, \"hotCueNumbers\": %s, \"fxTargets\": %s, \"idsRoundTrip\": %s, \"describe\": \"%s\", \"passed\": %s}}\n",
+                     "\"invertKept\": %s, \"namesRead\": %s, \"listOrder\": %s, \"hotCueNumbers\": %s, "
+                     "\"deckControls\": %s, \"fxTargets\": %s, \"targetCount\": %s, \"idsRoundTrip\": %s, "
+                     "\"describe\": \"%s\", \"passed\": %s}}\n",
                      mapping.getNumBindings(),
                      resolvesCc ? "true" : "false", resolvesNote ? "true" : "false",
                      resolvesOtherChannel ? "true" : "false", ignoresChannel ? "true" : "false",
@@ -1711,7 +1728,8 @@ int main (int argc, char** argv)
                      sameCount ? "true" : "false", sameTargets ? "true" : "false",
                      invertKept ? "true" : "false", namesRead ? "true" : "false",
                      listOrder ? "true" : "false", hotCueNumbers ? "true" : "false",
-                     fxTargets ? "true" : "false", idsRoundTrip ? "true" : "false",
+                     deckControls ? "true" : "false", fxTargets ? "true" : "false",
+                     targetCount ? "true" : "false", idsRoundTrip ? "true" : "false",
                      jsonEscape (reloaded.describe()).toRawUTF8(),
                      passed ? "true" : "false");
 

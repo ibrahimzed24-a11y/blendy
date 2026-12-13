@@ -31,7 +31,8 @@ enum class MidiTargetKind
     echoDivision,
     echoFeedback,
     reverbMix,
-    reverbDecay
+    reverbDecay,
+    cueFx
 };
 
 /** One control, identified without any pointer into the UI. */

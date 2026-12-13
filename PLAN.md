@@ -339,3 +339,21 @@ The order: deck A and B play and cue, the crossfader, the two deck levels, the t
 `--midi`, exit 0, with the new assertions: `listOrder`, `hotCueNumbers`, `fxTargets` and `idsRoundTrip` all true alongside the existing resolve, replace, range, save and load checks, and the describe line still reads `DECK A HOT CUE 3 NOTE 38 CH 1`.
 
 **Not in it:** no MIDI learn by touching a control on screen (the list is the way in); no note-off handling for latching controls beyond the trigger rules already there; no MIDI clock in or out; and the FX targets are the five on the tab, not the CUE FX toggle.
+
+## M3.9 CUE FX on a button, and the deck's own controls in reach
+
+Two changes, both in the learn list.
+
+**CUE FX is a target.** It is the one control on the FX panel a performer would put on a button, so it is now `cueFx`, a master trigger that flips the headphones-with-effects state and lights or unlights the toggle exactly as the mouse does. It sits on the end of the FX block, index 42, so nothing else moved.
+
+**The deck's trim, EQ, PFL and loop came back into reach.** They were appended after the monitor controls, which read as an afterthought. They now follow their own deck's hot cues: deck A's six at 25 to 30, deck B's six at 31 to 36. The hot cues keep the numbers they have always had (9 to 24), so the pinned assertions did not change, and the FX block and the monitor controls each shifted by twelve.
+
+The list, with its pinned numbers: 0 deck A play, 1 deck A cue, 2 deck B play, 3 deck B cue, 4 crossfader, 5 deck A level, 6 deck B level, 7 deck A filter, 8 deck B filter, 9 to 16 deck A hot cues 1 to 8, 17 to 24 deck B hot cues 1 to 8, 25 to 30 deck A trim, EQ low, EQ mid, EQ high, PFL, loop, 31 to 36 the same for deck B, 37 echo mix, 38 echo division, 39 echo feedback, 40 reverb mix, 41 reverb decay, 42 CUE FX, 43 cue mix, 44 phones, 45 split. Forty-six targets.
+
+**What this moves:** only the combo box's numbering. A binding saved before this build still points at the same control, because it stores the target's id, not its index; a binding saved after it keeps pointing at the same control too.
+
+`--midi` now pins the whole list: `listOrder`, `hotCueNumbers`, `deckControls`, `fxTargets`, `targetCount` (46) and `idsRoundTrip` all true, `passed: true`.
+
+**A second message in the still.** The capture binds a note, channel 1 note 60, to CUE FX and injects it through the same handler, so the still shows the toggle going from lit to unlit next to the filter moving under the control change. Two real messages, two visible moves.
+
+**Not in it:** CUE FX is a trigger only, so a fader or a knob bound to it flips it on every message rather than following the value; and the list is still the way in, with no learn by touching a control.

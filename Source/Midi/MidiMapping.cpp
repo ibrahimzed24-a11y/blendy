@@ -29,6 +29,7 @@ juce::String kindId (MidiTargetKind kind)
         case MidiTargetKind::echoFeedback: return "echoFeedback";
         case MidiTargetKind::reverbMix:  return "reverbMix";
         case MidiTargetKind::reverbDecay: return "reverbDecay";
+        case MidiTargetKind::cueFx:      return "cueFx";
         case MidiTargetKind::none:       break;
     }
 
@@ -57,6 +58,7 @@ MidiTargetKind kindFromId (const juce::String& id)
     if (id == "echoFeedback") return MidiTargetKind::echoFeedback;
     if (id == "reverbMix")  return MidiTargetKind::reverbMix;
     if (id == "reverbDecay") return MidiTargetKind::reverbDecay;
+    if (id == "cueFx")      return MidiTargetKind::cueFx;
     return MidiTargetKind::none;
 }
 
@@ -93,6 +95,7 @@ juce::String MidiTarget::name() const
         case MidiTargetKind::echoFeedback: return "ECHO FEEDBACK";
         case MidiTargetKind::reverbMix:  return "REVERB MIX";
         case MidiTargetKind::reverbDecay: return "REVERB DECAY";
+        case MidiTargetKind::cueFx:      return "CUE FX";
         case MidiTargetKind::none:       break;
     }
 
@@ -107,7 +110,8 @@ juce::String MidiTarget::id() const
     if (kind == MidiTargetKind::cueMix || kind == MidiTargetKind::phonesLevel
         || kind == MidiTargetKind::splitOutput || kind == MidiTargetKind::echoMix
         || kind == MidiTargetKind::echoDivision || kind == MidiTargetKind::echoFeedback
-        || kind == MidiTargetKind::reverbMix || kind == MidiTargetKind::reverbDecay)
+        || kind == MidiTargetKind::reverbMix || kind == MidiTargetKind::reverbDecay
+        || kind == MidiTargetKind::cueFx)
         return kindId (kind);
 
     if (kind == MidiTargetKind::none)
@@ -187,19 +191,11 @@ const std::vector<MidiTarget>& midiLearnTargets()
         for (int deck = 0; deck < 2; ++deck)
             add (MidiTargetKind::filter, deck);
 
+        // The hot cues keep the numbers they have always had, then each deck's
+        // remaining controls follow its own cues, so a deck's controls stay together.
         for (int deck = 0; deck < 2; ++deck)
             for (int pad = 0; pad < 8; ++pad)
                 add (MidiTargetKind::hotCue, deck, pad);
-
-        add (MidiTargetKind::echoMix, -1);
-        add (MidiTargetKind::echoDivision, -1);
-        add (MidiTargetKind::echoFeedback, -1);
-        add (MidiTargetKind::reverbMix, -1);
-        add (MidiTargetKind::reverbDecay, -1);
-
-        add (MidiTargetKind::cueMix, -1);
-        add (MidiTargetKind::phonesLevel, -1);
-        add (MidiTargetKind::splitOutput, -1);
 
         for (int deck = 0; deck < 2; ++deck)
         {
@@ -210,6 +206,17 @@ const std::vector<MidiTarget>& midiLearnTargets()
             add (MidiTargetKind::pfl, deck);
             add (MidiTargetKind::loopToggle, deck);
         }
+
+        add (MidiTargetKind::echoMix, -1);
+        add (MidiTargetKind::echoDivision, -1);
+        add (MidiTargetKind::echoFeedback, -1);
+        add (MidiTargetKind::reverbMix, -1);
+        add (MidiTargetKind::reverbDecay, -1);
+        add (MidiTargetKind::cueFx, -1);
+
+        add (MidiTargetKind::cueMix, -1);
+        add (MidiTargetKind::phonesLevel, -1);
+        add (MidiTargetKind::splitOutput, -1);
 
         return list;
     }();

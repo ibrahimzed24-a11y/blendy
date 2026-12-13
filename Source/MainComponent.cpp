@@ -1405,6 +1405,15 @@ void MainComponent::applyMidiTarget (const MidiTarget& target, int rawValue, boo
             fxView->setDecaySeconds (value);
             break;
         }
+
+        case MidiTargetKind::cueFx:
+            if (trigger)
+            {
+                const bool on = ! engine.isCueEffectsEnabled();
+                engine.setCueEffectsEnabled (on);
+                fxView->setCueFx (on);
+                setStatus (on ? "EFFECTS IN THE HEADPHONES TOO" : "EFFECTS ON THE MASTER ONLY");
+            }
             break;
 
         case MidiTargetKind::cueMix:
@@ -1496,6 +1505,20 @@ void MainComponent::stageQueueForCapture()
         midiMapping.bind (binding);
 
         handleMidiOnMessageThread (juce::MidiMessage::controllerEvent (1, 74, 22));
+    }
+
+    // A second real message, a note this time, bound to CUE FX: the still shows the
+    // toggle go from lit to unlit, so the newest target is proven the same way.
+    {
+        MidiBinding binding;
+        binding.isNote = true;
+        binding.channel = 1;
+        binding.number = 60;
+        binding.target.kind = MidiTargetKind::cueFx;
+        binding.target.deck = -1;
+        midiMapping.bind (binding);
+
+        handleMidiOnMessageThread (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100));
     }
     showTab (2);
 

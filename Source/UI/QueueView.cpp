@@ -226,7 +226,7 @@ void QueueView::setRunning (bool isRunning)
 juce::String QueueView::headerText() const
 {
     if (queue.isEmpty())
-        return "NO TRACKS";
+        return "QUEUE EMPTY";
 
     const auto plan = queue.planFor (juce::jmax (0, queue.getCurrentIndex()));
 

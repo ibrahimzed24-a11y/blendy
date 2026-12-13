@@ -481,6 +481,12 @@ MainComponent::MainComponent()
     fxView->onEchoMixChanged = [this] (float mix) { engine.setEchoMix (mix); };
     fxView->onDecayChanged = [this] (float seconds) { engine.setReverbDecay (seconds); };
     fxView->onReverbMixChanged = [this] (float mix) { engine.setReverbMix (mix); };
+    fxView->onCueFxToggled = [this] (bool on)
+    {
+        engine.setCueEffectsEnabled (on);
+        setStatus (on ? "EFFECTS IN THE HEADPHONES TOO" : "EFFECTS ON THE MASTER ONLY");
+    };
+    fxView->setCueFx (engine.isCueEffectsEnabled());
 
     // The panel's own state line, so the queue is still readable while another tab
     // is open.
@@ -1467,6 +1473,8 @@ void MainComponent::stageQueueForCapture()
     fxView->setEchoMix (0.35f);
     fxView->setDecaySeconds (1.8f);
     fxView->setReverbMix (0.25f);
+    engine.setCueEffectsEnabled (true);
+    fxView->setCueFx (true);
     showTab (2);
 
     // The decks are still loading here, so the seek waits until the outgoing deck

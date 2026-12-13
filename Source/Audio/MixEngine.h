@@ -95,6 +95,13 @@ public:
     void setReverbMix (float mix) noexcept { reverbMixAtomic.store (mix, std::memory_order_relaxed); }
     float getReverbMix() const noexcept { return reverbMixAtomic.load (std::memory_order_relaxed); }
 
+    // ---- effects in the headphones ---------------------------------------
+    /** When on, the cued signal carries the same echo and reverb the master does,
+        so the tail can be heard before the room hears it. The master path is not
+        touched either way. */
+    void setCueEffectsEnabled (bool on) noexcept { cueEffectsAtomic.store (on, std::memory_order_relaxed); }
+    bool isCueEffectsEnabled() const noexcept { return cueEffectsAtomic.load (std::memory_order_relaxed); }
+
     // ---- master limiter -------------------------------------------------
     void setLimiterEnabled (bool on) noexcept { limiter.setEnabled (on); }
     bool isLimiterEnabled() const noexcept { return limiter.isEnabled(); }
@@ -145,6 +152,8 @@ private:
     MasterLimiter limiter;
     DeckEcho echo;
     MasterReverb reverb;
+    DeckEcho cueEcho;
+    MasterReverb cueReverb;
     juce::AudioBuffer<float> scratch;
     juce::AudioBuffer<float> deckBus;
 
@@ -171,6 +180,7 @@ private:
     std::atomic<float> echoFeedbackAtomic { 0.45f };
     std::atomic<float> reverbDecayAtomic { 1.8f };
     std::atomic<float> reverbMixAtomic { 0.0f };
+    std::atomic<bool> cueEffectsAtomic { false };
     std::atomic<double> beatPositionAtomic { 0.0 };
     std::atomic<juce::int64> startSampleAtomic { -1 };
     std::atomic<juce::int64> renderedSamplesAtomic { 0 };

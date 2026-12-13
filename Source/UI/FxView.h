@@ -33,10 +33,14 @@ public:
     void setDelaySeconds (double seconds);
     void setTempo (double bpm);
 
+    /** Whether the headphones hear the effects too. */
+    void setCueFx (bool on);
+
     std::function<void (int)> onDivisionChanged;
     std::function<void (float)> onEchoMixChanged;
     std::function<void (float)> onDecayChanged;
     std::function<void (float)> onReverbMixChanged;
+    std::function<void (bool)> onCueFxToggled;
 
 private:
     void refreshReadouts();
@@ -51,6 +55,8 @@ private:
 
     juce::Label divisionLabel, divisionValue, echoMixLabel, echoMixValue;
     juce::Label decayLabel, decayValue, reverbMixLabel, reverbMixValue;
+    juce::TextButton cueFxButton { "CUE FX" };
+    juce::Label cueFxCaption;
 
     int division = 1;
     float echoMix = 0.0f;

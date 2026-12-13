@@ -18,7 +18,7 @@ constexpr int knobSize = 44;
 constexpr int labelHeight = 12;
 constexpr int valueHeight = 14;
 constexpr int titleHeight = 16;
-constexpr int readoutWidth = 96;
+constexpr int readoutWidth = 88;
 constexpr int readoutGap = 16;
 constexpr int groupGap = 32;
 constexpr int knobRowHeight = labelHeight + knobSize + valueHeight;
@@ -101,10 +101,37 @@ FxView::FxView()
             onReverbMixChanged (reverbMix);
     };
 
+    // The choice that applies to both effects: whether the headphones get them too.
+    cueFxButton.setClickingTogglesState (true);
+    cueFxButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+    cueFxButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+    cueFxButton.onClick = [this]
+    {
+        const bool on = cueFxButton.getToggleState();
+        setCueFx (on);
+
+        if (onCueFxToggled != nullptr)
+            onCueFxToggled (on);
+    };
+    addAndMakeVisible (cueFxButton);
+
+    cueFxCaption.setFont (type::label());
+    cueFxCaption.setColour (juce::Label::textColourId, colour::textTertiary);
+    cueFxCaption.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (cueFxCaption);
+
+    setCueFx (false);
     refreshReadouts();
 }
 
 FxView::~FxView() = default;
+
+void FxView::setCueFx (bool on)
+{
+    cueFxButton.setToggleState (on, juce::dontSendNotification);
+    cueFxCaption.setText (on ? "HEADPHONES TOO" : "MASTER ONLY", juce::dontSendNotification);
+    cueFxCaption.setColour (juce::Label::textColourId, on ? colour::textSecondary : colour::textTertiary);
+}
 
 void FxView::setDivision (int index)
 {
@@ -270,6 +297,15 @@ void FxView::resized()
 
     placeKnobs (echoArea, divisionKnob, divisionLabel, divisionValue, echoMixKnob, echoMixLabel, echoMixValue);
     placeKnobs (reverbArea, decayKnob, decayLabel, decayValue, reverbMixKnob, reverbMixLabel, reverbMixValue);
+
+    // The shared choice sits between the two groups, where it reads as applying to
+    // both of them.
+    auto middle = body.withTrimmedLeft (echoWidth).withTrimmedRight (reverbWidth);
+    auto toggle = middle.withSizeKeepingCentre (juce::jmin (middle.getWidth(), 96), 24 + 14);
+
+    cueFxButton.setBounds (toggle.removeFromTop (24).withSizeKeepingCentre (juce::jmin (toggle.getWidth(), 76), 24));
+    toggle.removeFromTop (metrics::space1);
+    cueFxCaption.setBounds (toggle);
 }
 
 } // namespace blendy

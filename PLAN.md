@@ -293,3 +293,13 @@ The second effect on the FX tab, on the summed master beside the echo and in fro
 **Built and measured** (`--reverb`, exit 0): `{"reverb": {"rt60At0p8": 0.85, "rt60At2p0": 1.77, "rt60At6p0": 5.03, "peakAtMaxDecay": 0.0382, "tailPeak": 0.000078, "maxStep": 0.0654, "steppingPeak": 0.5000, "worstDryDifference": 0.00000000, "nsPerSample": 37.1, "decayMatchesKnob": true, "dryAtZeroMix": true, "boundedAndDies": true, "noClick": true, "passed": true}}`.
 
 **Not in it:** no size, damping or pre-delay controls; no reverb on the cue bus; the mix change is smoothed but the decay change is not ramped in the audible sense, only recomputed every 50 ms.
+
+## M3.5 Effects in the headphones
+
+The cued signal now carries the same echo and reverb the master does, so a tail can be heard in headphones before the room hears it. The master path is untouched: the cue bus has its own effect instances with the same settings, applied after the cue is collected and before the cue mix and phones level, and switching the choice off resets them rather than letting a tail linger.
+
+**The control.** A `CUE FX` toggle between the two effect groups on the FX tab, with a caption that says `HEADPHONES TOO` or `MASTER ONLY`. It applies to both effects, which is why it sits between them and not inside either group.
+
+**Measured** (`--cue`, exit 0): the deck plays half a second, then stops, and the cue's RMS over the following second is measured with the choice off and on. Off: `cueFxRmsOff 0.0000`, because a stopped deck sends nothing to the cue. On: `cueFxRmsOn 0.0180`, which is the tail. And `cueFxMasterOff 0.481055` against `cueFxMasterOn 0.481055`: the master does not change by a sample when the choice changes. Every other cue assertion still passes.
+
+**Not in it:** the effects in the headphones use the same settings as the master, so there is no separate headphone effect setting; the choice is global rather than per deck; and the cue effects are post-PFL only, so a deck that is not cued contributes nothing to them.

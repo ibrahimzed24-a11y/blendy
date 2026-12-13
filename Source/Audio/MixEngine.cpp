@@ -30,6 +30,8 @@ void MixEngine::prepare (double newSampleRate, int maxBlockSize)
     limiter.prepare (sampleRate);
     echo.prepare (sampleRate);
     reverb.prepare (sampleRate);
+    cueEcho.prepare (sampleRate);
+    cueReverb.prepare (sampleRate);
 
     scratch.setSize (2, blockSize, false, true, true);
     deckBus.setSize (2, blockSize, false, true, true);
@@ -461,6 +463,40 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
     // The ceiling sits on the summed master, which is the buffer both the device
     // and the recorder read.
     limiter.process (output, numSamples);
+
+    // The headphones get their own copies of the effects, with the same settings,
+    // so the tail can be auditioned without it reaching the room. The master path
+    // above is untouched by this switch, which the harness checks sample for sample.
+    if (cueValid && cueEffectsAtomic.load (std::memory_order_relaxed))
+    {
+        cueEcho.setTempo (decks[static_cast<size_t> (chooseMasterDeck())].getBpm());
+        cueEcho.setMix (echoMixAtomic.load (std::memory_order_relaxed));
+        cueEcho.setDivision (echoDivisionAtomic.load (std::memory_order_relaxed));
+        cueEcho.setFeedback (echoFeedbackAtomic.load (std::memory_order_relaxed));
+        cueReverb.setDecaySeconds (reverbDecayAtomic.load (std::memory_order_relaxed));
+        cueReverb.setMix (reverbMixAtomic.load (std::memory_order_relaxed));
+
+        for (int channel = 0; channel < cue.getNumChannels(); ++channel)
+        {
+            float* samples = cue.getWritePointer (channel);
+
+            for (int i = 0; i < numSamples; ++i)
+            {
+                float left = samples[i];
+                float right = left;
+
+                cueEcho.processSample (left, right);
+                cueReverb.processSample (left, right);
+                samples[i] = left;
+            }
+        }
+    }
+    else if (cueValid)
+    {
+        // Switching off drops the tail rather than letting it linger.
+        cueEcho.reset();
+        cueReverb.reset();
+    }
 
     masterPeakAtomic.store (output.getMagnitude (0, numSamples), std::memory_order_relaxed);
 

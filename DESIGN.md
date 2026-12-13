@@ -328,6 +328,8 @@ The bottom panel gains a third tab, `FX`, beside `LIBRARY` and `QUEUE`. The tab 
 
 The two groups are separated by the same `size.hairline` rule the readouts use, so the panel reads as one strip of two effects rather than two islands.
 
+**The shared choice sits between the groups**, centred in the gap: a `CUE FX` toggle (76 x 24, `color.surface.raised`, filled `color.accent.dim` when on) with a caption under it at `type.label` in `color.text.tertiary`, reading `HEADPHONES TOO` when on and `MASTER ONLY` when off. It belongs to both effects, so it sits between them rather than inside either group, and its state is a word rather than only a fill, because whether the room can hear the tail is not something to infer from a colour.
+
 - `DIVISION` is stepped: `1/4`, `1/8`, `1/8.`, `1/2`. Its readout carries the time it works out to at the current tempo, e.g. `1/8  242 MS`, so the division is visible as a duration and not only as a name.
 - `MIX` runs 0 to 100%. At zero the readout is `color.text.secondary`; above zero it is `color.text.primary`, because a live echo is a state worth seeing.
 - No feedback knob, no on/off switch: mix at zero is off, and that is one control fewer to explain.

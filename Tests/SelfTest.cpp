@@ -1303,23 +1303,81 @@ int main (int argc, char** argv)
         const bool splitIdleBothChannels = std::abs (phones.getSample (0, 10) - 0.5f) < 1.0e-6
                                            && std::abs (phones.getSample (1, 10) - 0.5f) < 1.0e-6;
 
+        // The effects in the headphones: the cued signal gets them, the master does
+        // not change by one sample.
+        auto measureCueEffects = [&] (bool enabled) -> Measure
+        {
+            MixEngine engineToUse;
+            engineToUse.prepare (engineRate, blockSize);
+            loadInto (engineToUse, 0, materialA, 124.0);
+            engineToUse.setCrossfader (0.0f);
+            engineToUse.setDeckCue (0, true);
+            engineToUse.setEchoMix (0.6f);
+            engineToUse.setEchoDivision (1);
+            engineToUse.setReverbMix (0.5f);
+            engineToUse.setCueEffectsEnabled (enabled);
+
+            juce::AudioBuffer<float> master (2, blockSize);
+            juce::AudioBuffer<float> cue (2, blockSize);
+
+            Measure result;
+
+            // Half a second of the deck, so the effects have something to work on.
+            for (int i = 0; i < static_cast<int> (0.5 * engineRate / blockSize); ++i)
+            {
+                engineToUse.render (master, cue, blockSize);
+                result.masterPeak = juce::jmax (result.masterPeak, static_cast<double> (master.getMagnitude (0, blockSize)));
+                result.cuePeak = juce::jmax (result.cuePeak, static_cast<double> (cue.getMagnitude (0, blockSize)));
+            }
+
+            // Then the deck stops and the tail is measured: that is the thing he has
+            // to be able to hear before the room does.
+            engineToUse.deck (0).setPlaying (false);
+
+            double tailSquares = 0.0;
+            const int tailSamples = static_cast<int> (1.0 * engineRate / blockSize);
+
+            for (int i = 0; i < tailSamples; ++i)
+            {
+                engineToUse.render (master, cue, blockSize);
+
+                for (int channel = 0; channel < cue.getNumChannels(); ++channel)
+                    for (int sample = 0; sample < blockSize; ++sample)
+                        tailSquares += static_cast<double> (cue.getSample (channel, sample))
+                                       * cue.getSample (channel, sample);
+            }
+
+            result.deckPeak = std::sqrt (tailSquares / (tailSamples * blockSize * cue.getNumChannels()));
+            return result;
+        };
+
+        const auto cueFxOff = measureCueEffects (false);
+        const auto cueFxOn = measureCueEffects (true);
+
+        const bool cueFxTailInHeadphones = cueFxOff.deckPeak < 1.0e-4 && cueFxOn.deckPeak > 0.01;
+        const bool cueFxLeavesMaster = std::abs (cueFxOn.masterPeak - cueFxOff.masterPeak) < 1.0e-9;
+
         const bool passed = cueCarriesCuedDeck && cueSilentWhenNotCued && masterIgnoresCue && cueIsolated
                             && trimWorks && meterMoves && splitLeft && splitRight && cueMixMovesToMaster
-                            && phonesGainApplies && splitIdleBothChannels;
+                            && phonesGainApplies && splitIdleBothChannels
+                            && cueFxTailInHeadphones && cueFxLeavesMaster;
 
         std::printf ("{\"cue\": {\"soloAPeak\": %.4f, \"soloBPeak\": %.4f, \"cueOnlyAPeak\": %.4f, "
                      "\"bothMasterPeak\": %.4f, \"bothCuePeak\": %.4f, \"trimDb\": %.2f, "
                      "\"cueCarriesCuedDeck\": %s, \"cueSilentWhenNotCued\": %s, \"masterIgnoresCue\": %s, "
                      "\"cueIsolated\": %s, \"trimWorks\": %s, \"meterMoves\": %s, "
                      "\"splitLeft\": %s, \"splitRight\": %s, \"cueMixMovesToMaster\": %s, "
-                     "\"phonesGainApplies\": %s, \"splitIdleBothChannels\": %s, \"passed\": %s}}\n",
+                     "\"phonesGainApplies\": %s, \"splitIdleBothChannels\": %s, \"cueFxRmsOff\": %.4f, \"cueFxRmsOn\": %.4f, \"cueFxMasterOff\": %.6f, \"cueFxMasterOn\": %.6f, \"cueFxTailInHeadphones\": %s, \"cueFxLeavesMaster\": %s, \"passed\": %s}}\n",
                      soloA.masterPeak, soloB.masterPeak, cueOnlyA.cuePeak, both.masterPeak, both.cuePeak, trimDb,
                      cueCarriesCuedDeck ? "true" : "false", cueSilentWhenNotCued ? "true" : "false",
                      masterIgnoresCue ? "true" : "false", cueIsolated ? "true" : "false",
                      trimWorks ? "true" : "false", meterMoves ? "true" : "false",
                      splitLeft ? "true" : "false", splitRight ? "true" : "false",
                      cueMixMovesToMaster ? "true" : "false", phonesGainApplies ? "true" : "false",
-                     splitIdleBothChannels ? "true" : "false", passed ? "true" : "false");
+                     splitIdleBothChannels ? "true" : "false",
+                     cueFxOff.deckPeak, cueFxOn.deckPeak, cueFxOff.masterPeak, cueFxOn.masterPeak,
+                     cueFxTailInHeadphones ? "true" : "false", cueFxLeavesMaster ? "true" : "false",
+                     passed ? "true" : "false");
 
         return passed ? 0 : 1;
     }

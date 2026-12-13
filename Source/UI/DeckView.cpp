@@ -35,6 +35,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     stateLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (stateLabel);
 
+    addAndMakeVisible (jog);
     addAndMakeVisible (waveform);
 
     loadButton.onClick = [this] { if (onLoad != nullptr) onLoad(); };
@@ -42,7 +43,6 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     syncButton.onClick = [this] { if (onSync != nullptr) onSync(); };
 
     playButton.setClickingTogglesState (true);
-    syncButton.setClickingTogglesState (false);
 
     for (auto* button : { &loadButton, &playButton, &syncButton })
     {
@@ -50,12 +50,64 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         addAndMakeVisible (*button);
     }
 
+    for (auto* label : { &loopLabel, &cueLabel })
+    {
+        label->setFont (type::label());
+        label->setColour (juce::Label::textColourId, colour::textSecondary);
+        addAndMakeVisible (*label);
+    }
+
+    // Loop lengths, in beats.
+    int beats = 1;
+    for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
+    {
+        const int thisBeats = beats;
+        button->setClickingTogglesState (true);
+        button->setRadioGroupId (8100 + index);
+        button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+        button->onClick = [this, thisBeats]
+        {
+            if (onLoopSet != nullptr)
+                onLoopSet (thisBeats);
+        };
+        addAndMakeVisible (*button);
+        beats *= 2;
+    }
+
+    loopToggle.setClickingTogglesState (true);
+    loopToggle.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+    loopToggle.onClick = [this]
+    {
+        if (loopToggle.getToggleState())
+        {
+            if (onLoopSet != nullptr)
+                onLoopSet (4);
+        }
+        else if (onLoopOff != nullptr)
+        {
+            onLoopOff();
+        }
+    };
+    addAndMakeVisible (loopToggle);
+
+    for (int pad = 0; pad < Deck::numCuePoints; ++pad)
+    {
+        auto& button = cuePads[static_cast<size_t> (pad)];
+        button.setButtonText (juce::String (pad + 1));
+        button.setColour (juce::TextButton::buttonColourId, colour::surfaceWell);
+        button.onClick = [this, pad]
+        {
+            if (onCuePressed != nullptr)
+                onCuePressed (pad, juce::ModifierKeys::getCurrentModifiers().isAltDown());
+        };
+        addAndMakeVisible (button);
+    }
+
     auto setUpKnob = [this] (juce::Slider& slider, juce::Label& label, juce::Label& value, const juce::String& text)
     {
         slider.setRange (-12.0, 12.0, 0.1);
         slider.setValue (0.0, juce::dontSendNotification);
         slider.setDoubleClickReturnValue (true, 0.0);
-        slider.setColour (juce::Slider::rotarySliderFillColourId, colour::accentSignal);
         addAndMakeVisible (slider);
 
         label.setText (text, juce::dontSendNotification);
@@ -94,12 +146,34 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     channelFader.setRange (-60.0, 6.0, 0.1);
     channelFader.setValue (0.0, juce::dontSendNotification);
     channelFader.setDoubleClickReturnValue (true, 0.0);
-    addAndMakeVisible (channelFader);
     channelFader.onValueChange = [this]
     {
         const auto value = static_cast<float> (channelFader.getValue());
         levelValue.setText (juce::String (value, 1), juce::dontSendNotification);
         if (onGainChanged) onGainChanged (value);
+    };
+    addAndMakeVisible (channelFader);
+
+    // The jog scratches while the deck is stopped and bends pitch while it plays.
+    jog.onTurn = [this] (double seconds, bool held)
+    {
+        if (deck == nullptr)
+            return;
+
+        if (held)
+        {
+            if (deck->isPlaying())
+                applyBend (seconds * 0.6);
+            else
+            {
+                deck->setScrubbing (true);
+                deck->scrubBy (seconds);
+            }
+        }
+        else
+        {
+            deck->setScrubbing (false);
+        }
     };
 
     waveform.setPositionProvider ([this]() -> double
@@ -111,6 +185,31 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
 }
 
 DeckView::~DeckView() = default;
+
+void DeckView::applyBend (double amount)
+{
+    if (deck == nullptr)
+        return;
+
+    if (! bending)
+    {
+        bendBaseRate = deck->getRate();
+        bending = true;
+    }
+
+    const double bend = juce::jlimit (0.9, 1.1, 1.0 + amount);
+    deck->setRate (bendBaseRate * bend);
+    startTimer (140);
+}
+
+void DeckView::timerCallback()
+{
+    stopTimer();
+    if (bending && deck != nullptr)
+        deck->setRate (bendBaseRate);
+
+    bending = false;
+}
 
 void DeckView::setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::vector<float>> peaksMin,
                              std::shared_ptr<const std::vector<float>> peaksMax)
@@ -172,11 +271,49 @@ void DeckView::setSyncEnabled (bool canSync)
     syncButton.setEnabled (canSync);
 }
 
+void DeckView::setCueState (const std::array<double, Deck::numCuePoints>& cues)
+{
+    updateCueButtons (cues);
+}
+
+void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& cues)
+{
+    for (int pad = 0; pad < Deck::numCuePoints; ++pad)
+    {
+        auto& button = cuePads[static_cast<size_t> (pad)];
+        const bool isSet = cues[static_cast<size_t> (pad)] >= 0.0;
+        button.setColour (juce::TextButton::buttonColourId, isSet ? colour::surfaceRaised : colour::surfaceWell);
+        button.setColour (juce::TextButton::textColourOffId, isSet ? colour::accentSignal : colour::textTertiary);
+    }
+}
+
+void DeckView::setLoopState (bool active, int beats)
+{
+    updateLoopButtons (active, beats);
+}
+
+void DeckView::updateLoopButtons (bool active, int beats)
+{
+    loopToggle.setToggleState (active, juce::dontSendNotification);
+    loop1.setToggleState (active && beats == 1, juce::dontSendNotification);
+    loop2.setToggleState (active && beats == 2, juce::dontSendNotification);
+    loop4.setToggleState (active && beats == 4, juce::dontSendNotification);
+    loop8.setToggleState (active && beats == 8, juce::dontSendNotification);
+}
+
 void DeckView::refreshFromDeck()
 {
     if (analysing)
         stateLabel.setText ("ANALYSING  " + juce::String (juce::roundToInt (analyseProgress * 100.0f)) + "%",
                             juce::dontSendNotification);
+
+    if (deck != nullptr)
+    {
+        const double duration = deck->getDurationSeconds();
+        jog.setPositionFraction (duration > 0.0
+                                     ? static_cast<float> (deck->getPositionSeconds() / duration)
+                                     : 0.0f);
+    }
 
     waveform.repaint();
 }
@@ -194,7 +331,6 @@ void DeckView::paint (juce::Graphics& g)
     g.setColour (colour::lineHairline);
     g.drawRoundedRectangle (bounds.reduced (0.5f), metrics::radiusMedium, 1.0f);
 
-    // Deck letter, quiet, top-left of the panel edge.
     g.setColour (colour::textTertiary);
     g.setFont (type::label());
     g.drawText (name, getLocalBounds().reduced (metrics::space3).removeFromTop (metrics::deckHeader)
@@ -212,29 +348,37 @@ void DeckView::paint (juce::Graphics& g)
     }
 }
 
-void DeckView::paintHeader (juce::Graphics&, juce::Rectangle<int>) {}
-
 void DeckView::resized()
 {
     auto bounds = getLocalBounds().reduced (metrics::space3);
 
     auto header = bounds.removeFromTop (metrics::deckHeader);
-    header.removeFromLeft (52);   // gutter for the deck letter drawn in paint()
+    header.removeFromLeft (52);
     auto meta = header.removeFromRight (120);
     bpmLabel.setBounds (meta.removeFromTop (24));
     keyLabel.setBounds (meta);
 
     titleLabel.setBounds (header);
     stateLabel.setBounds (bounds.removeFromTop (14));
-
     bounds.removeFromTop (metrics::space1);
 
-    auto waveformArea = bounds.removeFromTop (juce::jmax (metrics::waveformMin, bounds.getHeight() - 64 - 88 - metrics::space3 * 2));
-    waveform.setBounds (waveformArea);
+    const int transportHeight = 64;
+    const int loopHeight = 32;
+    const int cueHeight = 44;
+    const int eqHeight = 88;
+
+    auto mainRow = bounds.removeFromTop (juce::jmax (metrics::waveformMin,
+                                                     bounds.getHeight() - transportHeight - loopHeight
+                                                     - cueHeight - eqHeight - metrics::space3 * 3));
+
+    // The jog takes the left third of the main row, the waveform the rest.
+    auto jogArea = mainRow.removeFromLeft (juce::jmin (mainRow.getHeight(), mainRow.getWidth() / 3));
+    jog.setBounds (jogArea.withSizeKeepingCentre (jogArea.getWidth(), jogArea.getHeight()).reduced (2));
+    mainRow.removeFromLeft (metrics::space3);
+    waveform.setBounds (mainRow);
 
     bounds.removeFromTop (metrics::space3);
-
-    auto transportRow = bounds.removeFromTop (64);
+    auto transportRow = bounds.removeFromTop (transportHeight);
     const int buttonWidth = juce::jmin (104, (transportRow.getWidth() - metrics::space3 * 2) / 3);
     loadButton.setBounds (transportRow.removeFromLeft (buttonWidth).withSizeKeepingCentre (buttonWidth, 48));
     transportRow.removeFromLeft (metrics::space3);
@@ -242,9 +386,29 @@ void DeckView::resized()
     transportRow.removeFromLeft (metrics::space3);
     syncButton.setBounds (transportRow.removeFromLeft (buttonWidth).withSizeKeepingCentre (buttonWidth, 48));
 
-    bounds.removeFromTop (metrics::space3);
+    bounds.removeFromTop (metrics::space2);
+    auto loopRow = bounds.removeFromTop (loopHeight);
+    loopLabel.setBounds (loopRow.removeFromLeft (36));
+    const int loopButtonWidth = 30;
+    for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
+    {
+        button->setBounds (loopRow.removeFromLeft (loopButtonWidth));
+        loopRow.removeFromLeft (metrics::space1);
+    }
+    loopToggle.setBounds (loopRow.removeFromLeft (56));
 
-    auto eqRow = bounds.removeFromTop (88);
+    bounds.removeFromTop (metrics::space2);
+    auto cueRow = bounds.removeFromTop (cueHeight);
+    cueLabel.setBounds (cueRow.removeFromLeft (36));
+    const int padWidth = (cueRow.getWidth() - metrics::space1 * (Deck::numCuePoints - 1)) / Deck::numCuePoints;
+    for (int pad = 0; pad < Deck::numCuePoints; ++pad)
+    {
+        cuePads[static_cast<size_t> (pad)].setBounds (cueRow.removeFromLeft (padWidth));
+        cueRow.removeFromLeft (metrics::space1);
+    }
+
+    bounds.removeFromTop (metrics::space3);
+    auto eqRow = bounds.removeFromTop (eqHeight);
     auto faderArea = eqRow.removeFromRight (56);
 
     const int cellWidth = eqRow.getWidth() / 3;
@@ -253,8 +417,7 @@ void DeckView::resized()
         auto cell = eqRow.removeFromLeft (cellWidth);
         label.setBounds (cell.removeFromTop (12));
         value.setBounds (cell.removeFromBottom (14));
-        auto knobArea = cell.withSizeKeepingCentre (44, 44);
-        slider.setBounds (knobArea);
+        slider.setBounds (cell.withSizeKeepingCentre (44, 44));
     };
 
     placeKnob (eqLow, eqLowLabel, eqLowValue);

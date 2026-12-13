@@ -3,6 +3,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_dsp/juce_dsp.h>
 
+#include <array>
 #include <atomic>
 #include <memory>
 #include <vector>
@@ -50,6 +51,21 @@ public:
     void seekSeconds (double seconds) noexcept;
     void nudgeSeconds (double delta) noexcept;
 
+    /** Jog wheel. While scrubbing the read position follows the wheel instead of the rate. */
+    void setScrubbing (bool shouldScrub) noexcept;
+    void scrubBy (double seconds) noexcept;
+    bool isScrubbing() const noexcept { return scrubbing.load (std::memory_order_relaxed); }
+
+    /** Loop region in seconds; inactive loop leaves playback linear. */
+    void setLoop (bool active, double startSeconds, double endSeconds) noexcept;
+    bool isLoopActive() const noexcept { return loopActive.load (std::memory_order_relaxed); }
+    double getLoopStart() const noexcept { return loopStart.load (std::memory_order_relaxed); }
+    double getLoopEnd() const noexcept { return loopEnd.load (std::memory_order_relaxed); }
+
+    static constexpr int numCuePoints = 8;
+    void setCuePoint (int index, double seconds) noexcept;
+    double getCuePoint (int index) const noexcept;
+
     /** Renders into dest (stereo, already cleared) and applies EQ and channel gain. */
     void render (juce::AudioBuffer<float>& dest, int numSamples) noexcept;
 
@@ -89,6 +105,12 @@ private:
     std::atomic<double> publishedDuration { 0.0 };
     std::atomic<double> seekRequest { -1.0 };
     std::atomic<double> nudgeRequest { 0.0 };
+    std::atomic<bool> scrubbing { false };
+    std::atomic<double> scrubAccumulator { 0.0 };
+    std::atomic<bool> loopActive { false };
+    std::atomic<double> loopStart { 0.0 };
+    std::atomic<double> loopEnd { 0.0 };
+    std::atomic<double> cuePoints[numCuePoints];
 
     double positionSamples = 0.0;
 

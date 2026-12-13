@@ -80,6 +80,7 @@ if(BLENDY_BUILD_APP)
         Source/MainComponent.cpp
         Source/UI/BlendyLookAndFeel.cpp
         Source/UI/DeckView.cpp
+        Source/UI/JogWheel.cpp
         Source/UI/WaveformView.cpp
         ${BLENDY_ENGINE_SOURCES}
     )

@@ -2,18 +2,21 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <vector>
 
 #include "Audio/Deck.h"
+#include "UI/JogWheel.h"
 #include "UI/WaveformView.h"
 
 namespace blendy
 {
 
-/** One deck: header, waveform, transport row, three-band EQ and channel fader. */
+/** One deck: jog, header, waveform, transport, loop row, cue pads, EQ, level. */
 class DeckView final : public juce::Component,
+                       private juce::Timer,
                        public juce::FileDragAndDropTarget
 {
 public:
@@ -23,13 +26,11 @@ public:
     void resized() override;
     void paint (juce::Graphics&) override;
 
-    // File drop
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& files, int x, int y) override;
     void fileDragEnter (const juce::StringArray&, int, int) override;
     void fileDragExit (const juce::StringArray&) override;
 
-    // Driven by MainComponent
     void setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::vector<float>> peaksMin,
                        std::shared_ptr<const std::vector<float>> peaksMax);
     void setAnalysing (bool isAnalysing, float progress, const juce::String& message);
@@ -37,28 +38,44 @@ public:
     void setPlayingState (bool isPlaying);
     void setRate (double rate);
     void setSyncEnabled (bool canSync);
+    void setCueState (const std::array<double, Deck::numCuePoints>& cues);
+    void setLoopState (bool active, int beats);
     void refreshFromDeck();
 
-    // Callbacks
     std::function<void()> onLoad;
     std::function<void (const juce::File&)> onFileDropped;
     std::function<void (bool)> onPlayPause;
     std::function<void()> onSync;
     std::function<void (int band, float db)> onEqChanged;
     std::function<void (float db)> onGainChanged;
+    std::function<void (int pad, bool altDown)> onCuePressed;
+    std::function<void (int beats)> onLoopSet;
+    std::function<void()> onLoopOff;
 
     Deck* deck = nullptr;
 
 private:
-    void paintHeader (juce::Graphics&, juce::Rectangle<int>);
+    void timerCallback() override;
+    void applyBend (double amount);
+    void updateCueButtons (const std::array<double, Deck::numCuePoints>& cues);
+    void updateLoopButtons (bool active, int beats);
 
     int index = 0;
     juce::String name;
 
+    JogWheel jog;
     WaveformView waveform;
+
     juce::TextButton loadButton { "LOAD" };
     juce::TextButton playButton { "PLAY" };
     juce::TextButton syncButton { "SYNC" };
+
+    juce::TextButton loop1 { "1" }, loop2 { "2" }, loop4 { "4" }, loop8 { "8" };
+    juce::TextButton loopToggle { "LOOP" };
+    std::array<juce::TextButton, Deck::numCuePoints> cuePads;
+    juce::Label loopLabel { {}, "LOOP" };
+    juce::Label cueLabel { {}, "CUES" };
+
     juce::Label titleLabel;
     juce::Label bpmLabel;
     juce::Label keyLabel;
@@ -77,6 +94,8 @@ private:
     bool analysing = false;
     float analyseProgress = 0.0f;
     bool dragHighlight = false;
+    double bendBaseRate = 1.0;
+    bool bending = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeckView)
 };

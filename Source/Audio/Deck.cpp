@@ -30,6 +30,9 @@ void Deck::prepare (double newSampleRate, int maxBlockSize)
     stretchInput.setSize (2, blockSize * 2, false, true, true);
     stretchOutput.setSize (2, blockSize, false, true, true);
 
+    for (auto& cue : cuePoints)
+        cue.store (-1.0, std::memory_order_relaxed);
+
     gainSmoother.reset (engineSampleRate, 0.02);
     gainSmoother.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (gainDb.load()));
 
@@ -137,6 +140,37 @@ void Deck::nudgeSeconds (double delta) noexcept
     nudgeRequest.store (nudgeRequest.load (std::memory_order_relaxed) + delta, std::memory_order_relaxed);
 }
 
+void Deck::setScrubbing (bool shouldScrub) noexcept
+{
+    scrubbing.store (shouldScrub, std::memory_order_relaxed);
+    if (! shouldScrub)
+        scrubAccumulator.store (0.0, std::memory_order_relaxed);
+}
+
+void Deck::scrubBy (double seconds) noexcept
+{
+    scrubAccumulator.store (scrubAccumulator.load (std::memory_order_relaxed) + seconds,
+                            std::memory_order_relaxed);
+}
+
+void Deck::setLoop (bool active, double startSeconds, double endSeconds) noexcept
+{
+    loopStart.store (std::max (0.0, startSeconds), std::memory_order_relaxed);
+    loopEnd.store (std::max (startSeconds + 0.05, endSeconds), std::memory_order_relaxed);
+    loopActive.store (active, std::memory_order_relaxed);
+}
+
+void Deck::setCuePoint (int index, double seconds) noexcept
+{
+    if (index >= 0 && index < numCuePoints)
+        cuePoints[index].store (seconds, std::memory_order_relaxed);
+}
+
+double Deck::getCuePoint (int index) const noexcept
+{
+    return (index >= 0 && index < numCuePoints) ? cuePoints[index].load (std::memory_order_relaxed) : -1.0;
+}
+
 std::shared_ptr<const Deck::LoadedTrack> Deck::getTrack() const
 {
     return keepAlive.empty() ? nullptr : keepAlive.back();
@@ -203,6 +237,9 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
     if (seek >= 0.0)
         positionSamples = seek * sourceRate;
 
+    const bool isScrubbing = scrubbing.load (std::memory_order_relaxed);
+    const double scrubDelta = scrubAccumulator.exchange (0.0, std::memory_order_relaxed);
+
     const double nudge = nudgeRequest.exchange (0.0, std::memory_order_relaxed);
     if (nudge != 0.0)
         positionSamples = juce::jlimit (0.0, static_cast<double> (sourceLength - 2),
@@ -266,7 +303,12 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
         }
     };
 
-    if (needsStretch)
+    // While the jog is held, the read position follows the wheel and the rate is
+    // bypassed, so the audio scrubs with the hand.
+    const double effectiveRate = isScrubbing ? 1.0 : playbackRate;
+    const double scrubStep = isScrubbing ? (scrubDelta * sourceRate) / juce::jmax (1, numSamples) : 0.0;
+
+    if (needsStretch && ! isScrubbing)
     {
         const int inputFrames = juce::jmin (stretchInput.getNumSamples(),
                                            static_cast<int> (std::ceil (numSamples * playbackRate)) + 2);
@@ -287,9 +329,57 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
         if (outR != nullptr)
             juce::FloatVectorOperations::copy (outR, outPtrs[1], numSamples);
     }
+    else if (isScrubbing)
+    {
+        const double savedStep = sourceStep;
+        // Advance by the wheel, not by the clock.
+        for (int i = 0; i < numSamples; ++i)
+        {
+            if (positionSamples >= static_cast<double> (sourceLength - 1))
+            {
+                positionSamples = static_cast<double> (sourceLength - 1);
+                break;
+            }
+
+            const int index = static_cast<int> (positionSamples);
+            const float frac = static_cast<float> (positionSamples - index);
+            const float s0 = source.getSample (0, index);
+            const float s1 = source.getSample (0, index + 1);
+            outL[i] = s0 + (s1 - s0) * frac;
+
+            if (outR != nullptr)
+            {
+                float r = outL[i];
+                if (sourceChannels > 1)
+                {
+                    const float t0 = source.getSample (1, index);
+                    const float t1 = source.getSample (1, index + 1);
+                    r = t0 + (t1 - t0) * frac;
+                }
+                outR[i] = r;
+            }
+
+            positionSamples = juce::jlimit (0.0, static_cast<double> (sourceLength - 1),
+                                            positionSamples + savedStep + scrubStep);
+        }
+    }
     else
     {
         readSource (numSamples, outL, outR);
+    }
+
+    // Loop wrap, applied after the block so a loop never runs past its end.
+    if (loopActive.load (std::memory_order_relaxed))
+    {
+        const double start = loopStart.load (std::memory_order_relaxed) * sourceRate;
+        const double end = loopEnd.load (std::memory_order_relaxed) * sourceRate;
+
+        if (end > start + 1.0 && positionSamples >= end)
+        {
+            const double span = end - start;
+            while (positionSamples >= end)
+                positionSamples -= span;
+        }
     }
 
     // EQ, coefficient refresh every 64 samples, then channel gain.

@@ -305,10 +305,23 @@ MainComponent::MainComponent()
         }
     };
 
+    deckA->onCuePressed = [this] (int pad, bool alt) { handleCue (0, pad, alt); };
+    deckB->onCuePressed = [this] (int pad, bool alt) { handleCue (1, pad, alt); };
+    deckA->onLoopSet = [this] (int beats) { handleLoop (0, beats); };
+    deckB->onLoopSet = [this] (int beats) { handleLoop (1, beats); };
+    deckA->onLoopOff = [this] { handleLoopOff (0); };
+    deckB->onLoopOff = [this] { handleLoopOff (1); };
+
     deckA->onEqChanged = [this] (int band, float db) { engine.deck (0).setEqDb (band, db); };
     deckB->onEqChanged = [this] (int band, float db) { engine.deck (1).setEqDb (band, db); };
     deckA->onGainChanged = [this] (float db) { engine.deck (0).setGainDb (db); };
     deckB->onGainChanged = [this] (float db) { engine.deck (1).setGainDb (db); };
+
+    cueFile = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                  .getChildFile ("Blendy")
+                  .getChildFile ("cues.json");
+    cueFile.getParentDirectory().createDirectory();
+    loadCueData();
 
     // Audio device.
     const auto error = deviceManager.initialiseWithDefaultDevices (0, 2);
@@ -347,6 +360,125 @@ MainComponent::~MainComponent()
         loadJobB->stopThread (2000);
 }
 
+std::array<double, Deck::numCuePoints> MainComponent::cuesFor (const juce::String& path) const
+{
+    std::array<double, Deck::numCuePoints> cues;
+    cues.fill (-1.0);
+
+    if (auto* object = cueStore.getDynamicObject())
+    {
+        const auto value = object->getProperty (juce::Identifier (path));
+        if (value.isArray())
+        {
+            const auto* array = value.getArray();
+            for (int i = 0; i < Deck::numCuePoints && i < array->size(); ++i)
+                cues[static_cast<size_t> (i)] = static_cast<double> ((*array)[i]);
+        }
+    }
+
+    return cues;
+}
+
+void MainComponent::storeCue (const juce::String& path, int pad, double seconds)
+{
+    auto* object = cueStore.getDynamicObject();
+    if (object == nullptr)
+        return;
+
+    auto cues = cuesFor (path);
+    cues[static_cast<size_t> (pad)] = seconds;
+
+    juce::Array<juce::var> values;
+    for (int i = 0; i < Deck::numCuePoints; ++i)
+        values.add (cues[static_cast<size_t> (i)]);
+
+    object->setProperty (juce::Identifier (path), values);
+    saveCueData();
+}
+
+void MainComponent::loadCueData()
+{
+    cueStore = juce::var (new juce::DynamicObject());
+
+    if (cueFile.existsAsFile())
+        if (auto parsed = juce::JSON::parse (cueFile.loadFileAsString()))
+            if (parsed.getDynamicObject() != nullptr)
+                cueStore = parsed;
+}
+
+void MainComponent::saveCueData()
+{
+    cueFile.replaceWithText (juce::JSON::toString (cueStore));
+}
+
+void MainComponent::handleCue (int deckIndex, int pad, bool altDown)
+{
+    auto& deck = engine.deck (deckIndex);
+    auto track = deck.getTrack();
+    if (track == nullptr)
+        return;
+
+    const auto path = track->info.filePath;
+    auto cues = cuesFor (path);
+    const bool isSet = cues[static_cast<size_t> (pad)] >= 0.0;
+
+    if (altDown && isSet)
+    {
+        cues[static_cast<size_t> (pad)] = -1.0;
+
+        if (auto* object = cueStore.getDynamicObject())
+        {
+            juce::Array<juce::var> values;
+            for (int i = 0; i < Deck::numCuePoints; ++i)
+                values.add (cues[static_cast<size_t> (i)]);
+            object->setProperty (juce::Identifier (path), values);
+            saveCueData();
+        }
+
+        setStatus ("CUE " + juce::String (pad + 1) + " CLEARED");
+    }
+    else if (isSet)
+    {
+        deck.seekSeconds (cues[static_cast<size_t> (pad)]);
+        setStatus ("CUE " + juce::String (pad + 1));
+    }
+    else
+    {
+        const double position = deck.getPositionSeconds();
+        cues[static_cast<size_t> (pad)] = position;
+        storeCue (path, pad, position);
+        setStatus ("CUE " + juce::String (pad + 1) + " SET AT " + juce::String (position, 2) + " S");
+    }
+
+    (deckIndex == 0 ? *deckA : *deckB).setCueState (cues);
+}
+
+void MainComponent::handleLoop (int deckIndex, int beats)
+{
+    auto& deck = engine.deck (deckIndex);
+    const double bpm = deck.getBpm();
+    if (bpm <= 0.0)
+    {
+        setStatus ("LOAD A TRACK BEFORE SETTING A LOOP", true);
+        return;
+    }
+
+    const double beatSeconds = 60.0 / bpm;
+    const double position = deck.getPositionSeconds();
+    const double beatsIn = (position - deck.getFirstBeatSeconds()) / beatSeconds;
+    const double start = deck.getFirstBeatSeconds() + std::floor (beatsIn) * beatSeconds;
+
+    deck.setLoop (true, start, start + beats * beatSeconds);
+    (deckIndex == 0 ? *deckA : *deckB).setLoopState (true, beats);
+    setStatus ("LOOP " + juce::String (beats) + " BEATS FROM " + juce::String (start, 2) + " S");
+}
+
+void MainComponent::handleLoopOff (int deckIndex)
+{
+    engine.deck (deckIndex).setLoop (false, 0.0, 0.0);
+    (deckIndex == 0 ? *deckA : *deckB).setLoopState (false, 0);
+}
+
 void MainComponent::loadFilesIntoDecks (const juce::StringArray& paths)
 {
     if (paths.size() > 0)
@@ -375,6 +507,8 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
 
         targetView.setTrackInfo (loaded->info, peaksMin, peaksMax);
         targetView.setPlayingState (false);
+        targetView.setCueState (cuesFor (loaded->info.filePath));
+        targetView.setLoopState (false, 0);
 
         setStatus (loaded->info.title.toUpperCase() + "  " + loaded->info.bpmText() + " BPM  "
                    + loaded->info.keyText());

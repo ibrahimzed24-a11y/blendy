@@ -4,6 +4,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
 #include <memory>
 
 #include "Audio/MixEngine.h"
@@ -49,6 +50,16 @@ private:
     void timerCallback() override;
 
     void loadIntoDeck (int deckIndex, const juce::File& file);
+    void handleCue (int deckIndex, int pad, bool altDown);
+    void handleLoop (int deckIndex, int beats);
+    void handleLoopOff (int deckIndex);
+    std::array<double, Deck::numCuePoints> cuesFor (const juce::String& path) const;
+    void storeCue (const juce::String& path, int pad, double seconds);
+    void loadCueData();
+    void saveCueData();
+
+    juce::var cueStore;
+    juce::File cueFile;
     void setStatus (const juce::String& message, bool isError = false);
     void updateTransitionUi();
 

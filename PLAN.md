@@ -164,6 +164,10 @@ Built to the M2.0 specification. The queue is a second tab beside the library: `
 
 Every rule is in `AutoMixQueue`, which has no GUI and no device, so the harness tests the rules themselves. `blendy_selftest --queue`, exit 0: the plan for a 240 s track at 124 BPM with 8 bars is 15.5 s starting at 224.5 s, which is on that track's beat grid and ends exactly at its end; the incoming deck's ratio is 0.969x; 128 into 160 BPM is inside the window; 160 into 100 BPM is 1.60x and is refused with the reason in the plan; keys classify as same, relative, neighbour and clash; a 6 s track clamps its start at zero; bars accept 4, 8 and 16 and settle on 8 otherwise; advancing stops at the last track; reordering and removing keep the queue consistent; and a cue marker overrides the bar count.
 
+### Capture defect, found in the first queue build
+
+The first captures were taken the moment the transition went to `running`, so the 1440x900 shot caught the crossfader at 1% and the 1180x800 shot caught the rack still at `READY`, because the shot gave up waiting after 12 s and the mix-out point was 15.5 s away. Both are misleading evidence. The capture now waits until the transition is at least 35% through and has up to 60 s to get there, and it prints the transition state and progress in the `state:` line so a wrong shot is visible in the log rather than only in the picture.
+
 ## M2.0 Auto-mix queue: the specification
 
 The queue is the feature the product rests on: he loads a run of tracks, presses one control, and Blendy plays them in order, firing the transition rack at a point in each track without him touching anything. Everything below is decided before any code is written, because the three questions it raises decide whether it feels like a DJ or like a shuffle button.

@@ -134,8 +134,10 @@ public:
             }
 
             // A queue capture is only worth taking while the rack is actually
-            // running, so the shot waits for the transition.
-            if (staged && ! component.isCapturingTransition() && attempts < 60)
+            // running and far enough in to show a real mix, so the shot waits for
+            // the transition. The wait covers a slow load plus the run-up to the
+            // mix-out point, which can be most of a track away.
+            if (staged && ! component.isCapturingTransition() && attempts < 300)
                 return;
 
             std::printf ("state: %s after %d checks\n", component.captureState().toRawUTF8(), attempts);

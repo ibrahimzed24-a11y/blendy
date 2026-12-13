@@ -1296,7 +1296,11 @@ void MainComponent::stageQueueForCapture()
 
 bool MainComponent::isCapturingTransition() const
 {
-    return engine.getTransitionState() == MixEngine::TransitionState::running;
+    // A shot taken the instant the transition starts shows a crossfader that has
+    // barely left the outgoing deck, which proves nothing. Wait until it is far
+    // enough in that both decks are audibly mixed and the fader has visibly moved.
+    return engine.getTransitionState() == MixEngine::TransitionState::running
+           && engine.getTransitionProgress() >= 0.35f;
 }
 
 void MainComponent::stageForCapture()
@@ -1354,7 +1358,9 @@ juce::String MainComponent::captureState()
 
     return "decks=" + juce::String (decks)
            + " library=" + juce::String (libraryModel.countAnalysed()) + "/" + juce::String (libraryModel.getNumEntries())
-           + " scanning=" + juce::String (libraryScanner.isScanning() ? 1 : 0);
+           + " scanning=" + juce::String (libraryScanner.isScanning() ? 1 : 0)
+           + " transition=" + juce::String (static_cast<int> (engine.getTransitionState()))
+           + " progress=" + juce::String (engine.getTransitionProgress(), 2);
 }
 
 void MainComponent::setStatus (const juce::String& message, bool isError)

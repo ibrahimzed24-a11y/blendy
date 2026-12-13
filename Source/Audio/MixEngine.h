@@ -122,6 +122,8 @@ public:
     void setTransitionBeats (int beats) noexcept;
     void setRackMode (int mode) noexcept;
     void startTransition() noexcept;
+    /** Start a transition that fades away from this deck, whatever the crossfader says. */
+    void startTransitionFrom (int deck) noexcept;
     void cancelTransition() noexcept;
 
     // ---- telemetry ------------------------------------------------------
@@ -198,6 +200,7 @@ private:
     std::atomic<juce::int64> renderedSamplesAtomic { 0 };
 
     std::atomic<bool> armRequest { false };
+    std::atomic<int> requestedOutgoing { -1 };
     std::atomic<bool> cancelRequest { false };
 
     juce::AbstractFifo commandFifo { commandCapacity };

@@ -1290,7 +1290,7 @@ void MainComponent::driveAutoMix()
             mixWaitTicks = 0;
 
             engine.setTransitionBeats (juce::roundToInt (queue.getTransitionBeats()));
-            engine.startTransition();
+            engine.startTransitionFrom (outgoingDeck);
             transitionFired = true;
             mixWaitTicks = 0;
 

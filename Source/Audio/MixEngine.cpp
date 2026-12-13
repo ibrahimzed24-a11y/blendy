@@ -157,6 +157,12 @@ void MixEngine::startTransition() noexcept
     armRequest.store (true, std::memory_order_relaxed);
 }
 
+void MixEngine::startTransitionFrom (int deck) noexcept
+{
+    requestedOutgoing.store (juce::jlimit (0, maxDecks - 1, deck), std::memory_order_relaxed);
+    armRequest.store (true, std::memory_order_relaxed);
+}
+
 void MixEngine::cancelTransition() noexcept
 {
     cancelRequest.store (true, std::memory_order_relaxed);
@@ -243,7 +249,11 @@ double MixEngine::samplesUntilNextBeat() const noexcept
 
 void MixEngine::beginTransition (juce::int64 sampleIndex) noexcept
 {
-    const int master = chooseMasterDeck();
+    // The caller can name the deck the rack fades away from. Without that the rack
+    // guesses from the crossfader, and when the crossfader has been left on a deck
+    // that has already run out it mixes silence in for the whole transition.
+    const int requested = requestedOutgoing.exchange (-1, std::memory_order_relaxed);
+    const int master = requested >= 0 ? requested : chooseMasterDeck();
 
     outgoing = master;
     incoming = (master == 0) ? 1 : 0;

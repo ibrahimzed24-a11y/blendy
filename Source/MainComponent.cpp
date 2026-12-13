@@ -1261,8 +1261,20 @@ void MainComponent::driveAutoMix()
         // starts and the rack takes over on the next beat.
         if (outDeck.getPositionSeconds() >= plan.startSeconds)
         {
+            auto& inDeck = engine.deck (incomingDeck);
+            inDeck.setPlaying (true);
+
+            // Never run the rack against an empty deck: it mixes silence into silence
+            // for the length of the transition, then the queue waits on a mix that
+            // cannot happen. This is what left the set with both decks stopped.
+            if (! inDeck.hasTrack())
+            {
+                transitionFired = false;
+                setStatus ("AUTO-MIX: NOTHING ON THE INCOMING DECK");
+                return;
+            }
+
             engine.setTransitionBeats (juce::roundToInt (queue.getTransitionBeats()));
-            engine.deck (incomingDeck).setPlaying (true);
             engine.startTransition();
             transitionFired = true;
 

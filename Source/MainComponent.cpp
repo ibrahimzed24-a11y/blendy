@@ -1687,6 +1687,45 @@ void MainComponent::soakStep (int second)
             startAutoMix();
     }
 
+    // A stall is the thing worth catching: both decks stopped with nothing loading.
+    // Printed the moment it happens, at most every three seconds, with everything
+    // needed to name the cause.
+    {
+        const bool loading = (loadJobA != nullptr && loadJobA->isThreadRunning())
+                             || (loadJobB != nullptr && loadJobB->isThreadRunning());
+        const bool stopped = ! engine.deck (0).isPlaying() && ! engine.deck (1).isPlaying();
+
+        if (stopped && ! loading && (second - lastStallSecond) >= 3)
+        {
+            lastStallSecond = second;
+
+            const int index = queue.getCurrentIndex();
+            const auto plan = queue.planFor (index);
+            const auto pathOf = [] (Deck& deck)
+            {
+                const auto track = deck.getTrack();
+                return track != nullptr ? juce::File (track->info.filePath).getFileName() : juce::String ("none");
+            };
+
+            juce::String line;
+            line << "{\"stall\": {\"second\": " << second
+                 << ", \"queueIndex\": " << index
+                 << ", \"queueRunning\": " << (autoMixRunning ? "true" : "false")
+                 << ", \"transition\": " << static_cast<int> (engine.getTransitionState())
+                 << ", \"planStart\": " << juce::String (plan.startSeconds, 2)
+                 << ", \"deckA\": {\"track\": \"" << pathOf (engine.deck (0))
+                 << "\", \"pos\": " << juce::String (engine.deck (0).getPositionSeconds(), 2)
+                 << ", \"dur\": " << juce::String (engine.deck (0).getDurationSeconds(), 2)
+                 << ", \"playing\": " << (engine.deck (0).isPlaying() ? "true" : "false") << "}"
+                 << ", \"deckB\": {\"track\": \"" << pathOf (engine.deck (1))
+                 << "\", \"pos\": " << juce::String (engine.deck (1).getPositionSeconds(), 2)
+                 << ", \"dur\": " << juce::String (engine.deck (1).getDurationSeconds(), 2)
+                 << ", \"playing\": " << (engine.deck (1).isPlaying() ? "true" : "false") << "}"
+                 << ", \"status\": \"" << statusLabel.getText() << "\"}}";
+            std::printf ("%s\n", line.toRawUTF8());
+        }
+    }
+
     if ((second % 9) == 3)
     {
         soakFilterSign = -soakFilterSign;

@@ -190,6 +190,7 @@ private:
     juce::int64 soakStartMs = 0;
     int soakTransitions = 0;
     int soakFilterSign = 1;
+    int lastStallSecond = -100;
     MixEngine::TransitionState soakLastTransition = MixEngine::TransitionState::idle;
     bool libraryCaptureLoadPending = false;
 

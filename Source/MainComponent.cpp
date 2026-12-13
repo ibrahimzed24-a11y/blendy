@@ -700,7 +700,7 @@ void MainComponent::startRecording()
         return;
     }
 
-    const auto* device = deviceManager.getCurrentAudioDevice();
+    auto* device = deviceManager.getCurrentAudioDevice();
     const double sampleRate = device->getCurrentSampleRate();
 
     const juce::File folder (recordingFolder());

@@ -947,7 +947,11 @@ void MainComponent::startRecording()
     engineSource->writer.store (recorderWriter.get(), std::memory_order_release);
 
     recordingStartMs = juce::Time::currentTimeMillis();
+    // A start from code leaves a toggling button out of step with the recorder, and
+    // then the first press does nothing: the state follows the recorder, not the click.
+    recordButton.setToggleState (true, juce::dontSendNotification);
     recordButton.setButtonText ("STOP 0:00");
+    recordingStatusUntilMs = recordingStartMs + 8000;
     setStatus ("RECORDING TO " + recordingFile.getFileName().toUpperCase() + "  "
                + juce::String (sampleRate / 1000.0, 1) + " KHZ  24 BIT");
 }
@@ -957,7 +961,9 @@ void MainComponent::stopRecording()
     engineSource->writer.store (nullptr, std::memory_order_release);
     recorderWriter.reset();     // flushes and closes the file
 
+    recordButton.setToggleState (false, juce::dontSendNotification);
     recordButton.setButtonText ("RECORD");
+    recordingStatusUntilMs = 0;
 
     if (recordingFile.existsAsFile())
     {
@@ -1745,6 +1751,12 @@ void MainComponent::timerCallback()
                                              / juce::jmax (1.0, recordingRate));
         recordButton.setButtonText ("STOP " + juce::String (total / 60) + ":"
                                     + juce::String (total % 60).paddedLeft ('0', 2));
+
+        // For the first seconds the status line names the file being written; after
+        // that the deck's own messages come back and the button keeps the length.
+        if (juce::Time::currentTimeMillis() < recordingStatusUntilMs)
+            setStatus ("RECORDING TO " + recordingFile.getFileName().toUpperCase() + "  "
+                       + juce::String (recordingRate / 1000.0, 1) + " KHZ  24 BIT");
     }
 
     const float reduction = engine.getLimiterReductionDb();

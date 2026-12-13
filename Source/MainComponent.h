@@ -176,6 +176,7 @@ private:
     juce::File recordingFile;
     juce::int64 recordingStartMs = 0;
     double recordingRate = 48000.0;
+    juce::int64 recordingStatusUntilMs = 0;
 
     juce::TextButton midiLearnButton { "MIDI LEARN" };
     juce::ComboBox midiTargetBox;

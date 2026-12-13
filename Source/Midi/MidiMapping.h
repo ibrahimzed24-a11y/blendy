@@ -25,7 +25,13 @@ enum class MidiTargetKind
     trim,
     cueMix,
     phonesLevel,
-    splitOutput
+    splitOutput,
+    filter,
+    echoMix,
+    echoDivision,
+    echoFeedback,
+    reverbMix,
+    reverbDecay
 };
 
 /** One control, identified without any pointer into the UI. */
@@ -42,7 +48,10 @@ struct MidiTarget
         return kind == MidiTargetKind::crossfader || kind == MidiTargetKind::fader
                || kind == MidiTargetKind::eqLow || kind == MidiTargetKind::eqMid
                || kind == MidiTargetKind::eqHigh || kind == MidiTargetKind::trim
-               || kind == MidiTargetKind::cueMix || kind == MidiTargetKind::phonesLevel;
+               || kind == MidiTargetKind::cueMix || kind == MidiTargetKind::phonesLevel
+               || kind == MidiTargetKind::filter || kind == MidiTargetKind::echoMix
+               || kind == MidiTargetKind::echoDivision || kind == MidiTargetKind::echoFeedback
+               || kind == MidiTargetKind::reverbMix || kind == MidiTargetKind::reverbDecay;
     }
 
     /** "CROSSFADER", "DECK A EQ LOW", "DECK A HOT CUE 3". */
@@ -116,6 +125,19 @@ public:
 private:
     std::vector<MidiBinding> bindings;
 };
+
+/**
+    The learn list: every control a controller can drive, in the order a performer
+    reaches for them.
+
+    The order is the list's index, and it is stable: new targets are appended, so a
+    target's number never changes meaning. The saved map does not depend on it at
+    all, because each binding stores the target's id.
+*/
+const std::vector<MidiTarget>& midiLearnTargets();
+
+/** The target at a learn-list index, or an invalid target when there is none. */
+MidiTarget midiTargetAt (int index);
 
 /** Maps a controller value to a control's range. */
 double midiValueToRange (int rawValue, double minimum, double maximum, bool invert);

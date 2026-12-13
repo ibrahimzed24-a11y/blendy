@@ -1660,17 +1660,46 @@ int main (int argc, char** argv)
             }
         }
 
+        // The learn list's numbering is what the UI shows and what these assertions
+        // pin: a new target goes on the end, so a hot cue never moves.
+        const bool listOrder = midiTargetAt (0) == target (MidiTargetKind::playPause, 0)
+                               && midiTargetAt (1) == target (MidiTargetKind::cueTrigger, 0)
+                               && midiTargetAt (2) == target (MidiTargetKind::playPause, 1)
+                               && midiTargetAt (3) == target (MidiTargetKind::cueTrigger, 1)
+                               && midiTargetAt (4) == target (MidiTargetKind::crossfader, -1)
+                               && midiTargetAt (5) == target (MidiTargetKind::fader, 0)
+                               && midiTargetAt (6) == target (MidiTargetKind::fader, 1)
+                               && midiTargetAt (7) == target (MidiTargetKind::filter, 0)
+                               && midiTargetAt (8) == target (MidiTargetKind::filter, 1);
+
+        const bool hotCueNumbers = midiTargetAt (9) == target (MidiTargetKind::hotCue, 0, 0)
+                                   && midiTargetAt (16) == target (MidiTargetKind::hotCue, 0, 7)
+                                   && midiTargetAt (17) == target (MidiTargetKind::hotCue, 1, 0)
+                                   && midiTargetAt (24) == target (MidiTargetKind::hotCue, 1, 7);
+
+        const bool fxTargets = midiTargetAt (25) == target (MidiTargetKind::echoMix, -1)
+                               && midiTargetAt (26) == target (MidiTargetKind::echoDivision, -1)
+                               && midiTargetAt (27) == target (MidiTargetKind::echoFeedback, -1)
+                               && midiTargetAt (28) == target (MidiTargetKind::reverbMix, -1)
+                               && midiTargetAt (29) == target (MidiTargetKind::reverbDecay, -1);
+
+        bool idsRoundTrip = true;
+        for (const auto& entry : midiLearnTargets())
+            if (! (MidiTarget::fromId (entry.id()) == entry))
+                idsRoundTrip = false;
+
         const bool passed = resolvesCc && resolvesNote && resolvesOtherChannel && ignoresChannel
                             && ignoresNumber && ignoresPitchBend && replacedTarget && replacedMessage
                             && rangeLow && rangeHigh && rangeMid && rangeInverted
-                            && saved && loaded && sameCount && sameTargets && invertKept && namesRead;
+                            && saved && loaded && sameCount && sameTargets && invertKept && namesRead
+                            && listOrder && hotCueNumbers && fxTargets && idsRoundTrip;
 
         std::printf ("{\"midi\": {\"bindings\": %d, \"resolvesCc\": %s, \"resolvesNote\": %s, "
                      "\"resolvesOtherChannel\": %s, \"ignoresChannel\": %s, \"ignoresNumber\": %s, "
                      "\"ignoresPitchBend\": %s, \"replacedTarget\": %s, \"replacedMessage\": %s, "
                      "\"rangeLow\": %s, \"rangeHigh\": %s, \"rangeMid\": %s, \"rangeInverted\": %s, "
                      "\"saved\": %s, \"loaded\": %s, \"sameCount\": %s, \"sameTargets\": %s, "
-                     "\"invertKept\": %s, \"namesRead\": %s, \"describe\": \"%s\", \"passed\": %s}}\n",
+                     "\"invertKept\": %s, \"namesRead\": %s, \"listOrder\": %s, \"hotCueNumbers\": %s, \"fxTargets\": %s, \"idsRoundTrip\": %s, \"describe\": \"%s\", \"passed\": %s}}\n",
                      mapping.getNumBindings(),
                      resolvesCc ? "true" : "false", resolvesNote ? "true" : "false",
                      resolvesOtherChannel ? "true" : "false", ignoresChannel ? "true" : "false",
@@ -1681,6 +1710,8 @@ int main (int argc, char** argv)
                      saved ? "true" : "false", loaded ? "true" : "false",
                      sameCount ? "true" : "false", sameTargets ? "true" : "false",
                      invertKept ? "true" : "false", namesRead ? "true" : "false",
+                     listOrder ? "true" : "false", hotCueNumbers ? "true" : "false",
+                     fxTargets ? "true" : "false", idsRoundTrip ? "true" : "false",
                      jsonEscape (reloaded.describe()).toRawUTF8(),
                      passed ? "true" : "false");
 

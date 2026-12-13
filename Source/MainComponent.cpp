@@ -1,6 +1,8 @@
 #include "MainComponent.h"
 
 #include "Analysis/TrackAnalyzer.h"
+#include "Audio/DeckEcho.h"
+#include "Audio/MasterReverb.h"
 #include "UI/Tokens.h"
 
 namespace blendy
@@ -1198,50 +1200,19 @@ void MainComponent::populateMidiTargets()
 {
     midiTargetBox.clear (juce::dontSendNotification);
 
-    int itemId = 1;
-    auto addTarget = [this, &itemId] (const MidiTarget& target)
-    {
-        midiTargetBox.addItem (target.name(), itemId++);
-    };
+    // One list, in the order a performer reaches for things, and the box's item id is
+    // the list index. Nothing here counts targets by hand any more.
+    const auto& targets = midiLearnTargets();
 
-    MidiTarget crossfaderTarget;
-    crossfaderTarget.kind = MidiTargetKind::crossfader;
-    addTarget (crossfaderTarget);
-
-    for (int deck = 0; deck < 2; ++deck)
-    {
-        const MidiTargetKind kinds[] = { MidiTargetKind::fader, MidiTargetKind::trim,
-                                         MidiTargetKind::eqLow, MidiTargetKind::eqMid,
-                                         MidiTargetKind::eqHigh, MidiTargetKind::pfl,
-                                         MidiTargetKind::playPause, MidiTargetKind::cueTrigger,
-                                         MidiTargetKind::loopToggle };
-
-        for (auto kind : kinds)
-        {
-            MidiTarget target;
-            target.kind = kind;
-            target.deck = deck;
-            addTarget (target);
-        }
-
-        for (int pad = 0; pad < 8; ++pad)
-        {
-            MidiTarget target;
-            target.kind = MidiTargetKind::hotCue;
-            target.deck = deck;
-            target.index = pad;
-            addTarget (target);
-        }
-    }
-
-    for (auto kind : { MidiTargetKind::cueMix, MidiTargetKind::phonesLevel, MidiTargetKind::splitOutput })
-    {
-        MidiTarget target;
-        target.kind = kind;
-        addTarget (target);
-    }
+    for (size_t i = 0; i < targets.size(); ++i)
+        midiTargetBox.addItem (targets[i].name(), static_cast<int> (i) + 1);
 
     midiTargetBox.setSelectedId (1, juce::dontSendNotification);
+}
+
+MidiTarget MainComponent::selectedMidiTarget() const
+{
+    return midiTargetAt (midiTargetBox.getSelectedId() - 1);
 }
 
 MidiTarget MainComponent::selectedMidiTarget() const
@@ -1430,6 +1401,60 @@ void MainComponent::applyMidiTarget (const MidiTarget& target, int rawValue, boo
             (target.deck == 0 ? *deckA : *deckB).applyTrimDb (midiValueToRange (rawValue, -12.0, 12.0, invert));
             break;
 
+        case MidiTargetKind::filter:
+        {
+            const auto value = midiValueToRange (rawValue, -1.0, 1.0, invert);
+            (target.deck == 0 ? *deckA : *deckB).setFilterAmount (value);
+            engine.deck (target.deck).setFilterAmount (static_cast<float> (value));
+            break;
+        }
+
+        case MidiTargetKind::echoMix:
+        {
+            const auto value = static_cast<float> (midiValueToRange (rawValue, 0.0, 1.0, invert));
+            engine.setEchoMix (value);
+            fxView->setEchoMix (value);
+            break;
+        }
+
+        case MidiTargetKind::echoDivision:
+        {
+            // Stepped: four divisions, so the knob lands on one of them.
+            const int division = juce::jlimit (0, DeckEcho::numDivisions - 1,
+                                               juce::roundToInt (midiValueToRange (rawValue, 0.0,
+                                                                                   DeckEcho::numDivisions - 1.0,
+                                                                                   invert)));
+            engine.setEchoDivision (division);
+            fxView->setDivision (division);
+            break;
+        }
+
+        case MidiTargetKind::echoFeedback:
+        {
+            const auto value = static_cast<float> (midiValueToRange (rawValue, 0.0, DeckEcho::maxFeedback, invert));
+            engine.setEchoFeedback (value);
+            fxView->setFeedback (value);
+            break;
+        }
+
+        case MidiTargetKind::reverbMix:
+        {
+            const auto value = static_cast<float> (midiValueToRange (rawValue, 0.0, 1.0, invert));
+            engine.setReverbMix (value);
+            fxView->setReverbMix (value);
+            break;
+        }
+
+        case MidiTargetKind::reverbDecay:
+        {
+            const auto value = static_cast<float> (midiValueToRange (rawValue, MasterReverb::minDecaySeconds,
+                                                                     MasterReverb::maxDecaySeconds, invert));
+            engine.setReverbDecay (value);
+            fxView->setDecaySeconds (value);
+            break;
+        }
+            break;
+
         case MidiTargetKind::cueMix:
             cueMixSlider.setValue (midiValueToRange (rawValue, 0.0, 1.0, invert), juce::sendNotificationSync);
             break;
@@ -1505,6 +1530,21 @@ void MainComponent::stageQueueForCapture()
     // A tapped tempo, so the still shows the tap readout doing something.
     engine.setEchoTempoOverride (128.0);
     fxView->setTapTempo (128.0, true);
+
+    // A real MIDI message, so the still proves a controller moves a control: CC 74
+    // on channel 1 drives deck B's filter, and the message is the only thing that
+    // touches it here. The readout and the knob both move.
+    {
+        MidiBinding binding;
+        binding.isNote = false;
+        binding.channel = 1;
+        binding.number = 74;
+        binding.target.kind = MidiTargetKind::filter;
+        binding.target.deck = 1;
+        midiMapping.bind (binding);
+
+        handleMidiOnMessageThread (juce::MidiMessage::controllerEvent (1, 74, 22));
+    }
     showTab (2);
 
     // The decks are still loading here, so the seek waits until the outgoing deck

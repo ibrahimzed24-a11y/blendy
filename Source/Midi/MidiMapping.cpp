@@ -23,6 +23,12 @@ juce::String kindId (MidiTargetKind kind)
         case MidiTargetKind::cueMix:     return "cueMix";
         case MidiTargetKind::phonesLevel: return "phonesLevel";
         case MidiTargetKind::splitOutput: return "split";
+        case MidiTargetKind::filter:     return "filter";
+        case MidiTargetKind::echoMix:    return "echoMix";
+        case MidiTargetKind::echoDivision: return "echoDivision";
+        case MidiTargetKind::echoFeedback: return "echoFeedback";
+        case MidiTargetKind::reverbMix:  return "reverbMix";
+        case MidiTargetKind::reverbDecay: return "reverbDecay";
         case MidiTargetKind::none:       break;
     }
 
@@ -45,6 +51,12 @@ MidiTargetKind kindFromId (const juce::String& id)
     if (id == "cueMix")     return MidiTargetKind::cueMix;
     if (id == "phonesLevel") return MidiTargetKind::phonesLevel;
     if (id == "split")      return MidiTargetKind::splitOutput;
+    if (id == "filter")     return MidiTargetKind::filter;
+    if (id == "echoMix")    return MidiTargetKind::echoMix;
+    if (id == "echoDivision") return MidiTargetKind::echoDivision;
+    if (id == "echoFeedback") return MidiTargetKind::echoFeedback;
+    if (id == "reverbMix")  return MidiTargetKind::reverbMix;
+    if (id == "reverbDecay") return MidiTargetKind::reverbDecay;
     return MidiTargetKind::none;
 }
 
@@ -75,6 +87,12 @@ juce::String MidiTarget::name() const
         case MidiTargetKind::cueMix:     return "CUE MIX";
         case MidiTargetKind::phonesLevel: return "PHONES";
         case MidiTargetKind::splitOutput: return "SPLIT";
+        case MidiTargetKind::filter:     return "DECK " + deckLetter (deck) + " FILTER";
+        case MidiTargetKind::echoMix:    return "ECHO MIX";
+        case MidiTargetKind::echoDivision: return "ECHO DIVISION";
+        case MidiTargetKind::echoFeedback: return "ECHO FEEDBACK";
+        case MidiTargetKind::reverbMix:  return "REVERB MIX";
+        case MidiTargetKind::reverbDecay: return "REVERB DECAY";
         case MidiTargetKind::none:       break;
     }
 
@@ -87,7 +105,9 @@ juce::String MidiTarget::id() const
         return "crossfader";
 
     if (kind == MidiTargetKind::cueMix || kind == MidiTargetKind::phonesLevel
-        || kind == MidiTargetKind::splitOutput)
+        || kind == MidiTargetKind::splitOutput || kind == MidiTargetKind::echoMix
+        || kind == MidiTargetKind::echoDivision || kind == MidiTargetKind::echoFeedback
+        || kind == MidiTargetKind::reverbMix || kind == MidiTargetKind::reverbDecay)
         return kindId (kind);
 
     if (kind == MidiTargetKind::none)
@@ -117,6 +137,15 @@ MidiTarget MidiTarget::fromId (const juce::String& text)
     if (target.kind == MidiTargetKind::none)
         return target;
 
+    // A master target carries no deck at all, which is what its id says: there is no
+    // colon. Reading a deck of zero out of an empty string would quietly turn
+    // "ECHO MIX" into a deck A control.
+    if (! text.containsChar (':'))
+    {
+        target.deck = -1;
+        return target;
+    }
+
     const auto rest = text.fromFirstOccurrenceOf (":", false, false);
     target.deck = rest.upToFirstOccurrenceOf (":", false, false).getIntValue();
 
@@ -124,6 +153,78 @@ MidiTarget MidiTarget::fromId (const juce::String& text)
         target.index = rest.fromFirstOccurrenceOf (":", false, false).getIntValue();
 
     return target;
+}
+
+const std::vector<MidiTarget>& midiLearnTargets()
+{
+    // The order a performer reaches for things in, then the rest of the faceplate.
+    // Everything added after this point goes on the end, so a number in this list
+    // never comes to mean something else.
+    static const std::vector<MidiTarget> targets = []
+    {
+        std::vector<MidiTarget> list;
+
+        auto add = [&list] (MidiTargetKind kind, int deck, int index = 0)
+        {
+            MidiTarget target;
+            target.kind = kind;
+            target.deck = deck;
+            target.index = index;
+            list.push_back (target);
+        };
+
+        for (int deck = 0; deck < 2; ++deck)
+        {
+            add (MidiTargetKind::playPause, deck);
+            add (MidiTargetKind::cueTrigger, deck);
+        }
+
+        add (MidiTargetKind::crossfader, -1);
+
+        for (int deck = 0; deck < 2; ++deck)
+            add (MidiTargetKind::fader, deck);
+
+        for (int deck = 0; deck < 2; ++deck)
+            add (MidiTargetKind::filter, deck);
+
+        for (int deck = 0; deck < 2; ++deck)
+            for (int pad = 0; pad < 8; ++pad)
+                add (MidiTargetKind::hotCue, deck, pad);
+
+        add (MidiTargetKind::echoMix, -1);
+        add (MidiTargetKind::echoDivision, -1);
+        add (MidiTargetKind::echoFeedback, -1);
+        add (MidiTargetKind::reverbMix, -1);
+        add (MidiTargetKind::reverbDecay, -1);
+
+        add (MidiTargetKind::cueMix, -1);
+        add (MidiTargetKind::phonesLevel, -1);
+        add (MidiTargetKind::splitOutput, -1);
+
+        for (int deck = 0; deck < 2; ++deck)
+        {
+            add (MidiTargetKind::trim, deck);
+            add (MidiTargetKind::eqLow, deck);
+            add (MidiTargetKind::eqMid, deck);
+            add (MidiTargetKind::eqHigh, deck);
+            add (MidiTargetKind::pfl, deck);
+            add (MidiTargetKind::loopToggle, deck);
+        }
+
+        return list;
+    }();
+
+    return targets;
+}
+
+MidiTarget midiTargetAt (int index)
+{
+    const auto& targets = midiLearnTargets();
+
+    if (index < 0 || index >= static_cast<int> (targets.size()))
+        return {};
+
+    return targets[static_cast<size_t> (index)];
 }
 
 juce::String MidiBinding::messageText() const

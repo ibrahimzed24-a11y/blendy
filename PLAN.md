@@ -323,3 +323,19 @@ The echo's tempo can be tapped instead of taken from the deck: a `TAP` button be
 `--tap`, exit 0: `{"tap": {"bpmTwoTaps": 120.00, "steadyBpm": 150.00, "fastBpm": 200.00, "slowBpm": 60.00, "oneTapIsNotATempo": true, "twoTapsGive120": true, "steadyGives150": true, "strayTapIgnored": true, "pauseRestarts": true, "clampsAtTop": true, "clampsAtBottom": true, "resetClears": true, "passed": true}}`. The stray-tap case is the one that matters: four taps at 0.4 s and then a 0.52 s one still reads 150.0.
 
 **Not in it:** the tapped tempo is not saved between launches; there is no tap for the transition rack's own tempo, only the echo's; and a tap sequence needs two taps inside two seconds, which is standard but is worth knowing before the first tap looks broken.
+
+## M3.8 MIDI on the deck
+
+The learn list is now one canonical list in `MidiMapping`, in the order a performer reaches for things, and the combo box's item id is that list's index. Nothing counts targets by hand any more.
+
+The order: deck A and B play and cue, the crossfader, the two deck levels, the two deck filters, deck A's eight hot cues, deck B's eight hot cues, then echo mix, echo division, echo feedback, reverb mix, reverb decay, then cue mix, phones and split, then the rest of the faceplate (trim, EQ, PFL, loop per deck) appended last.
+
+**The problem, fixed rather than worked around.** The old code worked out the target from the item index with hand-written arithmetic ("one crossfader, then 17 targets per deck, then three monitor controls"), so inserting a target anywhere before the hot cues renumbered every hot cue after it. The list is now built once, new targets are appended, and `--midi` pins the numbers: index 0 is deck A play, 4 is the crossfader, 9 is deck A hot cue 1, 16 is deck A hot cue 8, 17 is deck B hot cue 1, 24 is deck B hot cue 8, 25 to 29 are the five FX targets. A saved map never depended on these numbers at all, because each binding stores the target's id.
+
+**A second defect the new assertions found:** `MidiTarget::fromId` read the deck out of an id with no deck and got zero, so a saved `CUE MIX`, `PHONES`, `SPLIT` or any of the new FX bindings would have come back as a deck A control. It now returns a master target when the id has no deck.
+
+**Proof that a real message moves a control.** The capture injects an actual MIDI control change, CC 74 on channel 1, bound to deck B's filter, through the same message-thread handler the device callback uses. Deck B's filter moves from `HP 216` to a low-pass setting and the knob turns with it, so the still shows a controller message having moved a control rather than the harness reporting that it would.
+
+`--midi`, exit 0, with the new assertions: `listOrder`, `hotCueNumbers`, `fxTargets` and `idsRoundTrip` all true alongside the existing resolve, replace, range, save and load checks, and the describe line still reads `DECK A HOT CUE 3 NOTE 38 CH 1`.
+
+**Not in it:** no MIDI learn by touching a control on screen (the list is the way in); no note-off handling for latching controls beyond the trigger rules already there; no MIDI clock in or out; and the FX targets are the five on the tab, not the CUE FX toggle.

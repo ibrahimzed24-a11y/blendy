@@ -34,6 +34,14 @@ public:
 
     juce::String getQuery() const;
 
+    /** Types into the search box the way a user would, and rebuilds the rows. */
+    void setSearchText (const juce::String& text);
+
+    /** Presses a row's own A or B button. False when there is no such row. */
+    bool activateRowLoad (int visibleRow, int deck);
+
+    int getNumVisibleRows() const noexcept { return visible.size(); }
+
     /** The row the user last clicked, which is what ADD in the queue panel takes. */
     int getSelectedIndex() const noexcept { return selectedIndex; }
     void selectRow (int index);

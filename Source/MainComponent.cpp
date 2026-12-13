@@ -466,8 +466,12 @@ MainComponent::MainComponent()
                               [this, chooser] (const juce::FileChooser& fc)
                               {
                                   const auto folder = fc.getResult();
+
                                   if (folder.isDirectory())
+                                  {
+                                      libraryFolderFile.replaceWithText (folder.getFullPathName());
                                       importFolder (folder);
+                                  }
                               });
     };
 
@@ -558,6 +562,20 @@ MainComponent::MainComponent()
                   .getChildFile ("cues.json");
     cueFile.getParentDirectory().createDirectory();
     loadCueData();
+
+    // The folder is chosen once. It is remembered here and scanned at launch, so
+    // the library is there before anything is clicked.
+    libraryFolderFile = cueFile.getSiblingFile ("library-folder.txt");
+
+    {
+        const auto remembered = libraryFolderFile.existsAsFile()
+                                ? libraryFolderFile.loadFileAsString().trim()
+                                : juce::String();
+        const juce::File rememberedFolder (remembered);
+
+        if (remembered.isNotEmpty() && rememberedFolder.isDirectory())
+            importFolder (rememberedFolder);
+    }
 
     // Audio device.
     const auto error = deviceManager.initialiseWithDefaultDevices (0, 2);
@@ -1577,6 +1595,14 @@ bool MainComponent::isCapturingTransition() const
            && engine.getTransitionProgress() >= 0.35f;
 }
 
+void MainComponent::stageLibraryForCapture()
+{
+    // The still shows the tab the way he will use it: a folder pointed at once, a
+    // search narrowing the list, and the row's own A button doing the load.
+    showTab (0);
+    libraryCaptureLoadPending = true;
+}
+
 void MainComponent::stageForCapture()
 {
     auto& deckZero = engine.deck (0);
@@ -1742,6 +1768,19 @@ void MainComponent::timerCallback()
 
     libraryView->tick();
     driveAutoMix();
+
+    if (libraryCaptureLoadPending
+        && libraryModel.getNumEntries() > 0
+        && libraryModel.countAnalysed() >= libraryModel.getNumEntries())
+    {
+        libraryView->setSearchText ("bravo");
+
+        if (libraryView->getNumVisibleRows() > 0)
+        {
+            libraryView->activateRowLoad (0, 0);
+            libraryCaptureLoadPending = false;
+        }
+    }
 
     // While it records, the button carries the running length, counted from the
     // samples that actually reached the file.

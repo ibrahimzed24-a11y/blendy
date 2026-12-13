@@ -17,6 +17,7 @@ struct LaunchOptions
     juce::File captureFile;
     int captureWidth = 0;
     int captureHeight = 0;
+    juce::String captureTab;
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -38,6 +39,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
             const auto size = tokens[++i];
             options.captureWidth = size.upToFirstOccurrenceOf ("x", false, false).getIntValue();
             options.captureHeight = size.fromFirstOccurrenceOf ("x", false, false).getIntValue();
+        }
+        else if (token == "--tab" && i + 1 < tokens.size())
+        {
+            options.captureTab = tokens[++i];
         }
         else if (token == "--library" && i + 1 < tokens.size())
         {
@@ -82,7 +87,8 @@ public:
                 captureComponent->importFolder (options.libraryFolder);
 
             captureComponent->loadFilesIntoDecks (options.files);
-            capture = std::make_unique<CaptureRunner> (*this, *captureComponent, options.captureFile);
+            capture = std::make_unique<CaptureRunner> (*this, *captureComponent, options.captureFile,
+                                                       options.captureTab);
         }
         else
         {
@@ -105,8 +111,10 @@ public:
     class CaptureRunner final : private juce::Timer
     {
     public:
-        CaptureRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, juce::File fileToWrite)
-            : owner (ownerToUse), component (componentToUse), file (std::move (fileToWrite))
+        CaptureRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, juce::File fileToWrite,
+                       juce::String tabToUse)
+            : owner (ownerToUse), component (componentToUse), file (std::move (fileToWrite)),
+              tab (std::move (tabToUse))
         {
             startTimer (200);
         }
@@ -127,8 +135,16 @@ public:
             if (! staged)
             {
                 // One extra tick, so the seeks have been rendered before the shot.
-                component.stageForCapture();
-                component.stageQueueForCapture();
+                if (tab == "library")
+                {
+                    component.stageLibraryForCapture();
+                }
+                else
+                {
+                    component.stageForCapture();
+                    component.stageQueueForCapture();
+                }
+
                 staged = true;
                 return;
             }
@@ -137,7 +153,7 @@ public:
             // running and far enough in to show a real mix, so the shot waits for
             // the transition. The wait covers a slow load plus the run-up to the
             // mix-out point, which can be most of a track away.
-            if (staged && ! component.isCapturingTransition() && attempts < 300)
+            if (staged && tab != "library" && ! component.isCapturingTransition() && attempts < 300)
                 return;
 
             std::printf ("state: %s after %d checks\n", component.captureState().toRawUTF8(), attempts);
@@ -158,6 +174,7 @@ public:
         }
 
         BlendyApplication& owner;
+        juce::String tab;
         MainComponent& component;
         juce::File file;
         int attempts = 0;

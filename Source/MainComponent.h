@@ -77,6 +77,9 @@ public:
     /** Fills the queue from the library and drives it into a running transition,
         so a still can show the queue mid-mix. Capture mode only. */
     void stageQueueForCapture();
+
+    /** The library tab: a remembered folder, a search, and a row's own load button. */
+    void stageLibraryForCapture();
     bool isCapturingTransition() const;
 
     /** One line for the capture log: what the app thinks it is showing. */
@@ -177,6 +180,8 @@ private:
     juce::int64 recordingStartMs = 0;
     double recordingRate = 48000.0;
     juce::int64 recordingStatusUntilMs = 0;
+    juce::File libraryFolderFile;
+    bool libraryCaptureLoadPending = false;
 
     juce::TextButton midiLearnButton { "MIDI LEARN" };
     juce::ComboBox midiTargetBox;

@@ -40,6 +40,11 @@ public:
         loadB.onClick = [this] { owner.handleRowClicked (entryIndex, 1); };
     }
 
+    void triggerLoad (int deck)
+    {
+        (deck == 0 ? loadA : loadB).triggerClick();
+    }
+
     void setEntry (const LibraryEntry& entryToUse)
     {
         entry = entryToUse;
@@ -261,6 +266,21 @@ LibraryView::~LibraryView() = default;
 juce::String LibraryView::getQuery() const
 {
     return search.getText();
+}
+
+void LibraryView::setSearchText (const juce::String& text)
+{
+    search.setText (text, juce::dontSendNotification);
+    rebuildRows();
+}
+
+bool LibraryView::activateRowLoad (int visibleRow, int deck)
+{
+    if (visibleRow < 0 || visibleRow >= rows.size())
+        return false;
+
+    rows[visibleRow]->triggerLoad (deck);
+    return true;
 }
 
 void LibraryView::handleRowClicked (int index, int deck)

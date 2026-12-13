@@ -68,6 +68,7 @@ jobs:
         run: |
           "$APP/Contents/MacOS/Blendy" --capture capture-1440x900.png --size 1440x900 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           "$APP/Contents/MacOS/Blendy" --capture capture-1180x800.png --size 1180x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
+          "$APP/Contents/MacOS/Blendy" --capture capture-library-1440x900.png --tab library --size 1440x900 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           ls -la capture-*.png
           sips -g pixelWidth -g pixelHeight capture-1440x900.png capture-1180x800.png
 
@@ -103,6 +104,7 @@ jobs:
             selftest-out/record-set.wav
             capture-1440x900.png
             capture-1180x800.png
+            capture-library-1440x900.png
           if-no-files-found: warn
 
       - name: Publish pre-release
@@ -124,7 +126,7 @@ jobs:
               cat selftest.json
               echo '```'
             } > notes.md
-            gh release create "$TAG" dist/Blendy-0.1.0-macOS-universal.dmg dist/SHA256SUMS.txt selftest.json capture-1440x900.png capture-1180x800.png record.json selftest-out/record-set.wav \
+            gh release create "$TAG" dist/Blendy-0.1.0-macOS-universal.dmg dist/SHA256SUMS.txt selftest.json capture-1440x900.png capture-1180x800.png capture-library-1440x900.png record.json selftest-out/record-set.wav \
               --repo "${{ github.repository }}" --prerelease \
               --title "Blendy 0.1.0 (macOS universal, unsigned)" --notes-file notes.md
           fi

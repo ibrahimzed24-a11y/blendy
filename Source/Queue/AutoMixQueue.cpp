@@ -183,6 +183,29 @@ juce::String AutoMixQueue::tempoVerdictName (TempoVerdict verdict)
     return verdict == TempoVerdict::matched ? "TEMPO OK" : "TEMPO CLASH";
 }
 
+bool AutoMixQueue::setCueMarker (const juce::String& path, bool isSet, double seconds)
+{
+    bool changed = false;
+
+    for (auto& track : tracks)
+    {
+        if (track.path != path)
+            continue;
+
+        const bool newSet = isSet && seconds > 0.0;
+        const double newSeconds = newSet ? seconds : 0.0;
+
+        if (track.cueMarkerSet != newSet || track.cueMarkerSeconds != newSeconds)
+        {
+            track.cueMarkerSet = newSet;
+            track.cueMarkerSeconds = newSeconds;
+            changed = true;
+        }
+    }
+
+    return changed;
+}
+
 MixPlan AutoMixQueue::planFor (int index) const
 {
     MixPlan plan;

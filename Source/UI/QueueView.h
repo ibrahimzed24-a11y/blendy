@@ -31,6 +31,7 @@ public:
     std::function<void()> onAdd;         // add the library's selected track
     std::function<void()> onStart;
     std::function<void()> onStop;
+    std::function<void()> onMixOut;      // mark the selected row's handover point
 
     /** Called whenever the rows change, so the panel can be rebuilt. */
     void setRunning (bool running);
@@ -50,6 +51,7 @@ private:
     juce::TextButton downButton { "DOWN" };
     juce::TextButton clearButton { "CLEAR" };
     juce::TextButton startButton { "START" };
+    juce::TextButton mixOutButton { "MIX OUT" };
     juce::TextButton bars4 { "4" }, bars8 { "8" }, bars16 { "16" };
     juce::Label barsLabel { {}, "BARS" };
     juce::Label headerLabel;

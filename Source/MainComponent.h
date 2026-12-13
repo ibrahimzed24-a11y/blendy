@@ -95,6 +95,8 @@ private:
     void applyMidiTarget (const MidiTarget& target, int rawValue, bool trigger, bool invert);
 
     void loadIntoDeck (int deckIndex, const juce::File& file);
+    void setQueueMixOut();
+    void updateMixOutMarkers();
     void handleCue (int deckIndex, int pad, bool altDown);
     void handleLoop (int deckIndex, int beats);
     void handleLoopOff (int deckIndex);

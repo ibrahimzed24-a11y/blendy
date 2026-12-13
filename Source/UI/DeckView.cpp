@@ -323,6 +323,11 @@ void DeckView::setCueState (const std::array<double, Deck::numCuePoints>& cues)
     waveform.setCues (cues);
 }
 
+void DeckView::setMixOut (bool active, double seconds)
+{
+    waveform.setMixOut (active, seconds);
+}
+
 void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& cues)
 {
     for (int pad = 0; pad < Deck::numCuePoints; ++pad)

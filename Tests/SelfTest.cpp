@@ -388,11 +388,25 @@ int main (int argc, char** argv)
         const auto markedPlan = markedQueue.planFor (0);
         const bool markerUsed = markedPlan.usesCueMarker && std::abs (markedPlan.startSeconds - 224.0) < 0.5;
 
+        // The marker also has to be settable by path, because that is how the deck
+        // and the queue panel tell the model where the handover is, and it has to
+        // come back off again when the cue is cleared.
+        AutoMixQueue pathQueue;
+        pathQueue.addTrack (makeTrack ("p-124", 124.0, 9, true, 240.0));
+        pathQueue.addTrack (makeTrack ("q-124", 124.0, 9, true, 200.0));
+        const bool markerSetByPath = pathQueue.setCueMarker ("/tmp/p-124.wav", true, 200.0)
+                                     && pathQueue.planFor (0).usesCueMarker
+                                     && std::abs (pathQueue.planFor (0).startSeconds - 200.0) < 0.6;
+        const bool markerClearedByPath = pathQueue.setCueMarker ("/tmp/p-124.wav", false, 0.0)
+                                         && ! pathQueue.planFor (0).usesCueMarker
+                                         && std::abs (pathQueue.planFor (0).lengthSeconds - 32.0 * (60.0 / 124.0)) < 1.0e-6;
+        const bool markerByPath = markerSetByPath && markerClearedByPath;
+
         const bool passed = lengthIsBars && endsAtTrackEnd && onTheBeatGrid && tempoMatched && rateIsRatio
                             && insideWindow && outsideRefused && sameKey && relativeKey && clashKey
                             && neighbourKey && shortTrackClamped && barsSixteen && barsFallback
                             && advanceOne && advanceTwo && advanceThree && stopsAtEnd
-                            && reordered && removed && markerUsed;
+                            && reordered && removed && markerUsed && markerByPath;
 
         std::printf ("{\"queue\": {\"tracks\": %d, \"bars\": %d, \"planAB\": \"%s\", \"planCD\": \"%s\", "
                      "\"lengthIsBars\": %s, \"endsAtTrackEnd\": %s, \"onTheBeatGrid\": %s, "
@@ -400,7 +414,8 @@ int main (int argc, char** argv)
                      "\"outsideRefused\": %s, \"sameKey\": %s, \"relativeKey\": %s, \"neighbourKey\": %s, "
                      "\"clashKey\": %s, \"shortTrackClamped\": %s, \"barsSixteen\": %s, \"barsFallback\": %s, "
                      "\"advanceOne\": %s, \"advanceTwo\": %s, \"advanceThree\": %s, \"stopsAtEnd\": %s, "
-                     "\"reordered\": %s, \"removed\": %s, \"markerUsed\": %s, \"passed\": %s}}\n",
+                     "\"reordered\": %s, \"removed\": %s, \"markerUsed\": %s, \"markerByPath\": %s, "
+                     "\"passed\": %s}}\n",
                      queue.getNumTracks(), queue.getBars(),
                      jsonEscape (planAB.describe()).toRawUTF8(), jsonEscape (planCD.describe()).toRawUTF8(),
                      lengthIsBars ? "true" : "false", endsAtTrackEnd ? "true" : "false",
@@ -413,7 +428,8 @@ int main (int argc, char** argv)
                      advanceOne ? "true" : "false", advanceTwo ? "true" : "false",
                      advanceThree ? "true" : "false", stopsAtEnd ? "true" : "false",
                      reordered ? "true" : "false", removed ? "true" : "false",
-                     markerUsed ? "true" : "false", passed ? "true" : "false");
+                     markerUsed ? "true" : "false", markerByPath ? "true" : "false",
+                     passed ? "true" : "false");
 
         return passed ? 0 : 1;
     }

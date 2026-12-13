@@ -168,6 +168,16 @@ Every rule is in `AutoMixQueue`, which has no GUI and no device, so the harness 
 
 The first captures were taken the moment the transition went to `running`, so the 1440x900 shot caught the crossfader at 1% and the 1180x800 shot caught the rack still at `READY`, because the shot gave up waiting after 12 s and the mix-out point was 15.5 s away. Both are misleading evidence. The capture now waits until the transition is at least 35% through and has up to 60 s to get there, and it prints the transition state and progress in the `state:` line so a wrong shot is visible in the log rather than only in the picture.
 
+## M2.2 status (13 December, the mix-out marker)
+
+Built. The marker is cue 8 of the track, so it lives with the other cues and survives a reload. Three things read or write it: `AutoMixQueue::setCueMarker (path, set, seconds)` updates every queued track with that path; the queue row shows `MIX OUT m:ss` in place of the bar length and the deck strip draws the marker at its position; and the `MIX OUT` button in the queue header marks the current row at the playhead of whichever deck holds that track.
+
+This supersedes the note in M2.0 that the marker was a v2 override. The mechanism is unchanged, hot cue 8, but the control is explicit rather than implied, because a cue pad that is also a queue rule is not something he should have to know.
+
+`blendy_selftest --queue` gains `markerByPath`: setting the marker by path plans from it, and clearing it returns the plan to the bar count. The rest of the marker behaviour is the model path already asserted by `markerUsed`, and the pictures are the proof for the row and the strip.
+
+The last row of the queue no longer reports a tempo and key clash against a track that does not exist; it reads `LAST`.
+
 ## M2.0 Auto-mix queue: the specification
 
 The queue is the feature the product rests on: he loads a run of tracks, presses one control, and Blendy plays them in order, firing the transition rack at a point in each track without him touching anything. Everything below is decided before any code is written, because the three questions it raises decide whether it feels like a DJ or like a shuffle button.

@@ -292,3 +292,14 @@ No account, no sign-in, no cloud, no streaming, no "upgrade", no trial banner, n
 | `motion.*`, `easing.*` | `blendy::tokens::motion` |
 | `color.section.*` | `blendy::tokens::section` |
 
+## 15. The mix-out marker
+
+A track whose ending he does not trust can be handed over at a point he picks. The marker is stored as cue 8 of that track, so it survives a reload with the other cues, and it is drawn in two places and set from one control.
+
+**On the strip.** A `size.hairline` x 2 px vertical line in `color.state.warn` at the marker position, full strip height, with an 8 x 6 px triangle flag at its top. Cues are 1 px and 5 px tall in `color.accent.dim`, so the marker reads as a different kind of mark at a glance and not as a ninth cue. It is drawn above the cues and below the playhead, and only on the deck that holds the queued track.
+
+**On the queue row.** The rule column reads `MIX OUT 3:44` in `color.state.warn` in place of the bar length, so the row says which rule it will use rather than leaving him to infer it. The row that has no transition after it reads `LAST` in `color.text.tertiary` instead of a rule and carries no clash marks.
+
+**The control.** `MIX OUT` in the queue header, the same 78 x 22 as the other header buttons, `color.surface.raised`, and filled `color.accent.dim` when the current row carries a marker. It marks the current row at the playhead of whichever deck holds that track. If neither deck holds it, the status line says to load it first; the button never silently does nothing.
+
+**States.** No marker: the row shows the bar length, the strip shows nothing, and the queue plans from the bars. Marker set: the row and the strip both show it, and the queue plans from the marker to the end of the track. Cleared: alt-click cue 8, the same pad that holds it, and both marks go.

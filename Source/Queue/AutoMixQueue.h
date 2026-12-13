@@ -94,6 +94,11 @@ public:
     int getCurrentIndex() const noexcept { return currentIndex; }
     void setCurrentIndex (int index);
 
+    /** Sets or clears the manual mix-out marker on every queued track with this
+        path, which is how a deck tells the queue where the handover is. Returns
+        true when a track changed. */
+    bool setCueMarker (const juce::String& path, bool isSet, double seconds);
+
     /** The plan for the transition from index to index + 1. */
     MixPlan planFor (int index) const;
 

@@ -8,6 +8,16 @@ namespace blendy
 
 using namespace tokens;
 
+namespace
+{
+/** Minutes and seconds, for a position the user set by hand. */
+juce::String clockText (double seconds)
+{
+    const int total = juce::jmax (0, juce::roundToInt (seconds));
+    return juce::String (total / 60) + ":" + juce::String (total % 60).paddedLeft ('0', 2);
+}
+} // namespace
+
 // ---------------------------------------------------------------------------
 // Load job: decode, analyse, build peaks, then hand the finished track over.
 // ---------------------------------------------------------------------------
@@ -473,6 +483,7 @@ MainComponent::MainComponent()
     queueView->onAdd = [this] { addSelectedToQueue(); };
     queueView->onStart = [this] { startAutoMix(); };
     queueView->onStop = [this] { stopAutoMix(); };
+    queueView->onMixOut = [this] { setQueueMixOut(); };
 
     libraryView->onScanFinished = [this]
     {
@@ -628,6 +639,17 @@ void MainComponent::handleCue (int deckIndex, int pad, bool altDown)
     }
 
     (deckIndex == 0 ? *deckA : *deckB).setCueState (cues);
+
+    // Cue 8 is the mix-out marker, so the queue follows it as soon as it moves.
+    if (pad == Deck::numCuePoints - 1)
+    {
+        const double marker = cues[static_cast<size_t> (pad)];
+
+        if (queue.setCueMarker (path, marker >= 0.0, marker))
+            queueView->refresh();
+
+        updateMixOutMarkers();
+    }
 }
 
 void MainComponent::handleLoop (int deckIndex, int beats)
@@ -753,6 +775,8 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
 
             captureSeekPending = false;
         }
+
+        updateMixOutMarkers();
     };
 
     auto onFailed = [this] (int index, const juce::String& message)
@@ -910,6 +934,15 @@ void MainComponent::addSelectedToQueue()
     track.durationSeconds = entry.durationSeconds;
     track.key = entry.key;
 
+    // Cue 8 is the mix-out marker: a track that carries one is planned from it
+    // instead of from the bar count.
+    const auto cues = cuesFor (entry.path);
+    if (cues[Deck::numCuePoints - 1] >= 0.0)
+    {
+        track.cueMarkerSet = true;
+        track.cueMarkerSeconds = cues[Deck::numCuePoints - 1];
+    }
+
     queue.addTrack (track);
 
     if (queue.getCurrentIndex() < 0)
@@ -960,6 +993,69 @@ void MainComponent::stopAutoMix()
     setStatus ("AUTO-MIX STOPPED");
 }
 
+void MainComponent::setQueueMixOut()
+{
+    const int index = queue.getCurrentIndex() >= 0 ? queue.getCurrentIndex() : 0;
+
+    if (index >= queue.getNumTracks())
+    {
+        setStatus ("QUEUE IS EMPTY", true);
+        return;
+    }
+
+    const auto track = queue.getTrack (index);
+
+    // The point has to come from a deck holding that track: a mix-out is chosen by
+    // ear, so there is nothing to type and nothing to guess.
+    for (int deckIndex = 0; deckIndex < 2; ++deckIndex)
+    {
+        const auto held = engine.deck (deckIndex).getTrack();
+
+        if (held == nullptr || held->info.filePath != track.path)
+            continue;
+
+        const double seconds = engine.deck (deckIndex).getPositionSeconds();
+
+        storeCue (track.path, Deck::numCuePoints - 1, seconds);
+        (deckIndex == 0 ? *deckA : *deckB).setCueState (cuesFor (track.path));
+        queue.setCueMarker (track.path, true, seconds);
+        queueView->refresh();
+        updateMixOutMarkers();
+
+        setStatus ("MIX OUT FOR " + track.title.toUpperCase() + " AT " + clockText (seconds));
+        return;
+    }
+
+    setStatus ("LOAD " + track.title.toUpperCase() + " ON A DECK, THEN PRESS MIX OUT", true);
+}
+
+void MainComponent::updateMixOutMarkers()
+{
+    for (int deckIndex = 0; deckIndex < 2; ++deckIndex)
+    {
+        const auto held = engine.deck (deckIndex).getTrack();
+        bool active = false;
+        double seconds = 0.0;
+
+        if (held != nullptr)
+        {
+            for (int i = 0; i < queue.getNumTracks(); ++i)
+            {
+                const auto queued = queue.getTrack (i);
+
+                if (queued.path == held->info.filePath && queued.cueMarkerSet)
+                {
+                    active = true;
+                    seconds = queued.cueMarkerSeconds;
+                    break;
+                }
+            }
+        }
+
+        (deckIndex == 0 ? *deckA : *deckB)->setMixOut (active, seconds);
+    }
+}
+
 void MainComponent::driveAutoMix()
 {
     if (! autoMixRunning)
@@ -968,6 +1064,10 @@ void MainComponent::driveAutoMix()
     const int index = queue.getCurrentIndex();
     const auto plan = queue.planFor (index);
     auto& outDeck = engine.deck (outgoingDeck);
+
+    // The strip carries the mix-out marker of whatever queued track a deck holds,
+    // so the handover point is visible while the deck plays toward it.
+    updateMixOutMarkers();
     const int incomingDeck = 1 - outgoingDeck;
 
     if (! transitionFired)
@@ -1307,6 +1407,19 @@ void MainComponent::stageQueueForCapture()
         track.durationSeconds = entry.durationSeconds;
         track.key = entry.key;
         queue.addTrack (track);
+    }
+
+    // The capture marks the first track's mix-out by hand, so the still shows the
+    // marker on the queue row and on the deck's strip.
+    {
+        const auto first = libraryModel.getEntry (0);
+        const double marker = first.durationSeconds * 0.62;
+
+        if (marker > 1.0)
+        {
+            storeCue (first.path, Deck::numCuePoints - 1, marker);
+            queue.setCueMarker (first.path, true, marker);
+        }
     }
 
     queue.setBars (8);

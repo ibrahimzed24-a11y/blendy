@@ -36,6 +36,10 @@ public:
 
     void setCues (const std::array<double, numCueMarkers>& cueSeconds);
     void setLoop (bool active, double startSeconds, double endSeconds);
+
+    /** The queue's manual mix-out point for this track, drawn on the strip so the
+        handover is visible without the queue panel. */
+    void setMixOut (bool active, double seconds);
     void setZoomSeconds (double seconds);
     double getZoomSeconds() const noexcept { return zoomSeconds; }
 
@@ -66,6 +70,9 @@ private:
     bool loopActive = false;
     double loopStart = 0.0;
     double loopEnd = 0.0;
+
+    bool mixOutActive = false;
+    double mixOutSeconds = 0.0;
 
     double bpm = 0.0;
     double firstBeat = 0.0;

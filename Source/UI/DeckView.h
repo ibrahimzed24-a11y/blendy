@@ -48,6 +48,7 @@ public:
     void setSyncEnabled (bool canSync);
     void setCueState (const std::array<double, Deck::numCuePoints>& cues);
     void setLoopState (bool active, int beats);
+    void setMixOut (bool active, double seconds);
     void refreshFromDeck();
 
     // Driven by MIDI: set the control and let its own handler run, so the UI and

@@ -54,6 +54,16 @@ void WaveformView::setLoop (bool active, double startSeconds, double endSeconds)
     loopEnd = endSeconds;
 }
 
+void WaveformView::setMixOut (bool active, double seconds)
+{
+    if (mixOutActive == active && mixOutSeconds == seconds)
+        return;
+
+    mixOutActive = active;
+    mixOutSeconds = seconds;
+    repaint();
+}
+
 void WaveformView::setZoomSeconds (double seconds)
 {
     zoomSeconds = juce::jlimit (minZoomSeconds, maxZoomSeconds, seconds);
@@ -272,6 +282,20 @@ void WaveformView::paint (juce::Graphics& g)
             const float x = strip.getX() + strip.getWidth() * static_cast<float> (cue / duration);
             g.setColour (colour::accentDim);
             g.fillRect (juce::Rectangle<float> (x, strip.getY(), 1.0f, 5.0f));
+        }
+
+        // The queue's mix-out: a hand-set handover point, drawn in the warning
+        // colour with a flag so it cannot be mistaken for a cue tick.
+        if (mixOutActive && mixOutSeconds > 0.0 && mixOutSeconds <= duration)
+        {
+            const float x = strip.getX() + strip.getWidth() * static_cast<float> (mixOutSeconds / duration);
+
+            g.setColour (colour::stateWarn);
+            g.fillRect (juce::Rectangle<float> (x - 1.0f, strip.getY(), 2.0f, strip.getHeight()));
+
+            juce::Path flag;
+            flag.addTriangle (x - 4.0f, strip.getY(), x + 4.0f, strip.getY(), x, strip.getY() + 6.0f);
+            g.fillPath (flag);
         }
 
         // The part of the track the window is showing.

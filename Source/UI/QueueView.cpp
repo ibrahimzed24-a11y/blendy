@@ -13,7 +13,13 @@ constexpr int rowHeight = metrics::libraryRow;
 constexpr int positionWidth = 34;
 constexpr int bpmWidth = 60;
 constexpr int keyWidth = 96;
-constexpr int ruleWidth = 130;
+constexpr int ruleWidth = 152;
+
+juce::String clockText (double seconds)
+{
+    const int total = juce::jmax (0, juce::roundToInt (seconds));
+    return juce::String (total / 60) + ":" + juce::String (total % 60).paddedLeft ('0', 2);
+}
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -22,8 +28,9 @@ constexpr int ruleWidth = 130;
 class QueueView::Row final : public juce::Component
 {
 public:
-    Row (int indexToUse, const QueueTrack& trackToUse, const MixPlan& planToUse, int stateToUse)
-        : index (indexToUse), track (trackToUse), plan (planToUse), state (stateToUse)
+    Row (int indexToUse, const QueueTrack& trackToUse, const MixPlan& planToUse, int stateToUse,
+         bool isLastRow)
+        : index (indexToUse), track (trackToUse), plan (planToUse), state (stateToUse), last (isLastRow)
     {
         setInterceptsMouseClicks (false, false);
     }
@@ -61,17 +68,27 @@ public:
         g.drawText (track.key.isValid() ? track.key.name() + "  " + track.key.camelot() : juce::String ("--"),
                     keyArea, juce::Justification::centredRight, false);
 
-        // The rule this row will use, and any clash it carries.
-        juce::String rule = plan.usesCueMarker ? "CUE MARKER"
-                                               : (juce::String (plan.lengthSeconds, 0) + " S");
+        // The rule this row will use, and any clash it carries. The last track has
+        // no transition after it, so it says so rather than reporting a clash with
+        // a track that does not exist.
+        juce::String rule;
 
-        if (plan.tempo == TempoVerdict::outsideWindow)
+        if (last)
+            rule = "LAST";
+        else if (plan.usesCueMarker)
+            rule = "MIX OUT " + clockText (track.cueMarkerSeconds);
+        else
+            rule = juce::String (plan.lengthSeconds, 0) + " S";
+
+        if (! last && plan.tempo == TempoVerdict::outsideWindow)
             rule << "  TEMPO!";
 
-        if (plan.key == KeyVerdict::clash)
+        if (! last && plan.key == KeyVerdict::clash)
             rule << "  KEY!";
 
-        g.setColour (plan.canAutoMix ? colour::textTertiary : colour::stateWarn);
+        g.setColour (last ? colour::textTertiary
+                          : (plan.usesCueMarker ? colour::stateWarn
+                                                : (plan.canAutoMix ? colour::textTertiary : colour::stateWarn)));
         g.drawText (rule, ruleArea, juce::Justification::centredRight, false);
 
         auto titleArea = row.reduced (metrics::space2, 0);
@@ -92,6 +109,7 @@ private:
     QueueTrack track;
     MixPlan plan;
     int state = 0;   // 0 idle, 1 playing, 2 next, 3 played
+    bool last = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Row)
 };
@@ -101,7 +119,7 @@ private:
 // ---------------------------------------------------------------------------
 QueueView::QueueView (AutoMixQueue& queueToUse) : queue (queueToUse)
 {
-    for (auto* button : { &addButton, &removeButton, &upButton, &downButton, &clearButton })
+    for (auto* button : { &addButton, &removeButton, &upButton, &downButton, &clearButton, &mixOutButton })
     {
         button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
         addAndMakeVisible (*button);
@@ -136,6 +154,8 @@ QueueView::QueueView (AutoMixQueue& queueToUse) : queue (queueToUse)
         queue.clear();
         refresh();
     };
+
+    mixOutButton.onClick = [this] { if (onMixOut != nullptr) onMixOut(); };
 
     startButton.setClickingTogglesState (true);
     startButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
@@ -231,7 +251,7 @@ void QueueView::rebuildRows()
                           : (i == queue.getCurrentIndex() + 1 ? 2
                                                               : (i < queue.getCurrentIndex() ? 3 : 0));
 
-        auto* row = new Row (i, queue.getTrack (i), plan, state);
+        auto* row = new Row (i, queue.getTrack (i), plan, state, i == queue.getNumTracks() - 1);
         rows.add (row);
         content.addAndMakeVisible (row);
     }
@@ -253,6 +273,9 @@ void QueueView::updateControls()
     downButton.setEnabled (count > 0 && index >= 0 && index < count - 1);
     clearButton.setEnabled (count > 0);
     startButton.setEnabled (count > 1);
+
+    const bool marked = index >= 0 && index < count && queue.planFor (index).usesCueMarker;
+    mixOutButton.setColour (juce::TextButton::buttonColourId, marked ? colour::accentDim : colour::surfaceRaised);
 
     headerLabel.setText (headerText(), juce::dontSendNotification);
 }
@@ -289,6 +312,8 @@ void QueueView::resized()
     downButton.setBounds (header.removeFromLeft (52).withSizeKeepingCentre (52, 22));
     header.removeFromLeft (metrics::space1);
     clearButton.setBounds (header.removeFromLeft (56).withSizeKeepingCentre (56, 22));
+    header.removeFromLeft (metrics::space2);
+    mixOutButton.setBounds (header.removeFromLeft (78).withSizeKeepingCentre (78, 22));
     header.removeFromLeft (metrics::space3);
     startButton.setBounds (header.removeFromLeft (72).withSizeKeepingCentre (72, 22));
 

@@ -132,34 +132,46 @@ void FxView::paint (juce::Graphics& g)
     g.setColour (colour::lineHairline);
     g.drawRoundedRectangle (bounds.toFloat().reduced (0.5f), metrics::radiusMedium, 1.0f);
 
-    // The right of the panel carries what the knobs are actually doing: the delay in
-    // milliseconds, the tempo it follows, and the tail the fixed feedback gives.
-    auto readout = getLocalBounds().reduced (metrics::space3).removeFromRight (240);
-    readout = readout.withSizeKeepingCentre (readout.getWidth(), 84);
+    // The rest of the panel carries what the knobs are actually doing, as three
+    // readouts in the same language, so the tab is a control strip and not a void.
+    auto body = getLocalBounds().reduced (metrics::space3);
+    auto readouts = body.withTrimmedLeft (2 * cellWidth + metrics::space4 + metrics::space6);
 
-    g.setFont (type::label());
-    g.setColour (colour::textTertiary);
-    g.drawText ("DELAY", readout.removeFromTop (14), juce::Justification::centredLeft, false);
+    struct Block { const char* caption; juce::String value; };
+    const Block blocks[3] = {
+        { "DELAY MS", delaySeconds > 0.0 ? juce::String (juce::roundToInt (delaySeconds * 1000.0))
+                                         : juce::String ("--") },
+        { "TEMPO BPM", tempo > 0.0 ? juce::String (tempo, 1) : juce::String ("--") },
+        { "TAIL S", juce::String (2.3, 1) }
+    };
 
-    auto valueRow = readout.removeFromTop (34);
-    const juce::String milliseconds = delaySeconds > 0.0
-                                      ? juce::String (juce::roundToInt (delaySeconds * 1000.0))
-                                      : juce::String ("--");
+    constexpr int blockWidth = 132;
+    const int blockGap = metrics::space5;
+    const int blockHeight = 14 + 26;
 
-    g.setFont (type::numericLg());
-    g.setColour (delaySeconds > 0.0 ? colour::textPrimary : colour::textTertiary);
-    g.drawText (milliseconds, valueRow.removeFromLeft (72), juce::Justification::centredLeft, false);
+    for (int i = 0; i < 3; ++i)
+    {
+        auto block = juce::Rectangle<int> (readouts.getX() + i * (blockWidth + blockGap),
+                                           readouts.getY() + (readouts.getHeight() - blockHeight) / 2,
+                                           blockWidth, blockHeight);
 
-    g.setFont (type::label());
-    g.setColour (colour::textTertiary);
-    g.drawText ("MS", valueRow.removeFromLeft (28), juce::Justification::centredLeft, false);
+        g.setFont (type::label());
+        g.setColour (colour::textTertiary);
+        g.drawText (blocks[i].caption, block.removeFromTop (14), juce::Justification::centredLeft, false);
 
-    const juce::String follows = tempo > 0.0 ? "AT " + juce::String (tempo, 1) + " BPM  TAIL 2.3 S"
-                                             : juce::String ("NO TEMPO YET");
+        g.setFont (type::numericLg());
+        g.setColour (blocks[i].value == "--" ? colour::textTertiary : colour::textPrimary);
+        g.drawText (blocks[i].value, block, juce::Justification::centredLeft, false);
 
-    g.setFont (type::label());
-    g.setColour (colour::textTertiary);
-    g.drawText (follows, readout.removeFromTop (14), juce::Justification::centredLeft, false);
+        if (i < 2)
+        {
+            const float x = static_cast<float> (readouts.getX() + (i + 1) * (blockWidth + blockGap)
+                                                - blockGap / 2);
+            g.setColour (colour::lineHairline);
+            g.fillRect (juce::Rectangle<float> (x, static_cast<float> (readouts.getY() + metrics::space3),
+                                                1.0f, static_cast<float> (readouts.getHeight() - metrics::space3 * 2)));
+        }
+    }
 }
 
 void FxView::resized()

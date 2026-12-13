@@ -392,3 +392,10 @@ one header block and the rows start below both.
   MATCHES THAT SEARCH AND FILTER.` No empty box, in any of the three.
 - **The count** says `12 TRACKS`, `5 OF 12 TRACKS` when a search or a filter is
   narrowing it, and `5 IN WARM UP` when a crate is showing.
+- **Crate chips carry their count**: `WARM UP 2`, `PEAK 0`. A crate never has to be
+  opened to know whether it holds two tracks or none.
+- **The filter readout** sits immediately left of `ADDED` and appears only while a
+  key or BPM filter is on, as `FILTERED  D MIN 7A  120-129` at `type.label` in
+  `color.text.tertiary`. A narrowed list can never be mistaken for a short
+  library: the count says `3 OF 12 TRACKS` and the strip says which two filters
+  made it three.

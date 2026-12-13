@@ -119,6 +119,7 @@ private:
     void rebuildCrateChips();
     void rebuildFilterItems();
     void updateCountLabel();
+    void updateFilterLabel();
     void handleRowClicked (int index, int deck);
 
     void pumpFolderWatch();
@@ -149,6 +150,7 @@ private:
     juce::TextButton directionButton { "ASC" };
     juce::ComboBox keyBox;
     juce::ComboBox bpmBox;
+    juce::Label filterLabel;
     juce::TextEditor crateNameEditor;
 
     juce::Viewport viewport;

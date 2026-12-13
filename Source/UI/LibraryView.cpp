@@ -388,6 +388,12 @@ LibraryView::LibraryView (LibraryModel& modelToUse, LibraryScanner& scannerToUse
     };
     addAndMakeVisible (bpmBox);
 
+    filterLabel.setComponentID ("filter-state");
+    filterLabel.setFont (type::label());
+    filterLabel.setColour (juce::Label::textColourId, colour::textTertiary);
+    filterLabel.setJustificationType (juce::Justification::centredLeft);
+    addChildComponent (filterLabel);
+
     viewport.setViewedComponent (&content, false);
     viewport.setScrollBarsShown (true, false);
     viewport.setScrollBarThickness (metrics::space2);
@@ -416,7 +422,10 @@ void LibraryView::rebuildCrateChips()
 
     for (int i = 0; i < crates.getNumCrates(); ++i)
     {
-        auto* chip = new juce::TextButton (chipLabel (crates.getCrate (i).name));
+        // The count on the chip, so a crate never has to be opened to know whether
+        // it holds two tracks or none.
+        auto* chip = new juce::TextButton (chipLabel (crates.getCrate (i).name) + " "
+                                           + juce::String (crates.getCrate (i).getNumTracks()));
         styleChip (*chip, "crate-chip-" + juce::String (i));
         chip->onClick = [this, i]
         {
@@ -507,6 +516,7 @@ bool LibraryView::toggleRowCrate (int entryIndex)
     if (changed)
     {
         saveCrates();
+        rebuildCrateChips();
         rebuildRows();
     }
 
@@ -940,6 +950,7 @@ void LibraryView::rebuildRows()
     }
 
     updateCountLabel();
+    updateFilterLabel();
     resized();
 }
 
@@ -956,6 +967,23 @@ void LibraryView::selectRow (int index)
 
     for (int i = 0; i < rows.size() && i < visible.size(); ++i)
         rows[i]->setSelected (visible[i] == selectedIndex);
+}
+
+void LibraryView::updateFilterLabel()
+{
+    juce::StringArray parts;
+
+    if (hasKeyFilter)
+        parts.add (getKeyFilterText());
+
+    if (bpmLow > 0)
+        parts.add (getBpmFilterText());
+
+    const auto text = parts.isEmpty() ? juce::String()
+                                      : "FILTERED  " + parts.joinIntoString ("  ");
+
+    filterLabel.setText (text, juce::dontSendNotification);
+    filterLabel.setVisible (text.isNotEmpty());
 }
 
 void LibraryView::updateCountLabel()
@@ -1072,6 +1100,16 @@ void LibraryView::resized()
     place (bpmChip, metrics::libraryChip);
     place (titleChip, metrics::libraryChip);
     place (addedChip, metrics::libraryChip);
+
+    if (filterLabel.isVisible())
+    {
+        const int width = juce::jmin (250, textWidth (filterLabel.getText()) + metrics::space4);
+        place (filterLabel, width);
+    }
+    else
+    {
+        filterLabel.setBounds ({});
+    }
 
     auto chipArea = strip.removeFromLeft (right.getWidth());
     chipArea.removeFromRight (metrics::space3);

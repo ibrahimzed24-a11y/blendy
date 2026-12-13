@@ -556,6 +556,11 @@ private:
                 add ("crate/view-shows-crate", library->getNumVisibleRows() == 2,
                      juce::String (library->getNumVisibleRows()) + " row(s)");
 
+                // The chip carries its count, so a crate never has to be opened.
+                auto* chip = dynamic_cast<juce::Button*> (findDeep (*library, "crate-chip-0"));
+                add ("crate/chip-shows-count", chip != nullptr && chip->getButtonText() == "WARM UP 2",
+                     chip != nullptr ? chip->getButtonText() : juce::String ("missing"));
+
                 capture ("03-library-crate-1440x900.png");
                 advance (Step::filterByKey);
                 return;
@@ -609,6 +614,14 @@ private:
                     add ("filter/key-matches-every-row", allMatch && keys.size() == expected,
                          key.name() + " (" + wanted + "): " + keys.joinIntoString (" | ")
                              + " — " + juce::String (keys.size()) + " of " + juce::String (expected));
+                    // The strip has to say which filter is on, or a narrowed list
+                    // reads as a short library.
+                    auto* state = dynamic_cast<juce::Label*> (findDeep (*library, "filter-state"));
+                    add ("filter/strip-says-which-filter",
+                         state != nullptr && state->isVisible() && state->getText().contains ("D MIN")
+                             && state->getText().contains ("FILTERED"),
+                         state != nullptr ? state->getText() : juce::String ("missing"));
+
                     capture ("04-library-key-filter-1440x900.png");
 
                     if (auto* box = dynamic_cast<juce::ComboBox*> (findDeep (*library, "filter-key")))
@@ -628,6 +641,11 @@ private:
                         bandOk = false;
 
                 add ("filter/bpm-band", bandOk, "120-129: " + bpmText (bandBpms));
+
+                auto* bpmState = dynamic_cast<juce::Label*> (findDeep (*library, "filter-state"));
+                add ("filter/strip-says-bpm-band",
+                     bpmState != nullptr && bpmState->getText().contains ("120-129"),
+                     bpmState != nullptr ? bpmState->getText() : juce::String ("missing"));
 
                 if (auto* box = dynamic_cast<juce::ComboBox*> (findDeep (*library, "filter-bpm")))
                     box->setSelectedId (1, juce::sendNotificationSync);

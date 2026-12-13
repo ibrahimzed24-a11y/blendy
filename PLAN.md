@@ -16,7 +16,7 @@ The engineering method comes from the eighteen skill sources vendored in `skills
 
 Ibrahim has asked for macOS **and** Windows and has put two shells to himself: JUCE 8 (Option A) or Tauri v2 with a Rust backend and a native audio engine (Option B). `ARCHITECTURE.md` states what each costs.
 
-**No engine or UI code is committed until he answers.** A JUCE draft of the deck playback layer was written before this decision arrived; it is parked outside the repository and will either become M1.1 or be discarded. Everything below is shell-neutral: the audio graph, the beat clock, the transition machine, the analysis and the acceptance numbers hold either way. What changes with the answer is the UI layer, the build and CI.
+**No playback-engine or UI code is committed until he answers.** A JUCE draft of the deck playback layer was written before this decision arrived; it is parked outside the repository and will either become M1.1 or be discarded. The one piece already committed is `Source/Analysis/` (tempo, beat phase and key), which was written before the hold: it is plain DSP that either shell needs, and it is the piece that would have to be ported if the Rust option wins. Everything below is shell-neutral: the audio graph, the beat clock, the transition machine, the analysis and the acceptance numbers hold either way. What changes with the answer is the UI layer, the build and CI.
 
 ## Milestones
 

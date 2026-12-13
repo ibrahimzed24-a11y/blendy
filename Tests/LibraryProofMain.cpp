@@ -607,7 +607,8 @@ private:
                     }
 
                     add ("filter/key-matches-every-row", allMatch && keys.size() == expected,
-                         key.name() + ": " + juce::String (keys.size()) + " of " + juce::String (expected));
+                         key.name() + " (" + wanted + "): " + keys.joinIntoString (" | ")
+                             + " — " + juce::String (keys.size()) + " of " + juce::String (expected));
                     capture ("04-library-key-filter-1440x900.png");
 
                     if (auto* box = dynamic_cast<juce::ComboBox*> (findDeep (*library, "filter-key")))

@@ -660,13 +660,20 @@ void LibraryView::rebuildFilterItems()
         return orderA < orderB;
     });
 
-    keyOptions = keys;
+    // Index 0 is the "any key" entry, so a combo id is always the option index
+    // plus one and the two can never drift apart.
+    keyOptions.clear();
+    keyOptions.add (KeySignature());
+
+    for (const auto& key : keys)
+        keyOptions.add (key);
 
     keyBox.clear (juce::dontSendNotification);
-    keyBox.addItem ("ANY KEY", 1);
 
     for (int i = 0; i < keyOptions.size(); ++i)
-        keyBox.addItem (keyOptions[i].name() + "  " + keyOptions[i].camelot(), i + 2);
+        keyBox.addItem (i == 0 ? juce::String ("ANY KEY")
+                               : keyOptions[i].name() + "  " + keyOptions[i].camelot(),
+                        i + 1);
 
     // BPM bands: ten wide, so a filter says something a DJ can read.
     if (bpmOptions.isEmpty())

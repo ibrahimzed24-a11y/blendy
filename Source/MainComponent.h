@@ -129,6 +129,7 @@ private:
     juce::TextButton queueTab { "QUEUE" };
     bool autoMixRunning = false;
     bool transitionFired = false;
+    bool captureSeekPending = false;
     int outgoingDeck = 0;
 
     void showTab (int index);

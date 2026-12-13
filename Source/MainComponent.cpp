@@ -952,6 +952,15 @@ void MainComponent::driveAutoMix()
     auto& outDeck = engine.deck (outgoingDeck);
     const int incomingDeck = 1 - outgoingDeck;
 
+    // Capture staging: once the outgoing deck has its track, jump to just before
+    // the mix-out point and play, so the shot lands mid-transition.
+    if (captureSeekPending && outDeck.hasTrack() && outDeck.getBpm() > 0.0)
+    {
+        captureSeekPending = false;
+        outDeck.seekSeconds (juce::jmax (0.0, plan.startSeconds - 1.0));
+        outDeck.setPlaying (true);
+    }
+
     if (! transitionFired)
     {
         if (! outDeck.hasTrack() || outDeck.getBpm() <= 0.0)
@@ -1280,13 +1289,9 @@ void MainComponent::stageQueueForCapture()
     queue.setBars (8);
     startAutoMix();
 
-    // Put the outgoing deck a second before its mix-out point, so the transition
-    // is running by the time the shot is taken.
-    const auto plan = queue.planFor (0);
-    const double seekTo = juce::jmax (0.0, plan.startSeconds - 1.0);
-
-    engine.deck (0).seekSeconds (seekTo);
-    engine.deck (0).setPlaying (true);
+    // The decks are still loading here, so the seek waits until the outgoing deck
+    // actually holds a track: the driver does it on the next tick.
+    captureSeekPending = true;
 }
 
 bool MainComponent::isCapturingTransition() const

@@ -45,6 +45,8 @@ set(BLENDY_ENGINE_SOURCES
     Source/Audio/MixEngine.cpp
     Source/Audio/MasterLimiter.cpp
     Source/Library/LibraryModel.cpp
+    Source/Library/FolderWatch.cpp
+    Source/Library/Crates.cpp
     Source/Midi/MidiMapping.cpp
     Source/Queue/AutoMixQueue.cpp
 )
@@ -185,3 +187,4 @@ if(BLENDY_PLAIN_ENGINE_TARGET)
         target_link_libraries(blendy_selftest PRIVATE pthread dl m)
     endif()
 endif()
+

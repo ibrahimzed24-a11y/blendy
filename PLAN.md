@@ -375,3 +375,66 @@ What each number means. `maxDifferenceFromMaster` is the largest difference betw
 **The still shows it running.** The capture starts a real recording, so the still carries the live length on the button and the file name, rate and depth on the status line. The capture prints the audio device it got, so a runner with no device says so instead of showing an empty button.
 
 **Not in it:** no separate file per deck, only the master; no recording of the headphones or the cue bus; no automatic splitting on transition; the file is 24-bit WAV only, with no choice of format or bit depth; and the recording is not listed in the app afterwards, so the folder is the only way back to it.
+
+## M3 The library: the folder watch, crates, and the order strip
+
+The library already imports a folder, searches it, drags to a deck and caches its
+analysis. M3 adds the three things a working library needs before a set can be
+built from it: it keeps up with the folder on disk, it holds named lists, and it
+can be ordered and filtered by the two numbers a DJ mixes on.
+
+### M3.1 Folder watch
+
+- The imported folder is the one the app remembers in `library-folder.txt`, which
+  is what it re-imports at launch. The panel watches that same file, so it watches
+  the folder the app would import.
+- Two tiers, because JUCE has no cross-platform watcher and FSEvents would add an
+  Objective-C++ file and a run loop for one folder: every 2 s the root and the
+  subdirectories of the last listing are stat-ed, and only a directory whose
+  modification time moved is listed again; every 30 s the known files are stat-ed
+  once so a track replaced in place is re-analysed. No audio is decoded by either.
+- An added file becomes a row at once and is analysed on the existing scanner; a
+  removed file leaves the library and leaves every crate; a file that changed is
+  analysed again.
+- **Done looks like:** a WAV written into the folder while the app runs appears in
+  the list without a second import; deleting one removes its row; a quiet six
+  seconds costs zero directory listings.
+
+### M3.2 Crates
+
+- `CrateModel`: named lists of file paths, at most 24 crates, 24 characters a
+  name, unique case-insensitively, persisted to `crates.json` next to the library
+  cache.
+- `+ CRATE` makes `CRATE 1`, `CRATE 2`, ... and opens the name for typing; a
+  second press on a crate's own chip re-opens its name. A row's `+` adds the track
+  to the crate in force, `-` takes it out, and with `ALL` in force the button is
+  off, because there is nothing to add to.
+- **Done looks like:** a crate named, two rows added, the crate shown as its own
+  list, the file reloaded from disk with the same members, and a deleted track
+  dropping out of the crate.
+
+### M3.3 Order and filters
+
+- One strip under the search row: `ADDED`, `TITLE`, `BPM`, `KEY`, an `ASC`/`DESC`
+  button, a key filter and a BPM filter, next to the crate chips.
+- `KEY` sorts in Camelot order (1A, 1B, 2A ...); a track with no BPM or no key yet
+  sorts last in both directions, because it is not a track at 0 BPM.
+- The key filter lists the keys the library actually holds; the BPM filter is ten
+  wide bands. Both narrow the same list the search narrows.
+- **Done looks like:** BPM ascending and descending measured from the rows on
+  screen, a key filter that leaves only that key, a BPM band that leaves only that
+  band.
+
+### M3.4 Proof
+
+- `blendy_library_proof` is built from the app's own sources and drives the real
+  faceplate: it writes five tracks, sets the remembered folder, presses the real
+  chips and row buttons by component id, adds and deletes files behind the app's
+  back, and captures 1440x900 and 1180x800 at every state.
+- **Done looks like:** every check in `library-proof.json` passing, and the PNGs
+  showing the strip, the crate list and the watched file.
+
+Out of scope for M3, and not claimed: renaming a crate from anywhere but its chip;
+dragging a row into a crate; crate order and colour; smart crates (filters saved
+as a crate); multi-folder watching; analysis on a background thread per folder;
+and any change to the queue, the rack, the effects, MIDI or the recorder.

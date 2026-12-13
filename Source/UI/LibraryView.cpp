@@ -16,10 +16,32 @@ constexpr int bpmWidth = 54;
 constexpr int keyWidth = 104;   // room for the ambiguity marker
 constexpr int durationWidth = 50;
 constexpr int loadButtonWidth = 26;
+constexpr int controlHeight = metrics::libraryHeader - 2;   // the 22 px header control
+constexpr int crateButtonWidth = metrics::libraryCrateChip;
+
+juce::String chipLabel (const juce::String& text)
+{
+    return text.toUpperCase();
+}
+
+int textWidth (const juce::String& text)
+{
+    return juce::roundToInt (juce::GlyphArrangement::getStringWidth (type::label(), text));
+}
+
+/** A chip: a header button that stays lit while its state is the one in force. */
+void styleChip (juce::Button& chip, const juce::String& id)
+{
+    chip.setComponentID (id);
+    chip.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+    chip.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+    chip.setColour (juce::TextButton::textColourOffId, colour::textSecondary);
+    chip.setColour (juce::TextButton::textColourOnId, colour::textPrimary);
+}
 } // namespace
 
 // ---------------------------------------------------------------------------
-// One row: number, overview, title, bpm, key, length, load A / load B.
+// One row: number, overview, title, bpm, key, length, crate, load A / load B.
 // ---------------------------------------------------------------------------
 class LibraryView::Row final : public juce::Component
 {
@@ -29,15 +51,20 @@ public:
     {
         setInterceptsMouseClicks (true, true);
 
-        for (auto* button : { &loadA, &loadB })
+        for (auto* button : { &crateButton, &loadA, &loadB })
         {
             button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
             button->setColour (juce::TextButton::textColourOffId, colour::textSecondary);
             addAndMakeVisible (*button);
         }
 
+        crateButton.setComponentID ("row-crate-" + juce::String (entryIndex));
+        crateButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+        crateButton.setColour (juce::TextButton::textColourOnId, colour::textPrimary);
+
         loadA.onClick = [this] { owner.handleRowClicked (entryIndex, 0); };
         loadB.onClick = [this] { owner.handleRowClicked (entryIndex, 1); };
+        crateButton.onClick = [this] { owner.toggleRowCrate (entryIndex); };
     }
 
     void triggerLoad (int deck)
@@ -45,9 +72,14 @@ public:
         (deck == 0 ? loadA : loadB).triggerClick();
     }
 
-    void setEntry (const LibraryEntry& entryToUse)
+    void setEntry (const LibraryEntry& entryToUse, bool inCrate, bool crateAvailable)
     {
         entry = entryToUse;
+        crateButton.setToggleState (inCrate, juce::dontSendNotification);
+        crateButton.setButtonText (inCrate ? "-" : "+");
+        crateButton.setEnabled (crateAvailable);
+        crateButton.setColour (juce::TextButton::textColourOffId,
+                               crateAvailable ? colour::textSecondary : colour::textTertiary);
         repaint();
     }
 
@@ -117,7 +149,7 @@ public:
 
         // The buttons themselves are placed in resized(); here their width is
         // only taken out of the row so the columns line up.
-        row.removeFromRight (loadButtonWidth * 2);
+        row.removeFromRight (loadButtonWidth * 3 + metrics::space1);
         row.removeFromRight (metrics::space2);
 
         auto durationArea = row.removeFromRight (durationWidth);
@@ -164,14 +196,16 @@ public:
 
     void resized() override
     {
-        // The buttons are placed in paint(); resized() keeps them in step with
-        // the row width when the window changes size.
+        // The buttons are placed here rather than in paint() so they keep their
+        // hit areas when the window changes size.
         auto row = getLocalBounds().reduced (0, 0);
         row.removeFromLeft (numberWidth + thumbWidth + metrics::space2);
         auto loadBArea = row.removeFromRight (loadButtonWidth);
         auto loadAArea = row.removeFromRight (loadButtonWidth);
+        auto crateArea = row.removeFromRight (loadButtonWidth);
         loadA.setBounds (loadAArea.reduced (0, 6));
         loadB.setBounds (loadBArea.reduced (0, 6));
+        crateButton.setBounds (crateArea.reduced (0, 6));
     }
 
     void mouseEnter (const juce::MouseEvent&) override { hover = true; repaint(); }
@@ -213,6 +247,7 @@ private:
     bool selected = false;
     bool dragStarted = false;
 
+    juce::TextButton crateButton { "+" };
     juce::TextButton loadA { "A" };
     juce::TextButton loadB { "B" };
 
@@ -225,6 +260,8 @@ private:
 LibraryView::LibraryView (LibraryModel& modelToUse, LibraryScanner& scannerToUse)
     : model (modelToUse), scanner (scannerToUse)
 {
+    setComponentID ("library");
+
     importButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     importButton.onClick = [this] { if (onImportFolder != nullptr) onImportFolder(); };
     addAndMakeVisible (importButton);
@@ -253,16 +290,522 @@ LibraryView::LibraryView (LibraryModel& modelToUse, LibraryScanner& scannerToUse
                         juce::dontSendNotification);
     addChildComponent (emptyLabel);
 
+    // Crates.
+    styleChip (allChip, "crate-all");
+    allChip.setToggleState (true, juce::dontSendNotification);
+    allChip.onClick = [this] { selectCrate (-1); };
+    addAndMakeVisible (allChip);
+
+    styleChip (newCrateButton, "crate-new");
+    newCrateButton.onClick = [this] { createCrateNext(); };
+    addAndMakeVisible (newCrateButton);
+
+    crateNameEditor.setComponentID ("crate-name");
+    crateNameEditor.setFont (type::body());
+    crateNameEditor.setColour (juce::TextEditor::backgroundColourId, colour::surfaceWell);
+    crateNameEditor.setColour (juce::TextEditor::outlineColourId, colour::lineStrong);
+    crateNameEditor.setColour (juce::TextEditor::focusedOutlineColourId, colour::accentSignal);
+    crateNameEditor.setColour (juce::TextEditor::textColourId, colour::textPrimary);
+    crateNameEditor.setColour (juce::TextEditor::highlightColourId, colour::accentDim.withAlpha (0.35f));
+    crateNameEditor.setColour (juce::CaretComponent::caretColourId, colour::accentSignal);
+    crateNameEditor.setIndents (metrics::space2, 0);
+    crateNameEditor.setInputRestrictions (CrateModel::maxNameLength);
+    crateNameEditor.onReturnKey = [this] { commitCrateName(); };
+    crateNameEditor.onEscapeKey = [this] { cancelCrateName(); };
+    crateNameEditor.onFocusLost = [this] { commitCrateName(); };
+    addChildComponent (crateNameEditor);
+
+    // Order.
+    struct SortChip { juce::TextButton* button; LibrarySort mode; const char* id; };
+
+    for (const auto& chip : { SortChip { &addedChip, LibrarySort::added, "sort-added" },
+                              SortChip { &titleChip, LibrarySort::title, "sort-title" },
+                              SortChip { &bpmChip, LibrarySort::bpm, "sort-bpm" },
+                              SortChip { &keyChip, LibrarySort::key, "sort-key" } })
+    {
+        styleChip (*chip.button, chip.id);
+        const auto mode = chip.mode;
+        chip.button->onClick = [this, mode]
+        {
+            // A second press on the chip in force turns the order round, which is
+            // what the ASC/DESC button does too.
+            setSort (mode, mode == sortMode ? ! sortAscending : true);
+        };
+        addAndMakeVisible (*chip.button);
+    }
+
+    styleChip (directionButton, "sort-direction");
+    directionButton.onClick = [this] { setSort (sortMode, ! sortAscending); };
+    addAndMakeVisible (directionButton);
+
+    keyBox.setComponentID ("filter-key");
+    keyBox.setColour (juce::ComboBox::backgroundColourId, colour::surfaceRaised);
+    keyBox.setColour (juce::ComboBox::outlineColourId, colour::lineStrong);
+    keyBox.setColour (juce::ComboBox::textColourId, colour::textSecondary);
+    keyBox.setColour (juce::ComboBox::arrowColourId, colour::textTertiary);
+    keyBox.onChange = [this]
+    {
+        const int index = keyBox.getSelectedId() - 1;
+
+        if (index > 0 && index < keyOptions.size())
+        {
+            hasKeyFilter = true;
+            keyFilterRoot = keyOptions[index].root;
+            keyFilterMinor = keyOptions[index].isMinor;
+        }
+        else
+        {
+            hasKeyFilter = false;
+            keyFilterRoot = -1;
+            keyFilterMinor = false;
+        }
+
+        rebuildRows();
+    };
+    addAndMakeVisible (keyBox);
+
+    bpmBox.setComponentID ("filter-bpm");
+    bpmBox.setColour (juce::ComboBox::backgroundColourId, colour::surfaceRaised);
+    bpmBox.setColour (juce::ComboBox::outlineColourId, colour::lineStrong);
+    bpmBox.setColour (juce::ComboBox::textColourId, colour::textSecondary);
+    bpmBox.setColour (juce::ComboBox::arrowColourId, colour::textTertiary);
+    bpmBox.onChange = [this]
+    {
+        const int index = bpmBox.getSelectedId() - 1;
+
+        if (index > 0 && index < bpmOptions.size())
+        {
+            bpmLow = bpmOptions[index].low;
+            bpmHigh = bpmOptions[index].high;
+        }
+        else
+        {
+            bpmLow = 0;
+            bpmHigh = 0;
+        }
+
+        rebuildRows();
+    };
+    addAndMakeVisible (bpmBox);
+
     viewport.setViewedComponent (&content, false);
     viewport.setScrollBarsShown (true, false);
     viewport.setScrollBarThickness (metrics::space2);
     addAndMakeVisible (viewport);
 
+    crates.load (juce::File (CrateModel::defaultPath()));
+
+    rebuildCrateChips();
+    rebuildFilterItems();
     rebuildRows();
 }
 
 LibraryView::~LibraryView() = default;
 
+// ---------------------------------------------------------------------------
+// Crates
+// ---------------------------------------------------------------------------
+void LibraryView::saveCrates()
+{
+    crates.save (juce::File (CrateModel::defaultPath()));
+}
+
+void LibraryView::rebuildCrateChips()
+{
+    crateChips.clear();
+
+    for (int i = 0; i < crates.getNumCrates(); ++i)
+    {
+        auto* chip = new juce::TextButton (chipLabel (crates.getCrate (i).name));
+        styleChip (*chip, "crate-chip-" + juce::String (i));
+        chip->onClick = [this, i]
+        {
+            // A second press on the crate in force opens its name for typing.
+            if (i == selectedCrate)
+                beginCrateName (i);
+            else
+                selectCrate (i);
+        };
+        addAndMakeVisible (chip);
+        crateChips.add (chip);
+    }
+
+    for (int i = 0; i < crateChips.size(); ++i)
+        crateChips[i]->setToggleState (i == selectedCrate, juce::dontSendNotification);
+
+    allChip.setToggleState (selectedCrate < 0, juce::dontSendNotification);
+    resized();
+}
+
+int LibraryView::createCrate (const juce::String& name)
+{
+    const int index = crates.create (name);
+
+    if (index < 0)
+        return -1;
+
+    saveCrates();
+    selectedCrate = index;
+    rebuildCrateChips();
+    rebuildRows();
+    return index;
+}
+
+int LibraryView::createCrateNext()
+{
+    const int index = crates.createNext();
+
+    if (index < 0)
+        return -1;
+
+    saveCrates();
+    selectedCrate = index;
+    rebuildCrateChips();
+    rebuildRows();
+    beginCrateName (index);
+    return index;
+}
+
+bool LibraryView::renameCrate (int crateIndex, const juce::String& name)
+{
+    if (! crates.rename (crateIndex, name))
+        return false;
+
+    saveCrates();
+    rebuildCrateChips();
+    rebuildRows();
+    return true;
+}
+
+void LibraryView::selectCrate (int crateIndex)
+{
+    if (crateIndex >= crates.getNumCrates())
+        crateIndex = -1;
+
+    selectedCrate = crateIndex;
+    rebuildCrateChips();
+    rebuildRows();
+}
+
+bool LibraryView::toggleRowCrate (int entryIndex)
+{
+    if (selectedCrate < 0 || entryIndex < 0 || entryIndex >= model.getNumEntries())
+        return false;
+
+    const auto entry = model.getEntry (entryIndex);
+    const bool inCrate = crates.contains (selectedCrate, entry.path);
+    const bool changed = inCrate ? crates.removeTrack (selectedCrate, entry.path)
+                                 : crates.addTrack (selectedCrate, entry.path);
+
+    if (changed)
+    {
+        saveCrates();
+        rebuildRows();
+    }
+
+    return changed;
+}
+
+void LibraryView::beginCrateName (int crateIndex)
+{
+    if (crateIndex < 0 || crateIndex >= crateChips.size())
+        return;
+
+    renamingCrate = crateIndex;
+    auto bounds = crateChips[crateIndex]->getBounds();
+    crateNameEditor.setBounds (bounds);
+    crateNameEditor.setText (crates.getCrate (crateIndex).name, false);
+    crateNameEditor.setVisible (true);
+    crateNameEditor.toFront (true);
+    crateNameEditor.grabKeyboardFocus();
+    crateNameEditor.selectAll();
+}
+
+void LibraryView::commitCrateName()
+{
+    if (committingName || renamingCrate < 0)
+        return;
+
+    committingName = true;
+    const auto typed = crateNameEditor.getText();
+    const int target = renamingCrate;
+
+    crateNameEditor.setVisible (false);
+    renamingCrate = -1;
+
+    // An empty or refused name leaves the crate as it was rather than deleting it.
+    if (CrateModel::sanitiseName (typed).isNotEmpty())
+        renameCrate (target, typed);
+
+    committingName = false;
+    resized();
+}
+
+void LibraryView::cancelCrateName()
+{
+    if (committingName)
+        return;
+
+    committingName = true;
+    crateNameEditor.setVisible (false);
+    renamingCrate = -1;
+    committingName = false;
+    resized();
+}
+
+// ---------------------------------------------------------------------------
+// Order and filters
+// ---------------------------------------------------------------------------
+void LibraryView::setSort (LibrarySort sortToUse, bool ascendingToUse)
+{
+    sortMode = sortToUse;
+    sortAscending = ascendingToUse;
+
+    addedChip.setToggleState (sortMode == LibrarySort::added, juce::dontSendNotification);
+    titleChip.setToggleState (sortMode == LibrarySort::title, juce::dontSendNotification);
+    bpmChip.setToggleState (sortMode == LibrarySort::bpm, juce::dontSendNotification);
+    keyChip.setToggleState (sortMode == LibrarySort::key, juce::dontSendNotification);
+    directionButton.setButtonText (sortAscending ? "ASC" : "DESC");
+
+    rebuildRows();
+}
+
+void LibraryView::setKeyFilter (bool on, int root, bool minor)
+{
+    hasKeyFilter = on;
+    keyFilterRoot = on ? root : -1;
+    keyFilterMinor = on && minor;
+
+    // Restore the box to the entry that matches, or to ANY KEY.
+    int selected = 1;
+
+    if (hasKeyFilter)
+        for (int i = 1; i < keyOptions.size(); ++i)
+            if (keyOptions[i].root == keyFilterRoot && keyOptions[i].isMinor == keyFilterMinor)
+                selected = i + 1;
+
+    keyBox.setSelectedId (selected, juce::dontSendNotification);
+    rebuildRows();
+}
+
+void LibraryView::setBpmFilter (int low, int high)
+{
+    bpmLow = low > 0 ? low : 0;
+    bpmHigh = bpmLow > 0 ? juce::jmax (high, bpmLow + 1) : 0;
+
+    int selected = 1;
+
+    if (bpmLow > 0)
+        for (int i = 1; i < bpmOptions.size(); ++i)
+            if (bpmOptions[i].low == bpmLow && bpmOptions[i].high == bpmHigh)
+                selected = i + 1;
+
+    bpmBox.setSelectedId (selected, juce::dontSendNotification);
+    rebuildRows();
+}
+
+juce::String LibraryView::getKeyFilterText() const
+{
+    if (! hasKeyFilter)
+        return "ANY KEY";
+
+    KeySignature key;
+    key.root = keyFilterRoot;
+    key.isMinor = keyFilterMinor;
+    return key.name() + "  " + key.camelot();
+}
+
+juce::String LibraryView::getBpmFilterText() const
+{
+    if (bpmLow <= 0)
+        return "ANY BPM";
+
+    return juce::String (bpmLow) + "-" + juce::String (bpmHigh - 1);
+}
+
+void LibraryView::rebuildFilterItems()
+{
+    // Keys: the ones the library actually holds, in Camelot order.
+    juce::Array<KeySignature> keys;
+    const int total = model.getNumEntries();
+
+    for (int i = 0; i < total; ++i)
+    {
+        const auto key = model.getEntry (i).key;
+
+        if (! key.isValid())
+            continue;
+
+        bool known = false;
+
+        for (const auto& existing : keys)
+            if (existing.root == key.root && existing.isMinor == key.isMinor)
+                known = true;
+
+        if (! known)
+            keys.add (key);
+    }
+
+    std::sort (keys.begin(), keys.end(), [] (const KeySignature& a, const KeySignature& b)
+    {
+        const int orderA = a.camelot().getIntValue() * 2 + (a.camelot().endsWithChar ('A') ? 0 : 1);
+        const int orderB = b.camelot().getIntValue() * 2 + (b.camelot().endsWithChar ('A') ? 0 : 1);
+        return orderA < orderB;
+    });
+
+    keyOptions = keys;
+
+    keyBox.clear (juce::dontSendNotification);
+    keyBox.addItem ("ANY KEY", 1);
+
+    for (int i = 0; i < keyOptions.size(); ++i)
+        keyBox.addItem (keyOptions[i].name() + "  " + keyOptions[i].camelot(), i + 2);
+
+    // BPM bands: ten wide, so a filter says something a DJ can read.
+    if (bpmOptions.isEmpty())
+    {
+        bpmOptions.add ({ 0, 0 });
+        bpmOptions.add ({ 1, 60 });
+
+        for (int low = 60; low <= 170; low += 10)
+            bpmOptions.add ({ low, low + 10 });
+
+        bpmOptions.add ({ 180, 1000 });
+    }
+
+    if (bpmBox.getNumItems() == 0)
+    {
+        bpmBox.addItem ("ANY BPM", 1);
+
+        for (int i = 1; i < bpmOptions.size(); ++i)
+        {
+            const auto band = bpmOptions[i];
+            bpmBox.addItem (band.high >= 1000 ? "180 +"
+                                              : (band.low < 60 ? "< 60"
+                                                               : juce::String (band.low) + "-" + juce::String (band.high - 1)),
+                            i + 1);
+        }
+    }
+
+    // Restore both boxes to the state in force, which the rebuild can have moved.
+    int selectedKey = 1;
+
+    if (hasKeyFilter)
+        for (int i = 1; i < keyOptions.size(); ++i)
+            if (keyOptions[i].root == keyFilterRoot && keyOptions[i].isMinor == keyFilterMinor)
+                selectedKey = i + 1;
+
+    keyBox.setSelectedId (selectedKey, juce::dontSendNotification);
+
+    int selectedBpm = 1;
+
+    if (bpmLow > 0)
+        for (int i = 1; i < bpmOptions.size(); ++i)
+            if (bpmOptions[i].low == bpmLow && bpmOptions[i].high == bpmHigh)
+                selectedBpm = i + 1;
+
+    bpmBox.setSelectedId (selectedBpm, juce::dontSendNotification);
+}
+
+// ---------------------------------------------------------------------------
+// Folder watch
+// ---------------------------------------------------------------------------
+void LibraryView::pollFolderNow()
+{
+    lastWatchPollMs = juce::Time::getMillisecondCounterHiRes();
+    applyWatchChange (watch.poll());
+}
+
+void LibraryView::pumpFolderWatch()
+{
+    // The remembered folder is the one the app re-imports at launch, so it is
+    // the one worth watching. It is read again whenever it changes on disk.
+    const juce::File folderFile (LibraryModel::defaultFolderPath());
+    const auto remembered = folderFile.existsAsFile() ? folderFile.loadFileAsString().trim()
+                                                      : juce::String();
+
+    if (remembered != watchedFolderPath)
+    {
+        watchedFolderPath = remembered;
+        const juce::File folder (remembered);
+
+        if (remembered.isNotEmpty() && folder.isDirectory())
+            applyWatchChange (watch.attach (folder, model.getPaths()));
+        else
+            watch.detach();
+
+        lastWatchPollMs = juce::Time::getMillisecondCounterHiRes();
+        return;
+    }
+
+    if (! watch.isAttached())
+        return;
+
+    const double now = juce::Time::getMillisecondCounterHiRes();
+
+    if ((now - lastWatchPollMs) < FolderWatch::pollSeconds * 1000.0)
+        return;
+
+    lastWatchPollMs = now;
+    applyWatchChange (watch.poll());
+}
+
+void LibraryView::applyWatchChange (const FolderChange& change)
+{
+    if (change.isEmpty())
+        return;
+
+    if (! change.removed.isEmpty())
+        pendingRemovals.addArray (change.removed);
+
+    juce::Array<juce::File> changed;
+
+    for (const auto& path : change.added)
+        changed.add (juce::File (path));
+
+    for (const auto& path : change.modified)
+        changed.add (juce::File (path));
+
+    if (! changed.isEmpty())
+        model.addFiles (changed);
+
+    // The rows follow the folder on the next tick; analysis lands a moment later.
+    viewDirty = true;
+}
+
+void LibraryView::pumpPendingScan()
+{
+    if (scanner.isScanning())
+        return;
+
+    if (! pendingRemovals.isEmpty())
+    {
+        const int removed = model.removePaths (pendingRemovals);
+        pendingRemovals.clear();
+
+        if (removed > 0)
+        {
+            crates.pruneTo (model.getPaths());
+            saveCrates();
+            rebuildRows();
+            rebuildFilterItems();
+
+            if (onScanFinished != nullptr)
+                onScanFinished();
+        }
+    }
+
+    // Anything not analysed yet — a new file, a replaced file, or a scan that was
+    // stopped by another import — is picked up here rather than left as "...".
+    const auto unanalysed = model.getUnanalysedIndices();
+
+    if (! unanalysed.isEmpty())
+        scanner.startScan (unanalysed);
+}
+
+// ---------------------------------------------------------------------------
+// Rows
+// ---------------------------------------------------------------------------
 juce::String LibraryView::getQuery() const
 {
     return search.getText();
@@ -283,6 +826,20 @@ bool LibraryView::activateRowLoad (int visibleRow, int deck)
     return true;
 }
 
+int LibraryView::getVisibleEntryIndex (int visibleRow) const
+{
+    if (visibleRow < 0 || visibleRow >= visible.size())
+        return -1;
+
+    return visible[visibleRow];
+}
+
+juce::String LibraryView::getVisibleEntryPath (int visibleRow) const
+{
+    const int index = getVisibleEntryIndex (visibleRow);
+    return index >= 0 ? model.getEntry (index).path : juce::String();
+}
+
 void LibraryView::handleRowClicked (int index, int deck)
 {
     if (onLoadRequested != nullptr)
@@ -292,13 +849,30 @@ void LibraryView::handleRowClicked (int index, int deck)
 void LibraryView::rebuildRows()
 {
     rows.clear();
-    visible = model.search (search.getText());
+
+    LibraryQuery request;
+    request.text = search.getText();
+    request.sort = sortMode;
+    request.ascending = sortAscending;
+    request.hasKeyFilter = hasKeyFilter;
+    request.keyRoot = keyFilterRoot;
+    request.keyMinor = keyFilterMinor;
+    request.bpmLow = bpmLow;
+    request.bpmHigh = bpmHigh;
+
+    const auto crate = selectedCrate >= 0 ? crates.getCrate (selectedCrate) : Crate();
+
+    if (selectedCrate >= 0)
+        request.cratePaths = &crate.tracks;
+
+    visible = model.query (request);
 
     for (int i = 0; i < visible.size(); ++i)
     {
         const int entryIndex = visible[i];
         auto* row = new Row (*this, entryIndex, i + 1);
-        row->setEntry (model.getEntry (entryIndex));
+        const bool inCrate = selectedCrate >= 0 && crates.contains (selectedCrate, model.getEntry (entryIndex).path);
+        row->setEntry (model.getEntry (entryIndex), inCrate, selectedCrate >= 0);
         rows.add (row);
         content.addAndMakeVisible (row);
     }
@@ -316,8 +890,22 @@ void LibraryView::rebuildRows()
         rows[i]->setSelected (visible[i] == selectedIndex);
 
     const bool empty = rows.isEmpty();
-    emptyLabel.setVisible (empty && model.getNumEntries() == 0);
-    emptyLabel.toFront (false);
+    emptyLabel.setVisible (empty);
+
+    if (empty)
+    {
+        if (model.getNumEntries() == 0)
+            emptyLabel.setText ("NO TRACKS YET. IMPORT A FOLDER, OR DRAG FILES FROM THE FINDER.",
+                                juce::dontSendNotification);
+        else if (selectedCrate >= 0)
+            emptyLabel.setText ("THIS CRATE IS EMPTY. PICK ALL, THEN PRESS + ON A TRACK.",
+                                juce::dontSendNotification);
+        else
+            emptyLabel.setText ("NOTHING MATCHES THAT SEARCH AND FILTER.",
+                                juce::dontSendNotification);
+
+        emptyLabel.toFront (false);
+    }
 
     updateCountLabel();
     resized();
@@ -325,6 +913,8 @@ void LibraryView::rebuildRows()
 
 void LibraryView::refresh()
 {
+    rebuildCrateChips();
+    rebuildFilterItems();
     rebuildRows();
 }
 
@@ -350,7 +940,9 @@ void LibraryView::updateCountLabel()
 
     juce::String text = juce::String (total) + (total == 1 ? " TRACK" : " TRACKS");
 
-    if (query.isNotEmpty())
+    if (selectedCrate >= 0)
+        text = juce::String (visible.size()) + " IN " + chipLabel (crates.getCrate (selectedCrate).name);
+    else if (query.isNotEmpty() || hasKeyFilter || bpmLow > 0)
         text = juce::String (visible.size()) + " OF " + text;
 
     countLabel.setText (text, juce::dontSendNotification);
@@ -358,12 +950,24 @@ void LibraryView::updateCountLabel()
 
 void LibraryView::tick()
 {
+    pumpFolderWatch();
+    pumpPendingScan();
+
     const int analysed = model.countAnalysed();
     const int total = model.getNumEntries();
+    const bool dirty = viewDirty;
+    viewDirty = false;
 
     if (scanner.isScanning())
     {
         wasScanning = true;
+
+        if (dirty)
+        {
+            rebuildFilterItems();
+            rebuildRows();
+        }
+
         updateCountLabel();
 
         // A row that just finished shows its numbers without a rebuild.
@@ -372,7 +976,9 @@ void LibraryView::tick()
             lastAnalysed = analysed;
 
             for (int i = 0; i < rows.size() && i < visible.size(); ++i)
-                rows[i]->setEntry (model.getEntry (visible[i]));
+                rows[i]->setEntry (model.getEntry (visible[i]),
+                                   selectedCrate >= 0 && crates.contains (selectedCrate, model.getEntry (visible[i]).path),
+                                   selectedCrate >= 0);
         }
 
         return;
@@ -380,12 +986,13 @@ void LibraryView::tick()
 
     // The scan can finish between two ticks, so the finished state is detected
     // from the model rather than from a transition this timer happened to see.
-    if (wasScanning || analysed != lastAnalysed || total != lastTotal)
+    if (dirty || wasScanning || analysed != lastAnalysed || total != lastTotal)
     {
         const bool finishedScan = wasScanning;
         wasScanning = false;
         lastAnalysed = analysed;
         lastTotal = total;
+        rebuildFilterItems();
         rebuildRows();
 
         if (finishedScan && onScanFinished != nullptr)
@@ -410,11 +1017,59 @@ void LibraryView::resized()
     auto bounds = getLocalBounds().reduced (metrics::space3);
 
     auto header = bounds.removeFromTop (metrics::libraryHeader);
-    importButton.setBounds (header.removeFromLeft (128).withSizeKeepingCentre (128, 22));
+    importButton.setBounds (header.removeFromLeft (128).withSizeKeepingCentre (128, controlHeight));
     header.removeFromLeft (metrics::space3);
-    countLabel.setBounds (header.removeFromLeft (200));
+    countLabel.setBounds (header.removeFromLeft (170));
     search.setBounds (header.removeFromRight (juce::jmin (240, header.getWidth())).withSizeKeepingCentre (
-                          juce::jmin (240, header.getWidth()), 22));
+                          juce::jmin (240, header.getWidth()), controlHeight));
+
+    // Second header row: crates left, order and filters right.
+    auto strip = bounds.removeFromTop (metrics::libraryHeader);
+    auto right = strip;
+
+    auto place = [&right] (juce::Component& component, int width)
+    {
+        component.setBounds (right.removeFromRight (width).withSizeKeepingCentre (width, controlHeight));
+        right.removeFromRight (metrics::space2);
+    };
+
+    place (bpmBox, metrics::libraryComboWide);
+    place (keyBox, metrics::libraryCombo);
+    place (directionButton, metrics::libraryChip - 6);
+    place (keyChip, metrics::libraryChip);
+    place (bpmChip, metrics::libraryChip);
+    place (titleChip, metrics::libraryChip);
+    place (addedChip, metrics::libraryChip);
+
+    auto chipArea = strip.removeFromLeft (right.getWidth());
+    chipArea.removeFromRight (metrics::space3);
+
+    auto newArea = chipArea.removeFromRight (metrics::libraryNewCrate);
+    newCrateButton.setBounds (newArea.withSizeKeepingCentre (metrics::libraryNewCrate, controlHeight));
+    chipArea.removeFromRight (metrics::space1);
+
+    const int chipY = chipArea.getY() + (metrics::libraryHeader - controlHeight) / 2;
+    int x = chipArea.getX();
+
+    auto placeChip = [&] (juce::Component& chip, const juce::String& text)
+    {
+        const int width = juce::jlimit (44, 160, textWidth (text) + metrics::space5);
+
+        if (x + width > chipArea.getRight())
+        {
+            chip.setVisible (false);
+            return;
+        }
+
+        chip.setVisible (true);
+        chip.setBounds (x, chipY, width, controlHeight);
+        x += width + metrics::space1;
+    };
+
+    placeChip (allChip, "ALL");
+
+    for (auto* chip : crateChips)
+        placeChip (*chip, chip->getButtonText());
 
     bounds.removeFromTop (metrics::space2);
     viewport.setBounds (bounds);
@@ -425,6 +1080,9 @@ void LibraryView::resized()
 
     for (int i = 0; i < rows.size(); ++i)
         rows[i]->setBounds (0, i * rowHeight, content.getWidth(), rowHeight);
+
+    if (crateNameEditor.isVisible() && renamingCrate >= 0 && renamingCrate < crateChips.size())
+        crateNameEditor.setBounds (crateChips[renamingCrate]->getBounds());
 }
 
 } // namespace blendy

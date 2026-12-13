@@ -5,17 +5,23 @@
 #include <functional>
 #include <memory>
 
+#include "Library/Crates.h"
+#include "Library/FolderWatch.h"
 #include "Library/LibraryModel.h"
 
 namespace blendy
 {
 
 /**
-    The library panel: import a folder, search it, drag a track onto a deck.
+    The library panel: import a folder, search it, narrow it to a crate, order it
+    by BPM or key, drag a track onto a deck.
 
     Rows are real components rather than a custom-drawn list so every row can be
     a drag source and carry its own A and B load buttons. The panel never reads
     the audio file: it draws the cached overview and the analysed numbers.
+
+    The panel also owns the folder watch and the crates, because both are the
+    library's business and nothing else in the app has to know they exist.
 */
 class LibraryView final : public juce::Component
 {
@@ -29,7 +35,7 @@ public:
     /** Rebuilds the rows for the current query and entry count. */
     void refresh();
 
-    /** Called from the application timer: scan progress and live updates. */
+    /** Called from the application timer: scan progress, folder watch, crates. */
     void tick();
 
     juce::String getQuery() const;
@@ -46,6 +52,52 @@ public:
     int getSelectedIndex() const noexcept { return selectedIndex; }
     void selectRow (int index);
 
+    // ---- crates ---------------------------------------------------------
+    /** Creates a crate with this name and selects it. Returns the index, -1 on a
+        name that is empty, taken or over the limit. */
+    int createCrate (const juce::String& name);
+
+    /** Creates "CRATE 1", "CRATE 2", ... and opens its name for typing. */
+    int createCrateNext();
+
+    bool renameCrate (int crateIndex, const juce::String& name);
+
+    /** -1 shows every track again. */
+    void selectCrate (int crateIndex);
+
+    int getSelectedCrate() const noexcept { return selectedCrate; }
+    int getNumCrates() const noexcept { return crates.getNumCrates(); }
+    Crate getCrate (int index) const { return crates.getCrate (index); }
+
+    /** Puts the row in the selected crate, or takes it out. False when no crate
+        is selected or the row is out of range. */
+    bool toggleRowCrate (int entryIndex);
+
+    // ---- order and filters ----------------------------------------------
+    void setSort (LibrarySort sortToUse, bool ascendingToUse);
+    LibrarySort getSort() const noexcept { return sortMode; }
+    bool isSortAscending() const noexcept { return sortAscending; }
+
+    /** A Camelot match on one key, or off for every key. */
+    void setKeyFilter (bool on, int root, bool minor);
+    void setBpmFilter (int low, int high);   // low <= 0 turns the band off
+
+    juce::String getKeyFilterText() const;
+    juce::String getBpmFilterText() const;
+
+    /** The entry index shown on that row, or -1. */
+    int getVisibleEntryIndex (int visibleRow) const;
+    juce::String getVisibleEntryPath (int visibleRow) const;
+
+    // ---- folder watch ----------------------------------------------------
+    /** Runs a folder watch poll now instead of waiting for the timer. */
+    void pollFolderNow();
+    const FolderWatch::Stats& getWatchStats() const noexcept { return watch.getStats(); }
+    juce::String getWatchedFolder() const { return watch.getRoot().getFullPathName(); }
+
+    int getNumEntries() const { return model.getNumEntries(); }
+    bool isScanning() const { return scanner.isScanning(); }
+
     std::function<void()> onImportFolder;
     std::function<void (int index, int deck)> onLoadRequested;   // deck -1: pick one
     std::function<void()> onScanFinished;
@@ -54,8 +106,19 @@ private:
     class Row;
 
     void rebuildRows();
+    void rebuildCrateChips();
+    void rebuildFilterItems();
     void updateCountLabel();
     void handleRowClicked (int index, int deck);
+
+    void pumpFolderWatch();
+    void pumpPendingScan();
+    void applyWatchChange (const FolderChange& change);
+    void saveCrates();
+
+    void beginCrateName (int crateIndex);
+    void commitCrateName();
+    void cancelCrateName();
 
     LibraryModel& model;
     LibraryScanner& scanner;
@@ -64,6 +127,19 @@ private:
     juce::TextEditor search;
     juce::Label countLabel;
     juce::Label emptyLabel;
+
+    // Second header row: crates on the left, order and filters on the right.
+    juce::TextButton allChip { "ALL" };
+    juce::OwnedArray<juce::TextButton> crateChips;
+    juce::TextButton newCrateButton { "+ CRATE" };
+    juce::TextButton addedChip { "ADDED" };
+    juce::TextButton titleChip { "TITLE" };
+    juce::TextButton bpmChip { "BPM" };
+    juce::TextButton keyChip { "KEY" };
+    juce::TextButton directionButton { "ASC" };
+    juce::ComboBox keyBox;
+    juce::ComboBox bpmBox;
+    juce::TextEditor crateNameEditor;
 
     juce::Viewport viewport;
     juce::Component content;
@@ -74,6 +150,30 @@ private:
     int lastAnalysed = -1;
     int lastTotal = -1;
     bool wasScanning = false;
+    bool viewDirty = false;
+
+    CrateModel crates;
+    int selectedCrate = -1;
+    int renamingCrate = -1;
+    bool committingName = false;
+
+    LibrarySort sortMode = LibrarySort::added;
+    bool sortAscending = true;
+
+    bool hasKeyFilter = false;
+    int keyFilterRoot = -1;
+    bool keyFilterMinor = false;
+    juce::Array<KeySignature> keyOptions;      // combo id = index + 1, index 0 = any
+
+    int bpmLow = 0;
+    int bpmHigh = 0;
+    struct BpmBand { int low = 0; int high = 0; };
+    juce::Array<BpmBand> bpmOptions;           // index 0 = any
+
+    FolderWatch watch;
+    juce::String watchedFolderPath;
+    double lastWatchPollMs = 0.0;
+    juce::StringArray pendingRemovals;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LibraryView)
 };

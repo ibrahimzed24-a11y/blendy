@@ -59,6 +59,35 @@ struct LibraryEntry
     }
 };
 
+/** How the library list is ordered. */
+enum class LibrarySort
+{
+    added = 0,   // the order the files were imported in
+    title,
+    bpm,
+    key          // Camelot order, the way a DJ reads the wheel
+};
+
+/**
+    Everything the library list is asked for in one place: the text search, the
+    order, and the two filters. A crate narrows it to its own paths.
+*/
+struct LibraryQuery
+{
+    juce::String text;
+    LibrarySort sort = LibrarySort::added;
+    bool ascending = true;
+
+    bool hasKeyFilter = false;
+    int keyRoot = -1;            // pitch class, 0 = C .. 11 = B
+    bool keyMinor = false;
+
+    int bpmLow = 0;              // 0 means no BPM band
+    int bpmHigh = 0;
+
+    const juce::StringArray* cratePaths = nullptr;   // nullptr: every track
+};
+
 /**
     The track library: files on disk, what Blendy knows about them, and a cache
     so the knowledge survives a restart.
@@ -102,7 +131,26 @@ public:
         insensitive. An empty query returns every entry. */
     juce::Array<int> search (const juce::String& query) const;
 
+    /** The list the panel shows: search, crate, key and BPM filters applied,
+        then ordered. Unanalysed tracks sort last in both directions, because a
+        track with no BPM yet is not a track at 0 BPM. */
+    juce::Array<int> query (const LibraryQuery& request) const;
+
     int countAnalysed() const;
+
+    /** Indices that still need analysis: new files, changed files, and anything
+        a stopped scan left behind. */
+    juce::Array<int> getUnanalysedIndices() const;
+
+    /** Every path the library holds, for a crate to prune itself against. */
+    juce::StringArray getPaths() const;
+
+    /** -1 when the library does not hold that path. */
+    int indexOfPath (const juce::String& path) const;
+
+    /** Drops these paths and closes the gap, so row numbers stay valid. Only
+        call it while the scanner is idle: the scanner holds row numbers. */
+    int removePaths (const juce::StringArray& paths);
 
     // ---- cache ----------------------------------------------------------
     bool loadCache (const juce::File& file);
@@ -112,6 +160,11 @@ public:
     void fromVar (const juce::var& value);
 
     static juce::String defaultCachePath();
+
+    /** `<app data>/Blendy/library-folder.txt`, the folder the app remembers it
+        imported. The folder watch reads it, so it watches the same folder the
+        app re-imports at launch. */
+    static juce::String defaultFolderPath();
 
 private:
     void buildOverview (const juce::AudioBuffer<float>& audio,

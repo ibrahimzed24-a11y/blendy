@@ -654,6 +654,21 @@ void MainComponent::stageForCapture()
     }
     deckA->setCueState (cuesA);
 
+    // The loop is placed from the position the deck was just sent to, not from
+    // the position it publishes: the seek is applied on the next audio block.
+    const double loopBpm = deckZero.getBpm();
+    if (loopBpm > 0.0 && durationA > 20.0)
+    {
+        const double beatSeconds = 60.0 / loopBpm;
+        const double target = durationA * 0.45;
+        const double firstBeat = deckZero.getFirstBeatSeconds();
+        const double beatsIn = (target - firstBeat) / beatSeconds;
+        const double start = firstBeat + std::floor (beatsIn) * beatSeconds;
+
+        deckZero.setLoop (true, start, start + 4.0 * beatSeconds);
+        deckA->setLoopState (true, 4);
+    }
+
     std::array<double, Deck::numCuePoints> cuesB;
     cuesB.fill (-1.0);
     if (durationB > 8.0)
@@ -662,8 +677,6 @@ void MainComponent::stageForCapture()
         cuesB[1] = durationB * 0.60;
     }
     deckB->setCueState (cuesB);
-
-    handleLoop (0, 4);
 }
 
 juce::String MainComponent::captureState()

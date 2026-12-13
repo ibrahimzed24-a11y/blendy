@@ -98,16 +98,30 @@ OnsetEnvelope buildOnsetEnvelope (const juce::AudioBuffer<float>& audio, double 
                 flux += diff;
             previousMagnitude[static_cast<size_t> (bin)] = magnitude;
 
-            const double freq = bin * binHz;
-            if (freq >= 55.0 && freq <= 5000.0)
+            // Only spectral peaks become pitch evidence. Accumulating every bin lets a
+            // peak's leakage skirt reach two or three semitones either side at low
+            // frequencies, which smears the chroma into the wrong key.
+            const float previous = fftBuffer[static_cast<size_t> (bin - 1)];
+            const float next = fftBuffer[static_cast<size_t> (bin + 1)];
+            const bool isPeak = magnitude > previous && magnitude >= next && magnitude > 0.0f;
+
+            if (isPeak)
             {
-                const double midi = 69.0 + 12.0 * std::log2 (freq / 440.0);
-                int pitchClass = static_cast<int> (std::lround (midi)) % 12;
-                if (pitchClass < 0)
-                    pitchClass += 12;
-                // Slight tilt so bass-heavy material does not dominate the chroma.
-                const float weight = static_cast<float> (std::sqrt (freq / 440.0));
-                env.chroma[static_cast<size_t> (pitchClass)] += magnitude * weight;
+                const float denominator = previous - 2.0f * magnitude + next;
+                const float delta = std::abs (denominator) > 1.0e-12f
+                                      ? 0.5f * (previous - next) / denominator
+                                      : 0.0f;
+                const double freq = (bin + juce::jlimit (-0.5f, 0.5f, delta)) * binHz;
+
+                if (freq >= 80.0 && freq <= 2000.0)
+                {
+                    const double midi = 69.0 + 12.0 * std::log2 (freq / 440.0);
+                    int pitchClass = static_cast<int> (std::lround (midi)) % 12;
+                    if (pitchClass < 0)
+                        pitchClass += 12;
+
+                    env.chroma[static_cast<size_t> (pitchClass)] += magnitude * magnitude;
+                }
             }
         }
 
@@ -192,6 +206,14 @@ KeySignature detectKey (const std::vector<float>& chroma)
     double total = 0.0;
     for (double v : chroma)
         total += v;
+
+    if (juce::SystemStats::getEnvironmentVariable ("BLENDY_DEBUG_CHROMA", "0") == "1")
+    {
+        juce::String line ("chroma:");
+        for (double v : chroma)
+            line << " " << juce::String (v / juce::jmax (1.0, total), 3);
+        std::fprintf (stderr, "%s\n", line.toRawUTF8());
+    }
 
     KeySignature best;
     if (total <= 0.0)

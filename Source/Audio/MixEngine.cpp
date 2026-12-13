@@ -1,0 +1,355 @@
+#include "Audio/MixEngine.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace blendy
+{
+
+namespace
+{
+inline float smoothstep (float t) noexcept
+{
+    t = juce::jlimit (0.0f, 1.0f, t);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+inline float equalPowerA (float x) noexcept { return std::cos (x * juce::MathConstants<float>::halfPi); }
+inline float equalPowerB (float x) noexcept { return std::sin (x * juce::MathConstants<float>::halfPi); }
+}
+
+void MixEngine::prepare (double newSampleRate, int maxBlockSize)
+{
+    sampleRate = newSampleRate > 0.0 ? newSampleRate : 48000.0;
+    blockSize = std::max (1, maxBlockSize);
+
+    for (auto& d : decks)
+        d.prepare (sampleRate, blockSize);
+
+    rack.prepare (sampleRate, blockSize);
+
+    scratch.setSize (2, blockSize, false, true, true);
+    deckBus.setSize (2, blockSize, false, true, true);
+
+    tailSamples = static_cast<int> (sampleRate * 1.6);
+    reset();
+}
+
+void MixEngine::reset() noexcept
+{
+    for (auto& d : decks)
+        d.reset();
+
+    rack.reset();
+    state = TransitionState::idle;
+    stateAtomic.store (state);
+    outgoing = -1;
+    incoming = -1;
+    renderedSamples = 0;
+    renderedSamplesAtomic.store (0);
+    elapsedSamples = 0;
+    tailElapsedSamples = 0;
+    progressAtomic.store (0.0f);
+    outgoingAtomic.store (-1);
+    startSampleAtomic.store (-1);
+    armRequest.store (false);
+    cancelRequest.store (false);
+    commandFifo.reset();
+}
+
+void MixEngine::pushCommand (const Command& command) noexcept
+{
+    int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+    commandFifo.prepareToWrite (1, start1, size1, start2, size2);
+
+    if (size1 > 0)
+    {
+        commands[static_cast<size_t> (start1)] = command;
+        commandFifo.finishedWrite (1);
+    }
+}
+
+void MixEngine::setCrossfader (float position) noexcept
+{
+    crossfader.store (juce::jlimit (0.0f, 1.0f, position), std::memory_order_relaxed);
+}
+
+void MixEngine::setTransitionBeats (int beats) noexcept
+{
+    beatsAtomic.store (juce::jlimit (4, 32, beats), std::memory_order_relaxed);
+}
+
+void MixEngine::setRackMode (int mode) noexcept
+{
+    rackModeAtomic.store (juce::jlimit (0, 4, mode), std::memory_order_relaxed);
+}
+
+void MixEngine::startTransition() noexcept
+{
+    armRequest.store (true, std::memory_order_relaxed);
+}
+
+void MixEngine::cancelTransition() noexcept
+{
+    cancelRequest.store (true, std::memory_order_relaxed);
+}
+
+void MixEngine::drainCommands() noexcept
+{
+    for (;;)
+    {
+        int start1 = 0, size1 = 0, start2 = 0, size2 = 0;
+        commandFifo.prepareToRead (1, start1, size1, start2, size2);
+
+        if (size1 <= 0)
+            break;
+
+        const auto command = commands[static_cast<size_t> (start1)];
+        commandFifo.finishedRead (1);
+
+        switch (command.type)
+        {
+            case CommandType::seekDeck:
+                decks[static_cast<size_t> (juce::jlimit (0, maxDecks - 1, command.deck))].seekSeconds (command.value);
+                break;
+
+            case CommandType::armTransition:
+                armRequest.store (true, std::memory_order_relaxed);
+                break;
+
+            case CommandType::cancelTransition:
+                cancelRequest.store (true, std::memory_order_relaxed);
+                break;
+
+            case CommandType::setBeats:
+                beatsAtomic.store (juce::jlimit (4, 32, static_cast<int> (command.value)), std::memory_order_relaxed);
+                break;
+
+            case CommandType::setRackMode:
+                rackModeAtomic.store (juce::jlimit (0, 4, static_cast<int> (command.value)), std::memory_order_relaxed);
+                break;
+
+            case CommandType::loadDeck:
+            case CommandType::ejectDeck:
+                // Track loading happens on a worker; the command only marks intent.
+                break;
+        }
+    }
+}
+
+int MixEngine::chooseMasterDeck() const noexcept
+{
+    const float xf = crossfader.load (std::memory_order_relaxed);
+
+    int candidate = xf > 0.5f ? 1 : 0;
+
+    if (! decks[static_cast<size_t> (candidate)].isPlaying() && decks[static_cast<size_t> (candidate)].hasTrack())
+        return candidate;
+
+    if (! decks[static_cast<size_t> (candidate)].isPlaying())
+    {
+        const int other = 1 - candidate;
+        if (decks[static_cast<size_t> (other)].isPlaying())
+            return other;
+    }
+
+    return candidate;
+}
+
+double MixEngine::samplesUntilNextBeat() const noexcept
+{
+    const int master = chooseMasterDeck();
+    const auto& deckRef = decks[static_cast<size_t> (master)];
+
+    const double bpm = deckRef.getBpm();
+    if (bpm <= 0.0 || ! deckRef.isPlaying())
+        return 0.0;
+
+    const double beatSeconds = 60.0 / bpm;
+    const double beat = (deckRef.getPositionSeconds() - deckRef.getFirstBeatSeconds()) / beatSeconds;
+    const double nextBeat = std::floor (beat) + 1.0;
+    const double deltaBeats = std::max (0.0, nextBeat - beat);
+
+    return deltaBeats * beatSeconds * sampleRate;
+}
+
+void MixEngine::beginTransition (juce::int64 sampleIndex) noexcept
+{
+    const int master = chooseMasterDeck();
+
+    outgoing = master;
+    incoming = (master == 0) ? 1 : 0;
+
+    const double bpm = decks[static_cast<size_t> (master)].getBpm();
+    transitionBpm = bpm > 0.0 ? bpm : 120.0;
+
+    const int beats = beatsAtomic.load (std::memory_order_relaxed);
+    transitionSamples = std::max (1, static_cast<int> (beats * (60.0 / transitionBpm) * sampleRate));
+
+    startCrossfader = crossfader.load (std::memory_order_relaxed);
+    targetCrossfader = (outgoing == 0) ? 1.0f : 0.0f;
+
+    elapsedSamples = 0;
+    tailElapsedSamples = 0;
+    state = TransitionState::running;
+    stateAtomic.store (state, std::memory_order_relaxed);
+
+    rack.reset();
+    rack.setMode (rackModeAtomic.load (std::memory_order_relaxed));
+    rack.setDepths (1.0f, 1.0f, 1.0f, 1.0f);
+
+    outgoingAtomic.store (outgoing, std::memory_order_relaxed);
+    startSampleAtomic.store (sampleIndex, std::memory_order_relaxed);
+    progressAtomic.store (0.0f, std::memory_order_relaxed);
+}
+
+void MixEngine::finishTransition() noexcept
+{
+    if (outgoing >= 0)
+        decks[static_cast<size_t> (outgoing)].setPlaying (false);
+
+    rack.reset();
+    state = TransitionState::idle;
+    stateAtomic.store (state, std::memory_order_relaxed);
+    progressAtomic.store (0.0f, std::memory_order_relaxed);
+    outgoingAtomic.store (-1, std::memory_order_relaxed);
+    crossfader.store (targetCrossfader, std::memory_order_relaxed);
+    effectiveCrossfader = targetCrossfader;
+    outgoing = -1;
+    incoming = -1;
+}
+
+void MixEngine::renderChunk (juce::AudioBuffer<float>& output, int offset, int numSamples) noexcept
+{
+    if (numSamples <= 0)
+        return;
+
+    float macro = 0.0f;
+
+    if (state == TransitionState::running)
+    {
+        elapsedSamples += numSamples;
+        const float progress = juce::jlimit (0.0f, 1.0f, static_cast<float> (elapsedSamples)
+                                                            / static_cast<float> (transitionSamples));
+        macro = progress;
+        effectiveCrossfader = startCrossfader + (targetCrossfader - startCrossfader) * smoothstep (progress);
+        progressAtomic.store (progress, std::memory_order_relaxed);
+
+        if (elapsedSamples >= transitionSamples)
+        {
+            state = TransitionState::tailing;
+            stateAtomic.store (state, std::memory_order_relaxed);
+            tailElapsedSamples = 0;
+        }
+    }
+    else if (state == TransitionState::tailing)
+    {
+        tailElapsedSamples += numSamples;
+        const float tailProgress = juce::jlimit (0.0f, 1.0f, static_cast<float> (tailElapsedSamples)
+                                                            / static_cast<float> (tailSamples));
+        // Hold the wash for the first 0.3 s, then let it fall away.
+        const float release = juce::jlimit (0.0f, 1.0f, (tailProgress - 0.1875f) / 0.8125f);
+        macro = 1.0f - release;
+        effectiveCrossfader = targetCrossfader;
+    }
+    else
+    {
+        effectiveCrossfader = crossfader.load (std::memory_order_relaxed);
+    }
+
+    const float gainA = equalPowerA (effectiveCrossfader);
+    const float gainB = equalPowerB (effectiveCrossfader);
+
+    for (int index = 0; index < activeDecks; ++index)
+    {
+        deckBus.clear();
+
+        auto& d = decks[static_cast<size_t> (index)];
+        d.render (deckBus, numSamples);
+
+        const float channelGain = (index == 0) ? gainA : (index == 1 ? gainB : 0.0f);
+        if (channelGain <= 0.0f && index != outgoing)
+            continue;
+
+        deckBus.applyGain (channelGain);
+
+        if (index == outgoing && (state == TransitionState::running || state == TransitionState::tailing))
+            rack.process (deckBus, macro, transitionBpm);
+
+        for (int ch = 0; ch < output.getNumChannels(); ++ch)
+        {
+            const int srcCh = juce::jmin (ch, deckBus.getNumChannels() - 1);
+            output.addFrom (ch, offset, deckBus, srcCh, 0, numSamples);
+        }
+    }
+
+    if (state == TransitionState::tailing && tailElapsedSamples >= tailSamples)
+        finishTransition();
+}
+
+void MixEngine::render (juce::AudioBuffer<float>& output, int numSamples) noexcept
+{
+    const juce::ScopedNoDenormals noDenormals;
+
+    output.clear();
+
+    drainCommands();
+
+    if (cancelRequest.exchange (false, std::memory_order_relaxed))
+    {
+        if (state != TransitionState::idle)
+        {
+            rack.reset();
+            state = TransitionState::idle;
+            stateAtomic.store (state, std::memory_order_relaxed);
+            progressAtomic.store (0.0f, std::memory_order_relaxed);
+            outgoing = -1;
+            outgoingAtomic.store (-1, std::memory_order_relaxed);
+        }
+    }
+
+    if (armRequest.exchange (false, std::memory_order_relaxed) && state == TransitionState::idle)
+    {
+        state = TransitionState::armed;
+        stateAtomic.store (state, std::memory_order_relaxed);
+    }
+
+    int offset = 0;
+    int remaining = numSamples;
+
+    while (remaining > 0)
+    {
+        int chunk = remaining;
+
+        if (state == TransitionState::armed)
+        {
+            const double samplesToBeat = samplesUntilNextBeat();
+
+            if (samplesToBeat <= 1.0)
+            {
+                beginTransition (renderedSamples);
+            }
+            else
+            {
+                chunk = static_cast<int> (juce::jmin (static_cast<double> (remaining), std::floor (samplesToBeat)));
+                chunk = std::max (1, chunk);
+            }
+        }
+
+        renderChunk (output, offset, chunk);
+        offset += chunk;
+        remaining -= chunk;
+        renderedSamples += chunk;
+    }
+
+    renderedSamplesAtomic.store (renderedSamples, std::memory_order_relaxed);
+    masterBpmAtomic.store (decks[static_cast<size_t> (chooseMasterDeck())].getBpm(), std::memory_order_relaxed);
+
+    const auto& masterDeck = decks[static_cast<size_t> (chooseMasterDeck())];
+    const double bpm = masterDeck.getBpm();
+    if (bpm > 0.0)
+        beatPositionAtomic.store ((masterDeck.getPositionSeconds() - masterDeck.getFirstBeatSeconds()) * bpm / 60.0,
+                                  std::memory_order_relaxed);
+}
+
+} // namespace blendy

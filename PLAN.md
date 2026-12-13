@@ -83,3 +83,20 @@ Key lock and time-stretching (sync changes pitch, like vinyl varispeed); loops a
 - **Tempo sync by resampling** (varispeed). It is what a turntable does and it is honest about the missing key lock. Time-stretch is M2.
 - **The rack runs on the outgoing deck's post-fader bus** rather than as a master insert, so the filter and echo hit only the track being taken out. The rack's own transport sync is not used: it expects a DAW playhead, and Blendy already owns a sample-accurate beat clock, so the app drives the rack's macro directly.
 - **Beat quantization, not phrase quantization**, for the transition start. Eight bars of phrase awareness is M2.
+
+## M1.1 status (13 December, engine pass 1)
+
+Built and measured on a headless Linux box with the real engine code, the real rack and a synthetic pair of tracks (124 BPM A minor, 128 BPM C major, 24 s each):
+
+- tempo: 124.01 and 128.00 BPM against 124.0 and 128.0 (error 0.009 and 0.001 BPM)
+- analysis time: 0.18 s per 24 s track
+- sync ratio applied to deck B: 0.96882 (124.01 / 128.00)
+- transition start error against the beat grid: **-0.007 ms** (sample-accurate block splitting works)
+- no click at start or end: max sample delta at the boundaries is 2.6% and 1.5% of the track's own baseline delta
+- peak -1.91 dBFS, RMS -17.6 before, -16.1 during, tail present at -17.7 dBFS
+- spectral centroid 268 Hz before the transition, 682 Hz during, so the rack's filter is measurably acting
+
+Open, and not to be claimed as working:
+- **Key detection is wrong on the minor case.** C major now reads C maj 8B, but an A minor triad reads A# maj 6B. The chroma uses spectral-peak picking with parabolic interpolation, which fixed the major case; the minor case still misplaces the tonic. This is the first fix of the next pass.
+- Deck handover still uses a try-lock; the lock-free TrackSlot and retire FIFO from ARCHITECTURE.md are not written yet.
+- No GUI, no device layer, no time-stretch, no stems. Those are the next milestones.

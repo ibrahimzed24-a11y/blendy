@@ -1,0 +1,459 @@
+/**
+    Offline verification harness.
+
+    Loads (or synthesises) two tracks, analyses them, plays them through the real
+    engine, fires one automated transition, renders the result to a WAV file and
+    prints measured numbers as JSON.
+
+    No GUI, no audio device, no network. Runs identically on macOS, Windows and
+    Linux CI.
+*/
+
+#include <juce_audio_formats/juce_audio_formats.h>
+
+#include <cmath>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "Analysis/TrackAnalyzer.h"
+#include "Audio/MixEngine.h"
+
+using namespace blendy;
+
+namespace
+{
+
+constexpr double engineRate = 48000.0;
+constexpr int blockSize = 256;
+
+struct Options
+{
+    bool synthetic = false;
+    juce::String outDir = "selftest-out";
+    juce::StringArray tracks;
+    int beats = 8;
+    double prerollSeconds = 2.0;
+};
+
+Options parseOptions (int argc, char** argv)
+{
+    Options options;
+
+    for (int i = 1; i < argc; ++i)
+    {
+        const juce::String arg (argv[i]);
+
+        if (arg == "--synthetic")
+            options.synthetic = true;
+        else if (arg == "--out" && i + 1 < argc)
+            options.outDir = juce::String (argv[++i]);
+        else if (arg == "--beats" && i + 1 < argc)
+            options.beats = juce::String (argv[++i]).getIntValue();
+        else if (! arg.startsWith ("--"))
+            options.tracks.add (arg);
+    }
+
+    return options;
+}
+
+/** A musically structured test track: kick, hats, bass and a triad pad. */
+juce::AudioBuffer<float> makeSyntheticTrack (double bpm, int rootPitchClass, bool minor,
+                                             double seconds, double sampleRate)
+{
+    const int numSamples = static_cast<int> (seconds * sampleRate);
+    juce::AudioBuffer<float> buffer (2, numSamples);
+    buffer.clear();
+
+    const double beatSeconds = 60.0 / bpm;
+    const int beats = static_cast<int> (seconds / beatSeconds);
+    const double twoPi = juce::MathConstants<double>::twoPi;
+
+    auto pitchToHz = [] (int midi) { return 440.0 * std::pow (2.0, (midi - 69) / 12.0); };
+
+    const int third = minor ? 3 : 4;
+    const int chordNotes[3] = { 48 + rootPitchClass, 48 + rootPitchClass + third, 48 + rootPitchClass + 7 };
+
+    juce::Random random (12345);
+
+    for (int beat = 0; beat < beats; ++beat)
+    {
+        const double startTime = beat * beatSeconds;
+        const int startSample = static_cast<int> (startTime * sampleRate);
+
+        // Kick on every beat.
+        const int kickLength = static_cast<int> (0.16 * sampleRate);
+        for (int i = 0; i < kickLength && startSample + i < numSamples; ++i)
+        {
+            const double t = i / sampleRate;
+            const double env = std::exp (-t * 22.0);
+            const double freq = 55.0 + 70.0 * std::exp (-t * 35.0);
+            const float sample = static_cast<float> (0.85 * env * std::sin (twoPi * freq * t));
+            buffer.addSample (0, startSample + i, sample);
+            buffer.addSample (1, startSample + i, sample);
+        }
+
+        // Hat on the offbeat.
+        const int hatStart = startSample + static_cast<int> (0.5 * beatSeconds * sampleRate);
+        const int hatLength = static_cast<int> (0.04 * sampleRate);
+        for (int i = 0; i < hatLength && hatStart + i < numSamples; ++i)
+        {
+            const double t = i / sampleRate;
+            const float noise = static_cast<float> (random.nextFloat() * 2.0f - 1.0f);
+            const float sample = static_cast<float> (0.12 * std::exp (-t * 90.0) * noise);
+            buffer.addSample (0, hatStart + i, sample);
+            buffer.addSample (1, hatStart + i, sample);
+        }
+
+        // Bass note every beat, root / root / fifth / root pattern.
+        const int bassMidi = chordNotes[(beat % 4 == 2) ? 2 : 0] - 12;
+        const int bassLength = static_cast<int> (beatSeconds * 0.9 * sampleRate);
+        for (int i = 0; i < bassLength && startSample + i < numSamples; ++i)
+        {
+            const double t = i / sampleRate;
+            const double env = std::min (1.0, t * 60.0) * std::exp (-t * 3.0);
+            const float sample = static_cast<float> (0.30 * env * std::sin (twoPi * pitchToHz (bassMidi) * t));
+            buffer.addSample (0, startSample + i, sample);
+            buffer.addSample (1, startSample + i, sample);
+        }
+
+        // Chord pad, one chord per bar.
+        if (beat % 4 == 0)
+        {
+            const int padLength = static_cast<int> (beatSeconds * 4.0 * sampleRate);
+            for (int i = 0; i < padLength && startSample + i < numSamples; ++i)
+            {
+                const double t = i / sampleRate;
+                const double env = std::min (1.0, t * 4.0) * std::min (1.0, (padLength - i) / (0.1 * sampleRate));
+                double sum = 0.0;
+                for (int note : chordNotes)
+                    sum += std::sin (twoPi * pitchToHz (note) * t);
+                const float sample = static_cast<float> (0.06 * env * sum);
+                buffer.addSample (0, startSample + i, sample);
+                buffer.addSample (1, startSample + i, sample * 0.9f);
+            }
+        }
+    }
+
+    buffer.applyGain (0.7f);
+    return buffer;
+}
+
+bool writeWav (const juce::File& file, const juce::AudioBuffer<float>& buffer, double sampleRate)
+{
+    file.deleteFile();
+    juce::WavAudioFormat format;
+    std::unique_ptr<juce::FileOutputStream> stream (file.createOutputStream());
+
+    if (stream == nullptr)
+        return false;
+
+    std::unique_ptr<juce::AudioFormatWriter> writer (
+        format.createWriterFor (stream.get(), sampleRate, static_cast<unsigned int> (buffer.getNumChannels()), 24, {}, 0));
+
+    if (writer == nullptr)
+        return false;
+
+    stream.release();
+    return writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples());
+}
+
+bool loadAudio (const juce::File& file, juce::AudioBuffer<float>& buffer, double& sampleRate)
+{
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+
+    if (reader == nullptr)
+        return false;
+
+    sampleRate = reader->sampleRate;
+    buffer.setSize (2, static_cast<int> (reader->lengthInSamples));
+    buffer.clear();
+    reader->read (&buffer, 0, static_cast<int> (reader->lengthInSamples), 0, true, true);
+    return true;
+}
+
+double maxAbsDelta (const juce::AudioBuffer<float>& buffer, int start, int length)
+{
+    double maxDelta = 0.0;
+    const int end = juce::jmin (buffer.getNumSamples(), start + length);
+
+    for (int i = juce::jmax (1, start); i < end; ++i)
+    {
+        const double delta = std::abs (static_cast<double> (buffer.getSample (0, i))
+                                       - static_cast<double> (buffer.getSample (0, i - 1)));
+        maxDelta = std::max (maxDelta, delta);
+    }
+
+    return maxDelta;
+}
+
+double rmsDb (const juce::AudioBuffer<float>& buffer, int start, int length)
+{
+    const int end = juce::jmin (buffer.getNumSamples(), start + length);
+    if (end <= start)
+        return -120.0;
+
+    double sum = 0.0;
+    for (int i = start; i < end; ++i)
+    {
+        const double s = buffer.getSample (0, i);
+        sum += s * s;
+    }
+
+    const double rms = std::sqrt (sum / static_cast<double> (end - start));
+    return juce::Decibels::gainToDecibels (rms, -120.0);
+}
+
+/** Rough spectral centroid over one window, using a Goertzel-free DFT bin sweep. */
+double spectralCentroid (const juce::AudioBuffer<float>& buffer, int start, int length, double sampleRate)
+{
+    juce::dsp::FFT fft (10);
+    constexpr int fftSize = 1024;
+    std::vector<float> data (2 * fftSize, 0.0f);
+
+    const int offset = juce::jlimit (0, juce::jmax (0, buffer.getNumSamples() - fftSize), start);
+    for (int i = 0; i < fftSize; ++i)
+        data[static_cast<size_t> (i)] = buffer.getSample (0, offset + i)
+                                      * (0.5f - 0.5f * std::cos (2.0f * juce::MathConstants<float>::pi
+                                                                 * static_cast<float> (i) / static_cast<float> (fftSize - 1)));
+
+    fft.performFrequencyOnlyForwardTransform (data.data());
+
+    double weighted = 0.0, total = 0.0;
+    const double binHz = sampleRate / fftSize;
+    for (int bin = 1; bin < fftSize / 2; ++bin)
+    {
+        const double magnitude = data[static_cast<size_t> (bin)];
+        weighted += magnitude * bin * binHz;
+        total += magnitude;
+    }
+
+    juce::ignoreUnused (length);
+    return total > 0.0 ? weighted / total : 0.0;
+}
+
+juce::String jsonEscape (const juce::String& text)
+{
+    return text.replace ("\\", "\\\\").replace ("\"", "\\\"");
+}
+
+} // namespace
+
+int main (int argc, char** argv)
+{
+    const Options options = parseOptions (argc, argv);
+
+    const juce::File outDir = juce::File::getCurrentWorkingDirectory().getChildFile (options.outDir);
+    outDir.createDirectory();
+
+    juce::AudioBuffer<float> trackA, trackB;
+    double rateA = 0.0, rateB = 0.0;
+    TrackInfo infoA, infoB;
+
+    const double trueBpmA = 124.0;
+    const double trueBpmB = 128.0;
+
+    if (options.synthetic)
+    {
+        trackA = makeSyntheticTrack (trueBpmA, 9, true, 24.0, 44100.0);    // A minor
+        trackB = makeSyntheticTrack (trueBpmB, 0, false, 24.0, 48000.0);   // C major
+        rateA = 44100.0;
+        rateB = 48000.0;
+        writeWav (outDir.getChildFile ("synthetic-a.wav"), trackA, rateA);
+        writeWav (outDir.getChildFile ("synthetic-b.wav"), trackB, rateB);
+    }
+    else
+    {
+        if (options.tracks.size() < 2)
+        {
+            std::printf ("{\"error\":\"two track paths required, or --synthetic\"}\n");
+            return 2;
+        }
+
+        const juce::File fileA (options.tracks[0]);
+        const juce::File fileB (options.tracks[1]);
+
+        if (! loadAudio (fileA, trackA, rateA) || ! loadAudio (fileB, trackB, rateB))
+        {
+            std::printf ("{\"error\":\"could not decode one of the tracks\"}\n");
+            return 3;
+        }
+    }
+
+    // ---- analysis -------------------------------------------------------
+    const auto analysisA = TrackAnalyzer::analyse (trackA, rateA);
+    const auto analysisB = TrackAnalyzer::analyse (trackB, rateB);
+
+    infoA.bpm = analysisA.bpm;
+    infoA.bpmConfidence = analysisA.bpmConfidence;
+    infoA.firstBeatSeconds = analysisA.firstBeatSeconds;
+    infoA.key = analysisA.key;
+    infoA.durationSeconds = trackA.getNumSamples() / rateA;
+    infoA.sampleRate = rateA;
+    infoA.numChannels = trackA.getNumChannels();
+    infoA.title = options.synthetic ? "Synthetic A" : juce::File (options.tracks[0]).getFileNameWithoutExtension();
+
+    infoB.bpm = analysisB.bpm;
+    infoB.bpmConfidence = analysisB.bpmConfidence;
+    infoB.firstBeatSeconds = analysisB.firstBeatSeconds;
+    infoB.key = analysisB.key;
+    infoB.durationSeconds = trackB.getNumSamples() / rateB;
+    infoB.sampleRate = rateB;
+    infoB.numChannels = trackB.getNumChannels();
+    infoB.title = options.synthetic ? "Synthetic B" : juce::File (options.tracks[1]).getFileNameWithoutExtension();
+
+    auto makeLoaded = [] (juce::AudioBuffer<float>&& audio, const TrackInfo& info)
+    {
+        auto loaded = std::make_shared<Deck::LoadedTrack>();
+        loaded->audio = std::make_shared<juce::AudioBuffer<float>> (std::move (audio));
+        loaded->info = info;
+        loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+        loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+        return loaded;
+    };
+
+    MixEngine engine;
+    engine.prepare (engineRate, blockSize);
+    engine.deck (0).setTrack (makeLoaded (std::move (trackA), infoA));
+    engine.deck (1).setTrack (makeLoaded (std::move (trackB), infoB));
+
+    engine.setTransitionBeats (options.beats);
+    engine.setRackMode (0);
+    engine.setCrossfader (0.0f);
+
+    // Tempo sync: deck B follows deck A.
+    const double syncRatio = infoA.bpm > 0.0 && infoB.bpm > 0.0 ? infoA.bpm / infoB.bpm : 1.0;
+    engine.deck (1).setRate (syncRatio);
+
+    engine.deck (0).setPlaying (true);
+    engine.deck (1).setPlaying (true);
+
+    // ---- render ---------------------------------------------------------
+    const int prerollSamples = static_cast<int> (options.prerollSeconds * engineRate);
+    const double transitionSeconds = options.beats * 60.0 / juce::jmax (1.0, infoA.bpm);
+    const int totalSamples = prerollSamples
+                           + static_cast<int> ((transitionSeconds + 4.0) * engineRate);
+
+    juce::AudioBuffer<float> capture (2, totalSamples);
+    capture.clear();
+
+    juce::AudioBuffer<float> block (2, blockSize);
+
+    int written = 0;
+    bool armed = false;
+    juce::int64 armPositionSamples = 0;
+
+    while (written < totalSamples)
+    {
+        const int thisBlock = juce::jmin (blockSize, totalSamples - written);
+
+        if (! armed && written >= prerollSamples)
+        {
+            engine.startTransition();
+            armed = true;
+            armPositionSamples = engine.getRenderedSamples();
+        }
+
+        engine.render (block, thisBlock);
+
+        for (int ch = 0; ch < 2; ++ch)
+            capture.copyFrom (ch, written, block, ch, 0, thisBlock);
+
+        written += thisBlock;
+    }
+
+    const auto startSample = engine.getTransitionStartSample();
+
+    // ---- measurements ---------------------------------------------------
+    double peak = 0.0;
+    for (int ch = 0; ch < capture.getNumChannels(); ++ch)
+        peak = std::max (peak, static_cast<double> (capture.getMagnitude (ch, 0, capture.getNumSamples())));
+
+    // Expected start: the next whole beat of deck A after the arm point.
+    double expectedStartSeconds = 0.0;
+    if (infoA.bpm > 0.0)
+    {
+        const double armSeconds = static_cast<double> (armPositionSamples) / engineRate;
+        const double beatSeconds = 60.0 / infoA.bpm;
+        const double beatsAtArm = (armSeconds - infoA.firstBeatSeconds) / beatSeconds;
+        const double nextBeat = std::floor (beatsAtArm) + 1.0;
+        expectedStartSeconds = infoA.firstBeatSeconds + nextBeat * beatSeconds;
+    }
+
+    const double actualStartSeconds = static_cast<double> (startSample) / engineRate;
+    const double startErrorMs = (actualStartSeconds - expectedStartSeconds) * 1000.0;
+
+    const int transitionStartIndex = static_cast<int> (startSample);
+    const int transitionLengthSamples = static_cast<int> (transitionSeconds * engineRate);
+
+    const double baselineDelta = maxAbsDelta (capture, juce::jmax (0, transitionStartIndex - static_cast<int> (engineRate)),
+                                              static_cast<int> (engineRate * 0.5));
+    const double startDelta = maxAbsDelta (capture, juce::jmax (0, transitionStartIndex - 100), 400);
+    const double endDelta = maxAbsDelta (capture, transitionStartIndex + transitionLengthSamples - 200, 400);
+
+    const double centroidBefore = spectralCentroid (capture, juce::jmax (0, transitionStartIndex - static_cast<int> (engineRate * 0.5)),
+                                                   1024, engineRate);
+    const double centroidDuring = spectralCentroid (capture, transitionStartIndex + transitionLengthSamples / 2,
+                                                    1024, engineRate);
+    const double tailRms = rmsDb (capture, transitionStartIndex + transitionLengthSamples,
+                                  static_cast<int> (engineRate * 0.4));
+
+    const juce::File mixFile = outDir.getChildFile ("transition-mix.wav");
+    writeWav (mixFile, capture, engineRate);
+
+    // ---- report ---------------------------------------------------------
+    juce::String json;
+    json << "{\n";
+    json << "  \"synthetic\": " << (options.synthetic ? "true" : "false") << ",\n";
+    json << "  \"tracks\": [\n";
+    auto trackJson = [&] (const TrackInfo& info, const TrackAnalyzer::Result& result, double trueBpm, const char* truthKey)
+    {
+        juce::String s;
+        s << "    {\"title\": \"" << jsonEscape (info.title) << "\", "
+          << "\"bpm\": " << juce::String (info.bpm, 2) << ", "
+          << "\"bpmConfidence\": " << juce::String (info.bpmConfidence, 3) << ", "
+          << "\"trueBpm\": " << juce::String (trueBpm, 1) << ", "
+          << "\"bpmError\": " << juce::String (info.bpm - trueBpm, 3) << ", "
+          << "\"key\": \"" << info.key.name() << "\", "
+          << "\"camelot\": \"" << info.key.camelot() << "\", "
+          << "\"trueKey\": \"" << truthKey << "\", "
+          << "\"firstBeatSeconds\": " << juce::String (info.firstBeatSeconds, 4) << ", "
+          << "\"analysisSeconds\": " << juce::String (result.analysisSeconds, 3) << ", "
+          << "\"durationSeconds\": " << juce::String (info.durationSeconds, 2) << "}";
+        return s;
+    };
+    json << trackJson (infoA, analysisA, trueBpmA, options.synthetic ? "A min" : "unknown") << ",\n";
+    json << trackJson (infoB, analysisB, trueBpmB, options.synthetic ? "C maj" : "unknown") << "\n";
+    json << "  ],\n";
+    json << "  \"syncRatio\": " << juce::String (syncRatio, 5) << ",\n";
+    json << "  \"transition\": {\n";
+    json << "    \"beats\": " << options.beats << ",\n";
+    json << "    \"bpm\": " << juce::String (infoA.bpm, 2) << ",\n";
+    json << "    \"lengthSeconds\": " << juce::String (transitionSeconds, 3) << ",\n";
+    json << "    \"expectedStartSeconds\": " << juce::String (expectedStartSeconds, 4) << ",\n";
+    json << "    \"actualStartSeconds\": " << juce::String (actualStartSeconds, 4) << ",\n";
+    json << "    \"startErrorMs\": " << juce::String (startErrorMs, 3) << ",\n";
+    json << "    \"clickRatioStart\": " << juce::String (baselineDelta > 0.0 ? startDelta / baselineDelta : 0.0, 3) << ",\n";
+    json << "    \"clickRatioEnd\": " << juce::String (baselineDelta > 0.0 ? endDelta / baselineDelta : 0.0, 3) << "\n";
+    json << "  },\n";
+    json << "  \"levels\": {\n";
+    json << "    \"peakDbfs\": " << juce::String (juce::Decibels::gainToDecibels (peak, -120.0), 2) << ",\n";
+    json << "    \"rmsBeforeDb\": " << juce::String (rmsDb (capture, juce::jmax (0, transitionStartIndex - static_cast<int> (engineRate)),
+                                                          static_cast<int> (engineRate * 0.5)), 2) << ",\n";
+    json << "    \"rmsDuringDb\": " << juce::String (rmsDb (capture, transitionStartIndex + transitionLengthSamples / 2,
+                                                          static_cast<int> (engineRate * 0.5)), 2) << ",\n";
+    json << "    \"rmsTailDb\": " << juce::String (tailRms, 2) << "\n";
+    json << "  },\n";
+    json << "  \"spectral\": {\n";
+    json << "    \"centroidBeforeHz\": " << juce::String (centroidBefore, 1) << ",\n";
+    json << "    \"centroidDuringHz\": " << juce::String (centroidDuring, 1) << "\n";
+    json << "  },\n";
+    json << "  \"mixFile\": \"" << jsonEscape (mixFile.getFullPathName()) << "\"\n";
+    json << "}\n";
+
+    std::printf ("%s", json.toRawUTF8());
+    return 0;
+}

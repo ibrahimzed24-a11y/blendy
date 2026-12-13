@@ -10,6 +10,7 @@ if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
 endif()
 
 option(BLENDY_BUILD_APP "Build the Blendy GUI application" ON)
+option(BLENDY_PLAIN_ENGINE_TARGET "Build the harness with plain CMake targets (no juceaide, headless Linux)" OFF)
 
 include(FetchContent)
 FetchContent_Declare(
@@ -18,7 +19,19 @@ FetchContent_Declare(
     GIT_TAG 8.0.4
     GIT_SHALLOW TRUE
 )
-FetchContent_MakeAvailable(JUCE)
+
+# The JUCE CMake helpers build `juceaide`, which needs the GUI stack (X11 on
+# Linux). When only the offline harness is wanted, populate JUCE without adding
+# its project, and compile the audio modules straight into the harness.
+if(BLENDY_PLAIN_ENGINE_TARGET)
+    FetchContent_GetProperties(JUCE)
+    if(NOT juce_POPULATED)
+        FetchContent_Populate(JUCE)
+    endif()
+    set(BLENDY_JUCE_MODULES ${juce_SOURCE_DIR}/modules)
+else()
+    FetchContent_MakeAvailable(JUCE)
+endif()
 
 set(BLENDY_ENGINE_SOURCES
     Source/Analysis/TrackAnalyzer.cpp
@@ -89,27 +102,63 @@ if(BLENDY_BUILD_APP)
 endif()
 
 # ---------------------------------------------------------------------------
-# Offline verification harness (no GUI, no audio device): used by CI and by
-# local measurement runs.
+# Offline verification harness: no GUI, no audio device. CI runs it on macOS;
+# the plain target below runs it on a headless Linux box.
 # ---------------------------------------------------------------------------
-juce_add_console_app(blendy_selftest PRODUCT_NAME "blendy_selftest")
+if(NOT BLENDY_PLAIN_ENGINE_TARGET)
+    juce_add_console_app(blendy_selftest PRODUCT_NAME "blendy_selftest")
 
-target_sources(blendy_selftest PRIVATE
-    Tests/SelfTest.cpp
-    ${BLENDY_ENGINE_SOURCES}
-)
+    target_sources(blendy_selftest PRIVATE
+        Tests/SelfTest.cpp
+        ${BLENDY_ENGINE_SOURCES}
+    )
 
-target_include_directories(blendy_selftest PRIVATE ${BLENDY_ENGINE_INCLUDES})
+    target_include_directories(blendy_selftest PRIVATE ${BLENDY_ENGINE_INCLUDES})
 
-target_compile_definitions(blendy_selftest PRIVATE
-    ${BLENDY_COMMON_DEFINITIONS}
-    JUCE_STANDALONE_APPLICATION=1
-)
+    target_compile_definitions(blendy_selftest PRIVATE
+        ${BLENDY_COMMON_DEFINITIONS}
+        JUCE_STANDALONE_APPLICATION=1
+    )
 
-target_link_libraries(blendy_selftest PRIVATE
-    juce::juce_audio_formats
-    juce::juce_dsp
-PUBLIC
-    juce::juce_recommended_config_flags
-    juce::juce_recommended_warning_flags
-)
+    target_link_libraries(blendy_selftest PRIVATE
+        juce::juce_audio_formats
+        juce::juce_dsp
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+    )
+endif()
+
+if(BLENDY_PLAIN_ENGINE_TARGET)
+    add_executable(blendy_selftest
+        Tests/SelfTest.cpp
+        Tests/CompilationStamp.cpp
+        ${BLENDY_ENGINE_SOURCES}
+        ${BLENDY_JUCE_MODULES}/juce_core/juce_core.cpp
+        ${BLENDY_JUCE_MODULES}/juce_audio_basics/juce_audio_basics.cpp
+        ${BLENDY_JUCE_MODULES}/juce_audio_formats/juce_audio_formats.cpp
+        ${BLENDY_JUCE_MODULES}/juce_dsp/juce_dsp.cpp
+    )
+
+    target_include_directories(blendy_selftest PRIVATE
+        ${BLENDY_ENGINE_INCLUDES}
+        ${BLENDY_JUCE_MODULES}
+    )
+
+    target_compile_definitions(blendy_selftest PRIVATE
+        ${BLENDY_COMMON_DEFINITIONS}
+        JUCE_STANDALONE_APPLICATION=1
+        JUCE_GLOBAL_MODULE_SETTINGS_INCLUDED=1
+        JUCE_MODULE_AVAILABLE_juce_core=1
+        JUCE_MODULE_AVAILABLE_juce_audio_basics=1
+        JUCE_MODULE_AVAILABLE_juce_audio_formats=1
+        JUCE_MODULE_AVAILABLE_juce_dsp=1
+        JUCE_USE_FLAC=1
+        JUCE_USE_OGGVORBIS=1
+        JUCE_USE_MP3AUDIOFORMAT=1
+    )
+
+    if(UNIX AND NOT APPLE)
+        target_link_libraries(blendy_selftest PRIVATE pthread dl m)
+    endif()
+endif()

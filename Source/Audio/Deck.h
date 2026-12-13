@@ -34,6 +34,8 @@ public:
     static constexpr int numEqBands = 3;   // 0 = low shelf, 1 = mid peak, 2 = high shelf
     static constexpr int numPeaks = 1024;
 
+    Deck() = default;
+
     void prepare (double newSampleRate, int maxBlockSize);
     void reset() noexcept;
 

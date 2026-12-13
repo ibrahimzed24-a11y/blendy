@@ -1274,9 +1274,25 @@ void MainComponent::driveAutoMix()
                 return;
             }
 
+            // A deck that holds a track is not necessarily playing it: a load landing
+            // in this moment pauses the deck, and the rack would then run against a
+            // deck that never moves. Wait until it is actually running, and keep
+            // starting it, but do not wait for ever.
+            if (! inDeck.isPlaying())
+                inDeck.setPlaying (true);
+
+            if (inDeck.getPositionSeconds() <= 0.05 && mixWaitTicks < 30)
+            {
+                ++mixWaitTicks;
+                return;
+            }
+
+            mixWaitTicks = 0;
+
             engine.setTransitionBeats (juce::roundToInt (queue.getTransitionBeats()));
             engine.startTransition();
             transitionFired = true;
+            mixWaitTicks = 0;
 
             setStatus ("TRANSITION: " + queue.getTrack (index).title.toUpperCase() + " -> "
                        + queue.getTrack (index + 1).title.toUpperCase()

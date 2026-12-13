@@ -191,6 +191,7 @@ private:
     int soakTransitions = 0;
     int soakFilterSign = 1;
     int lastStallSecond = -100;
+    int mixWaitTicks = 0;
     MixEngine::TransitionState soakLastTransition = MixEngine::TransitionState::idle;
     bool libraryCaptureLoadPending = false;
 

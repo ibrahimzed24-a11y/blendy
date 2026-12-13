@@ -647,6 +647,15 @@ int main (int argc, char** argv)
             if (entry.bpm <= 0.0 || ! entry.key.isValid()
                 || static_cast<int> (entry.overviewMax.size()) != LibraryModel::overviewBuckets)
                 cacheFacts = false;
+
+            // A second candidate must survive the cache, or a reloaded library
+            // would quietly turn two keys back into one.
+            const auto fresh = model.getEntry (i);
+
+            if (fresh.key.isAmbiguous() != entry.key.isAmbiguous()
+                || fresh.key.alternativeRoot != entry.key.alternativeRoot
+                || fresh.key.alternativeIsMinor != entry.key.alternativeIsMinor)
+                cacheFacts = false;
         }
 
         // The scanner thread: the same work, off the message thread.

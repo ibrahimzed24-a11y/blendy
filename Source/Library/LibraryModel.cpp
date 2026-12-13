@@ -320,6 +320,8 @@ juce::var LibraryModel::toVar() const
         object->setProperty ("duration", entry.durationSeconds);
         object->setProperty ("root", entry.key.root);
         object->setProperty ("minor", entry.key.isMinor);
+        object->setProperty ("altRoot", entry.key.alternativeRoot);
+        object->setProperty ("altMinor", entry.key.alternativeIsMinor);
         object->setProperty ("confidence", static_cast<double> (entry.key.confidence));
         object->setProperty ("modified", entry.fileModifiedMs);
         object->setProperty ("size", static_cast<juce::int64> (entry.fileSize));
@@ -390,6 +392,14 @@ void LibraryModel::fromVar (const juce::var& value)
         entry.durationSeconds = static_cast<double> (object->getProperty ("duration"));
         entry.key.root = static_cast<int> (object->getProperty ("root"));
         entry.key.isMinor = static_cast<bool> (object->getProperty ("minor"));
+
+        const auto altRoot = object->getProperty ("altRoot");
+
+        if (! altRoot.isVoid())
+        {
+            entry.key.alternativeRoot = juce::jlimit (-1, 11, static_cast<int> (altRoot));
+            entry.key.alternativeIsMinor = static_cast<bool> (object->getProperty ("altMinor"));
+        }
         entry.key.confidence = static_cast<float> (static_cast<double> (object->getProperty ("confidence")));
         entry.fileModifiedMs = static_cast<double> (object->getProperty ("modified"));
         entry.fileSize = static_cast<juce::int64> (static_cast<double> (object->getProperty ("size")));

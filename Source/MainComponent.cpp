@@ -1239,6 +1239,18 @@ void MainComponent::driveAutoMix()
             (outgoingDeck == 0 ? *deckA : *deckB).setLoopState (false, 0);
         }
 
+        // A track that ran out before its mix-out leaves the queue waiting for a deck
+        // that will never play again, and the set sits in silence with the status line
+        // still promising a transition. Put it back at its mix-out so the transition
+        // fires with audio on both decks instead.
+        const auto duration = outDeck.getDurationSeconds();
+
+        if (! outDeck.isPlaying() && duration > 0.0 && outDeck.getPositionSeconds() >= duration - 0.05)
+        {
+            outDeck.seekSeconds (juce::jlimit (0.0, juce::jmax (0.0, duration - 0.5), plan.startSeconds));
+            outDeck.setPlaying (true);
+        }
+
         // Loading a track leaves the deck stopped, so the queue starts it here.
         // Without this, START loads both decks, marks the queue running, and
         // nothing ever plays.

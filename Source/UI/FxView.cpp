@@ -98,6 +98,15 @@ void FxView::setDelaySeconds (double seconds)
     refreshReadouts();
 }
 
+void FxView::setTempo (double bpm)
+{
+    if (std::abs (bpm - tempo) < 0.05)
+        return;
+
+    tempo = bpm;
+    repaint();
+}
+
 void FxView::refreshReadouts()
 {
     // The division and the time it works out to, so he can see the echo land on the
@@ -122,6 +131,35 @@ void FxView::paint (juce::Graphics& g)
     g.fillRect (bounds.toFloat().withHeight (2.0f));
     g.setColour (colour::lineHairline);
     g.drawRoundedRectangle (bounds.toFloat().reduced (0.5f), metrics::radiusMedium, 1.0f);
+
+    // The right of the panel carries what the knobs are actually doing: the delay in
+    // milliseconds, the tempo it follows, and the tail the fixed feedback gives.
+    auto readout = getLocalBounds().reduced (metrics::space3).removeFromRight (240);
+    readout = readout.withSizeKeepingCentre (readout.getWidth(), 84);
+
+    g.setFont (type::label());
+    g.setColour (colour::textTertiary);
+    g.drawText ("DELAY", readout.removeFromTop (14), juce::Justification::centredLeft, false);
+
+    auto valueRow = readout.removeFromTop (34);
+    const juce::String milliseconds = delaySeconds > 0.0
+                                      ? juce::String (juce::roundToInt (delaySeconds * 1000.0))
+                                      : juce::String ("--");
+
+    g.setFont (type::numericLg());
+    g.setColour (delaySeconds > 0.0 ? colour::textPrimary : colour::textTertiary);
+    g.drawText (milliseconds, valueRow.removeFromLeft (72), juce::Justification::centredLeft, false);
+
+    g.setFont (type::label());
+    g.setColour (colour::textTertiary);
+    g.drawText ("MS", valueRow.removeFromLeft (28), juce::Justification::centredLeft, false);
+
+    const juce::String follows = tempo > 0.0 ? "AT " + juce::String (tempo, 1) + " BPM  TAIL 2.3 S"
+                                             : juce::String ("NO TEMPO YET");
+
+    g.setFont (type::label());
+    g.setColour (colour::textTertiary);
+    g.drawText (follows, readout.removeFromTop (14), juce::Justification::centredLeft, false);
 }
 
 void FxView::resized()
@@ -134,6 +172,10 @@ void FxView::resized()
 
     bounds.removeFromTop (metrics::space3);
 
+    // The knobs sit in the middle of the panel's height rather than at its top, so
+    // the tab does not read as a strip of controls above a void.
+    auto knobRow = bounds.withSizeKeepingCentre (bounds.getWidth(), labelHeight + knobSize + valueHeight);
+
     auto cell = [this] (juce::Rectangle<int> area, juce::Slider& knob, juce::Label& label, juce::Label& value)
     {
         label.setBounds (area.removeFromTop (labelHeight));
@@ -141,9 +183,9 @@ void FxView::resized()
         knob.setBounds (area.withSizeKeepingCentre (knobSize, knobSize));
     };
 
-    cell (bounds.removeFromLeft (cellWidth), divisionKnob, divisionLabel, divisionValue);
-    bounds.removeFromLeft (metrics::space4);
-    cell (bounds.removeFromLeft (cellWidth), mixKnob, mixLabel, mixValue);
+    cell (knobRow.removeFromLeft (cellWidth), divisionKnob, divisionLabel, divisionValue);
+    knobRow.removeFromLeft (metrics::space4);
+    cell (knobRow.removeFromLeft (cellWidth), mixKnob, mixLabel, mixValue);
 }
 
 } // namespace blendy

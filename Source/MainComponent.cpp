@@ -1633,6 +1633,7 @@ void MainComponent::timerCallback()
     panelStatusLabel.setText (panelState, juce::dontSendNotification);
 
     fxView->setDelaySeconds (engine.getEchoDelaySeconds());
+    fxView->setTempo (masterBpm);
 
     deckA->refreshFromDeck();
     deckB->refreshFromDeck();

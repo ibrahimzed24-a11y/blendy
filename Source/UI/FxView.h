@@ -30,6 +30,9 @@ public:
     /** The delay the echo is running at, for the division readout. */
     void setDelaySeconds (double seconds);
 
+    /** The tempo the echo is following, so the readout can name it. */
+    void setTempo (double bpm);
+
     std::function<void (int)> onDivisionChanged;
     std::function<void (float)> onMixChanged;
 
@@ -44,6 +47,7 @@ private:
     int division = 1;
     float mix = 0.0f;
     double delaySeconds = 0.0;
+    double tempo = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (FxView)
 };

@@ -324,3 +324,5 @@ The bottom panel gains a third tab, `FX`, beside `LIBRARY` and `QUEUE`. The tab 
 - `DIVISION` is stepped: `1/4`, `1/8`, `1/8.`, `1/2`. Its readout carries the time it works out to at the current tempo, e.g. `1/8  242 MS`, so the division is visible as a duration and not only as a name.
 - `MIX` runs 0 to 100%. At zero the readout is `color.text.secondary`; above zero it is `color.text.primary`, because a live echo is a state worth seeing.
 - No feedback knob, no on/off switch: mix at zero is off, and that is one control fewer to explain.
+
+**The right of the panel** carries what the knobs are doing rather than empty black: `DELAY` at `type.label` in `color.text.tertiary`, the time in milliseconds at `type.numericLg` in `color.text.primary` (or `--` in `color.text.tertiary` before a track has a tempo), `MS` beside it, and one line under it reading `AT 124.0 BPM  TAIL 2.3 S`. The tail figure is the measured tail at the fixed feedback, so the panel states the effect's shape and not only its settings. The knobs sit vertically centred in the body, level with that block.

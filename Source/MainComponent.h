@@ -43,7 +43,7 @@ public:
     void loadFilesIntoDecks (const juce::StringArray& paths);
 
     /** True once both decks hold an analysed track and no load is running. */
-    bool isReadyForCapture() const;
+    bool isReadyForCapture();
 
 private:
     void timerCallback() override;

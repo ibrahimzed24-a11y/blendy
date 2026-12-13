@@ -395,7 +395,7 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
     }
 }
 
-bool MainComponent::isReadyForCapture() const
+bool MainComponent::isReadyForCapture()
 {
     const bool decksLoaded = engine.deck (0).hasTrack() && engine.deck (1).hasTrack();
     const bool loadA = loadJobA != nullptr && loadJobA->isThreadRunning();

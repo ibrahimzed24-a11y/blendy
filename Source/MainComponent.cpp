@@ -562,8 +562,15 @@ void MainComponent::updateTransitionUi()
     {
         case MixEngine::TransitionState::idle:
             transitionButton.setButtonText ("TRANSITION");
-            transitionStateLabel.setText ("NEXT TRANSITION", juce::dontSendNotification);
-            transitionValueLabel.setText ("IDLE", juce::dontSendNotification);
+            {
+                const int beats = engine.getTransitionBeats();
+                const juce::String modeName = modeBox.getText().isNotEmpty() ? modeBox.getText()
+                                                                             : juce::String ("FILTER WASH");
+                transitionStateLabel.setText (modeName + "  " + juce::String (beats) + " BEATS  "
+                                              + juce::String (beats / 4) + (beats == 4 ? " BAR" : " BARS"),
+                                              juce::dontSendNotification);
+            }
+            transitionValueLabel.setText ("READY", juce::dontSendNotification);
             transitionProgress = 0.0;
             crossfader.setEnabled (true);
             break;

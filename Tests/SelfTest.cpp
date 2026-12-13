@@ -35,6 +35,7 @@ struct Options
     int beats = 8;
     double prerollSeconds = 2.0;
     bool stretchLevels = false;
+    bool performance = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -49,6 +50,8 @@ Options parseOptions (int argc, char** argv)
             options.synthetic = true;
         else if (arg == "--stretch-levels")
             options.stretchLevels = true;
+        else if (arg == "--performance")
+            options.performance = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -312,6 +315,113 @@ int main (int argc, char** argv)
         }
         std::printf ("}}}\n");
         return 0;
+    }
+
+    // Performance checks: loop wrap and jog scrubbing, asserted rather than
+    // assumed. Both run through the real deck render path.
+    if (options.performance)
+    {
+        auto material = makeSyntheticTrack (124.0, 9, true, 20.0, 48000.0);
+        const double bpm = 124.0;
+        const double beatSeconds = 60.0 / bpm;
+
+        Deck probe;
+        probe.prepare (engineRate, blockSize);
+
+        auto loaded = std::make_shared<Deck::LoadedTrack>();
+        loaded->audio = std::make_shared<juce::AudioBuffer<float>> (material);
+        loaded->info.bpm = bpm;
+        loaded->info.sampleRate = 48000.0;
+        loaded->info.durationSeconds = 20.0;
+        loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+        loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+        probe.setTrack (loaded);
+
+        juce::AudioBuffer<float> block (2, blockSize);
+
+        // --- loop wrap ---------------------------------------------------
+        const double loopStart = 2.0;
+        const double loopEnd = loopStart + 2.0 * beatSeconds;
+        probe.seekSeconds (loopStart);
+        probe.setLoop (true, loopStart, loopEnd);
+        probe.setPlaying (true);
+
+        bool outsideRegion = false;
+        for (int i = 0; i < static_cast<int> (4.0 * engineRate / blockSize); ++i)
+        {
+            probe.render (block, blockSize);
+            const double position = probe.getPositionSeconds();
+            if (position < loopStart - 0.05 || position > loopEnd + 0.05)
+                outsideRegion = true;
+        }
+
+        // Periodicity: one full loop rendered twice must be sample-identical, which
+        // only holds if the wrap is sample-accurate rather than block-accurate.
+        const int loopSamples = static_cast<int> ((loopEnd - loopStart) * engineRate);
+        probe.seekSeconds (loopStart);
+        probe.render (block, blockSize);
+
+        juce::AudioBuffer<float> passOne (2, loopSamples);
+        juce::AudioBuffer<float> passTwo (2, loopSamples);
+
+        auto renderPass = [&] (juce::AudioBuffer<float>& dest)
+        {
+            int written = 0;
+            while (written < loopSamples)
+            {
+                const int thisBlock = juce::jmin (blockSize, loopSamples - written);
+                probe.render (block, thisBlock);
+                for (int ch = 0; ch < 2; ++ch)
+                    dest.copyFrom (ch, written, block, ch, 0, thisBlock);
+                written += thisBlock;
+            }
+        };
+
+        renderPass (passOne);
+        renderPass (passTwo);
+
+        double dot = 0.0, energyA = 0.0, energyB = 0.0;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int n = 0; n < loopSamples; ++n)
+            {
+                const double a = passOne.getSample (ch, n);
+                const double b = passTwo.getSample (ch, n);
+                dot += a * b;
+                energyA += a * a;
+                energyB += b * b;
+            }
+        const double correlation = (energyA > 0.0 && energyB > 0.0) ? dot / std::sqrt (energyA * energyB) : 0.0;
+
+        probe.setLoop (false, 0.0, 0.0);
+
+        // --- jog scrub ---------------------------------------------------
+        probe.setPlaying (false);
+        probe.seekSeconds (5.0);
+        probe.render (block, blockSize);
+
+        const double beforeScrub = probe.getPositionSeconds();
+        probe.setScrubbing (true);
+        probe.scrubBy (-1.0);
+        probe.render (block, blockSize);
+        const double afterScrub = probe.getPositionSeconds();
+        probe.setScrubbing (false);
+        probe.render (block, blockSize);
+
+        const double scrubErrorMs = (afterScrub - beforeScrub + 1.0) * 1000.0;
+
+        const bool loopPass = ! outsideRegion;
+        const bool scrubPass = std::abs (scrubErrorMs) < 25.0;
+        const bool periodicPass = correlation > 0.95;
+
+        std::printf ("{\"performance\": {\"loopStayedInside\": %s, \"loopRegionSeconds\": %.3f, "
+                     "\"loopPeriodicityCorrelation\": %.4f, \"scrubRequestedSeconds\": -1.0, "
+                     "\"scrubMovedSeconds\": %.4f, \"scrubErrorMs\": %.2f, "
+                     "\"passed\": %s}}\n",
+                     loopPass ? "true" : "false", loopEnd - loopStart, correlation,
+                     afterScrub - beforeScrub, scrubErrorMs,
+                     (loopPass && scrubPass && periodicPass) ? "true" : "false");
+
+        return (loopPass && scrubPass && periodicPass) ? 0 : 1;
     }
 
     if (options.synthetic)

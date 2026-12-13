@@ -73,7 +73,7 @@ private:
     juce::TextButton loop1 { "1" }, loop2 { "2" }, loop4 { "4" }, loop8 { "8" };
     juce::TextButton loopToggle { "LOOP" };
     std::array<juce::TextButton, Deck::numCuePoints> cuePads;
-    juce::Label loopLabel { {}, "LOOP" };
+    juce::Label loopLabel { {}, "BEATS" };
     juce::Label cueLabel { {}, "CUES" };
 
     juce::Label titleLabel;

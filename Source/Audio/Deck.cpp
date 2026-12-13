@@ -250,11 +250,14 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
     for (int band = 0; band < numEqBands; ++band)
         eqSmoother[band].setTargetValue (eqDb[band].load (std::memory_order_relaxed));
 
-    if (! playing.load (std::memory_order_relaxed))
+    if (! playing.load (std::memory_order_relaxed) && ! isScrubbing)
     {
         gainSmoother.skip (numSamples);
         for (auto& smoother : eqSmoother)
             smoother.skip (numSamples);
+        // A seek while paused must still move the published position, or the UI and
+        // the tests read a stale playhead.
+        publishedPosition.store (positionSamples / sourceRate, std::memory_order_relaxed);
         return;
     }
 
@@ -300,13 +303,20 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
                 right[i] = r;
 
             positionSamples += sourceStep;
+
+            // Wrap inside the sample loop so a loop is sample-accurate and periodic.
+            if (loopActive.load (std::memory_order_relaxed))
+            {
+                const double start = loopStart.load (std::memory_order_relaxed) * sourceRate;
+                const double end = loopEnd.load (std::memory_order_relaxed) * sourceRate;
+                if (end > start + 1.0 && positionSamples >= end)
+                    positionSamples -= (end - start);
+            }
         }
     };
 
     // While the jog is held, the read position follows the wheel and the rate is
     // bypassed, so the audio scrubs with the hand.
-    const double effectiveRate = isScrubbing ? 1.0 : playbackRate;
-    const double scrubStep = isScrubbing ? (scrubDelta * sourceRate) / juce::jmax (1, numSamples) : 0.0;
 
     if (needsStretch && ! isScrubbing)
     {
@@ -331,37 +341,11 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
     }
     else if (isScrubbing)
     {
-        const double savedStep = sourceStep;
-        // Advance by the wheel, not by the clock.
-        for (int i = 0; i < numSamples; ++i)
-        {
-            if (positionSamples >= static_cast<double> (sourceLength - 1))
-            {
-                positionSamples = static_cast<double> (sourceLength - 1);
-                break;
-            }
-
-            const int index = static_cast<int> (positionSamples);
-            const float frac = static_cast<float> (positionSamples - index);
-            const float s0 = source.getSample (0, index);
-            const float s1 = source.getSample (0, index + 1);
-            outL[i] = s0 + (s1 - s0) * frac;
-
-            if (outR != nullptr)
-            {
-                float r = outL[i];
-                if (sourceChannels > 1)
-                {
-                    const float t0 = source.getSample (1, index);
-                    const float t1 = source.getSample (1, index + 1);
-                    r = t0 + (t1 - t0) * frac;
-                }
-                outR[i] = r;
-            }
-
-            positionSamples = juce::jlimit (0.0, static_cast<double> (sourceLength - 1),
-                                            positionSamples + savedStep + scrubStep);
-        }
+        // The wheel moves the playhead by exactly what the hand asked for, then the
+        // block plays from there. A jump-scrub: no pitch change, position exact.
+        positionSamples = juce::jlimit (0.0, static_cast<double> (sourceLength - 1),
+                                        positionSamples + scrubDelta * sourceRate);
+        readSource (numSamples, outL, outR);
     }
     else
     {

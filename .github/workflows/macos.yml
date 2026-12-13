@@ -46,6 +46,8 @@ jobs:
           mkdir -p selftest-out
           "$SELFTEST" --synthetic --out selftest-out | tee selftest.json
           cat selftest.json
+          "$SELFTEST" --performance | tee performance.json
+          "$SELFTEST" --stretch-levels | tee stretch-levels.json
 
       - name: Report the binary's architectures
         run: |
@@ -75,6 +77,8 @@ jobs:
             dist/*.dmg
             dist/SHA256SUMS.txt
             selftest.json
+            performance.json
+            stretch-levels.json
             selftest-out/transition-mix.wav
             capture-1440x900.png
             capture-1180x800.png

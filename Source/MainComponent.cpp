@@ -1083,6 +1083,15 @@ void MainComponent::driveAutoMix()
         if (outDeck.getBpm() <= 0.0)
             return;
 
+        // A loop would keep the deck from ever reaching its mix-out, and the queue
+        // would sit there for the length of the track. The queue takes the loop off
+        // the deck it is driving; he can stop the queue if he wants to loop.
+        if (outDeck.isLoopActive())
+        {
+            outDeck.setLoop (false, 0.0, 0.0);
+            (outgoingDeck == 0 ? *deckA : *deckB).setLoopState (false, 0);
+        }
+
         // Loading a track leaves the deck stopped, so the queue starts it here.
         // Without this, START loads both decks, marks the queue running, and
         // nothing ever plays.

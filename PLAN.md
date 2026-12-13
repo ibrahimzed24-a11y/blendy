@@ -178,6 +178,8 @@ This supersedes the note in M2.0 that the marker was a v2 override. The mechanis
 
 The last row of the queue no longer reports a tempo and key clash against a track that does not exist; it reads `LAST`.
 
+One defect the first marker captures exposed: an active loop on the outgoing deck keeps it from ever reaching its mix-out, so the queue sat at READY with the deck looping and no transition. The queue now takes the loop off the deck it is driving, which is the honest rule, because a queue cannot play a track to its end while a loop holds it.
+
 ## M2.0 Auto-mix queue: the specification
 
 The queue is the feature the product rests on: he loads a run of tracks, presses one control, and Blendy plays them in order, firing the transition rack at a point in each track without him touching anything. Everything below is decided before any code is written, because the three questions it raises decide whether it feels like a DJ or like a shuffle button.

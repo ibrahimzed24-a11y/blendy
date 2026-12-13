@@ -279,3 +279,17 @@ The echo's two knobs live in a third tab of the bottom panel, `LIBRARY / QUEUE /
 `DIVISION` is stepped (`1/4`, `1/8`, `1/8.`, `1/2`) with the delay time in milliseconds under it, and `MIX` runs 0 to 100% in the same cell, label and readout language as the deck knobs. Both write straight to `MixEngine`, which is where the echo lives.
 
 The capture for this build opens the FX tab with the queue running behind it, which is the proof of the state line condition: the rows are not on screen and the queue is still visible.
+
+## M3.4 The reverb: the specification and what is built
+
+The second effect on the FX tab, on the summed master beside the echo and in front of the limiter. Six parallel combs per channel, each damped at 8 kHz, then three Schroeder allpasses in series.
+
+**Controls (two knobs and one readout).** `DECAY` 0.3 s to 8.0 s, default 1.8 s, and `MIX` 0 to 100% where 0 is bit-exact dry. The readout under `DECAY` shows the setting in seconds and the group carries a `TAIL S` readout beside the knobs. The room's shape is fixed: changing it would be a different reverb, not a knob.
+
+**The decay is in seconds, and the harness measures it.** A 0.1 s burst at 1 kHz, then silence; the energy envelope in 10 ms blocks gives the -60 dB crossing. Measured against the knob: 0.8 s reads 0.85, 2.0 s reads 1.77, 6.0 s reads 5.03, all inside the 25% tolerance. The comb feedback carries a single calibration constant of 1.1, because the loop also loses a little to the damping's phase and to summing six combs, and a knob that lies by a third is worse than a knob with a measured correction.
+
+**Two defects the measurements caught.** The first allpass form was not unity-magnitude, and it cost about half the tail at the longest setting; it is now the canonical Schroeder form. And the wet gain was not normalised per comb, so a long decay was several times louder than a short one; each comb is now scaled by (1 - feedback), which makes the wet level independent of the decay.
+
+**Built and measured** (`--reverb`, exit 0): `{"reverb": {"rt60At0p8": 0.85, "rt60At2p0": 1.77, "rt60At6p0": 5.03, "peakAtMaxDecay": 0.0382, "tailPeak": 0.000078, "maxStep": 0.0654, "steppingPeak": 0.5000, "worstDryDifference": 0.00000000, "nsPerSample": 37.1, "decayMatchesKnob": true, "dryAtZeroMix": true, "boundedAndDies": true, "noClick": true, "passed": true}}`.
+
+**Not in it:** no size, damping or pre-delay controls; no reverb on the cue bus; the mix change is smoothed but the decay change is not ramped in the audible sense, only recomputed every 50 ms.

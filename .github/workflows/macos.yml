@@ -56,6 +56,7 @@ jobs:
           "$SELFTEST" --queue | tee queue.json
           "$SELFTEST" --filter | tee filter.json
           "$SELFTEST" --echo | tee echo.json
+          "$SELFTEST" --reverb | tee reverb.json
 
       - name: Report the binary's architectures
         run: |
@@ -95,6 +96,7 @@ jobs:
             queue.json
             filter.json
             echo.json
+            reverb.json
             selftest-out/transition-mix.wav
             capture-1440x900.png
             capture-1180x800.png

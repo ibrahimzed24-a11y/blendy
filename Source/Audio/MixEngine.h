@@ -7,6 +7,7 @@
 
 #include "Audio/Deck.h"
 #include "Audio/DeckEcho.h"
+#include "Audio/MasterReverb.h"
 #include "Audio/MasterLimiter.h"
 #include "Audio/TransitionRack.h"
 
@@ -88,6 +89,12 @@ public:
         return DeckEcho::beatsForDivision (echoDivisionAtomic.load (std::memory_order_relaxed)) * 60.0 / bpm;
     }
 
+    // ---- master reverb ---------------------------------------------------
+    void setReverbDecay (float seconds) noexcept { reverbDecayAtomic.store (seconds, std::memory_order_relaxed); }
+    float getReverbDecay() const noexcept { return reverbDecayAtomic.load (std::memory_order_relaxed); }
+    void setReverbMix (float mix) noexcept { reverbMixAtomic.store (mix, std::memory_order_relaxed); }
+    float getReverbMix() const noexcept { return reverbMixAtomic.load (std::memory_order_relaxed); }
+
     // ---- master limiter -------------------------------------------------
     void setLimiterEnabled (bool on) noexcept { limiter.setEnabled (on); }
     bool isLimiterEnabled() const noexcept { return limiter.isEnabled(); }
@@ -137,6 +144,7 @@ private:
     TransitionRack rack;
     MasterLimiter limiter;
     DeckEcho echo;
+    MasterReverb reverb;
     juce::AudioBuffer<float> scratch;
     juce::AudioBuffer<float> deckBus;
 
@@ -161,6 +169,8 @@ private:
     std::atomic<float> echoMixAtomic { 0.0f };
     std::atomic<int> echoDivisionAtomic { 1 };
     std::atomic<float> echoFeedbackAtomic { 0.45f };
+    std::atomic<float> reverbDecayAtomic { 1.8f };
+    std::atomic<float> reverbMixAtomic { 0.0f };
     std::atomic<double> beatPositionAtomic { 0.0 };
     std::atomic<juce::int64> startSampleAtomic { -1 };
     std::atomic<juce::int64> renderedSamplesAtomic { 0 };

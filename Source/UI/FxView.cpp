@@ -1,6 +1,7 @@
 #include "UI/FxView.h"
 
 #include "Audio/DeckEcho.h"
+#include "Audio/MasterReverb.h"
 #include "UI/Tokens.h"
 
 #include <cmath>
@@ -16,23 +17,54 @@ constexpr int cellWidth = 92;
 constexpr int knobSize = 44;
 constexpr int labelHeight = 12;
 constexpr int valueHeight = 14;
+constexpr int titleHeight = 16;
+constexpr int readoutWidth = 96;
+constexpr int readoutGap = 16;
+constexpr int groupGap = 32;
+constexpr int knobRowHeight = labelHeight + knobSize + valueHeight;
+
+int groupWidth (int knobs, int readouts)
+{
+    return knobs * cellWidth + (knobs - 1) * metrics::space4
+           + (readouts > 0 ? metrics::space6 + readouts * (readoutWidth + readoutGap) - readoutGap : 0);
+}
+
+juce::String percent (float value)
+{
+    return juce::String (juce::roundToInt (value * 100.0f)) + "%";
+}
 } // namespace
 
 FxView::FxView()
 {
-    titleLabel.setText ("ECHO", juce::dontSendNotification);
-    titleLabel.setFont (type::label());
-    titleLabel.setColour (juce::Label::textColourId, colour::textSecondary);
-    addAndMakeVisible (titleLabel);
+    auto setUpKnob = [this] (juce::Slider& knob, juce::Label& label, juce::Label& value,
+                             const juce::String& text, double minimum, double maximum, double interval,
+                             double initial)
+    {
+        knob.setRange (minimum, maximum, interval);
+        knob.setValue (initial, juce::dontSendNotification);
+        knob.setDoubleClickReturnValue (true, initial);
+        addAndMakeVisible (knob);
 
-    captionLabel.setText ("BEAT-SYNCED, ON THE MASTER, BEFORE THE LIMITER", juce::dontSendNotification);
-    captionLabel.setFont (type::label());
-    captionLabel.setColour (juce::Label::textColourId, colour::textTertiary);
-    addAndMakeVisible (captionLabel);
+        label.setText (text, juce::dontSendNotification);
+        label.setFont (type::label());
+        label.setColour (juce::Label::textColourId, colour::textSecondary);
+        label.setJustificationType (juce::Justification::centred);
+        addAndMakeVisible (label);
 
-    divisionKnob.setRange (0.0, DeckEcho::numDivisions - 1.0, 1.0);
-    divisionKnob.setValue (division, juce::dontSendNotification);
-    divisionKnob.setDoubleClickReturnValue (true, 1.0);
+        value.setFont (type::numericSm());
+        value.setColour (juce::Label::textColourId, colour::textSecondary);
+        value.setJustificationType (juce::Justification::centred);
+        addAndMakeVisible (value);
+    };
+
+    setUpKnob (divisionKnob, divisionLabel, divisionValue, "DIVISION",
+               0.0, DeckEcho::numDivisions - 1.0, 1.0, division);
+    setUpKnob (echoMixKnob, echoMixLabel, echoMixValue, "MIX", 0.0, 1.0, 0.01, 0.0);
+    setUpKnob (decayKnob, decayLabel, decayValue, "DECAY",
+               MasterReverb::minDecaySeconds, MasterReverb::maxDecaySeconds, 0.1, decay);
+    setUpKnob (reverbMixKnob, reverbMixLabel, reverbMixValue, "MIX", 0.0, 1.0, 0.01, 0.0);
+
     divisionKnob.onValueChange = [this]
     {
         division = juce::jlimit (0, DeckEcho::numDivisions - 1, juce::roundToInt (divisionKnob.getValue()));
@@ -41,34 +73,33 @@ FxView::FxView()
         if (onDivisionChanged != nullptr)
             onDivisionChanged (division);
     };
-    addAndMakeVisible (divisionKnob);
 
-    mixKnob.setRange (0.0, 1.0, 0.01);
-    mixKnob.setValue (0.0, juce::dontSendNotification);
-    mixKnob.setDoubleClickReturnValue (true, 0.0);
-    mixKnob.onValueChange = [this]
+    echoMixKnob.onValueChange = [this]
     {
-        mix = static_cast<float> (mixKnob.getValue());
+        echoMix = static_cast<float> (echoMixKnob.getValue());
         refreshReadouts();
 
-        if (onMixChanged != nullptr)
-            onMixChanged (mix);
+        if (onEchoMixChanged != nullptr)
+            onEchoMixChanged (echoMix);
     };
-    addAndMakeVisible (mixKnob);
 
-    for (auto* label : { &divisionLabel, &mixLabel, &divisionValue, &mixValue })
+    decayKnob.onValueChange = [this]
     {
-        label->setFont (type::label());
-        label->setColour (juce::Label::textColourId, colour::textSecondary);
-        label->setJustificationType (juce::Justification::centred);
-        addAndMakeVisible (*label);
-    }
+        decay = static_cast<float> (decayKnob.getValue());
+        refreshReadouts();
 
-    divisionLabel.setText ("DIVISION", juce::dontSendNotification);
-    mixLabel.setText ("MIX", juce::dontSendNotification);
+        if (onDecayChanged != nullptr)
+            onDecayChanged (decay);
+    };
 
-    for (auto* label : { &divisionValue, &mixValue })
-        label->setFont (type::numericSm());
+    reverbMixKnob.onValueChange = [this]
+    {
+        reverbMix = static_cast<float> (reverbMixKnob.getValue());
+        refreshReadouts();
+
+        if (onReverbMixChanged != nullptr)
+            onReverbMixChanged (reverbMix);
+    };
 
     refreshReadouts();
 }
@@ -82,10 +113,24 @@ void FxView::setDivision (int index)
     refreshReadouts();
 }
 
-void FxView::setMix (float newMix)
+void FxView::setEchoMix (float newMix)
 {
-    mix = juce::jlimit (0.0f, 1.0f, newMix);
-    mixKnob.setValue (mix, juce::dontSendNotification);
+    echoMix = juce::jlimit (0.0f, 1.0f, newMix);
+    echoMixKnob.setValue (echoMix, juce::dontSendNotification);
+    refreshReadouts();
+}
+
+void FxView::setDecaySeconds (float seconds)
+{
+    decay = juce::jlimit (MasterReverb::minDecaySeconds, MasterReverb::maxDecaySeconds, seconds);
+    decayKnob.setValue (decay, juce::dontSendNotification);
+    refreshReadouts();
+}
+
+void FxView::setReverbMix (float newMix)
+{
+    reverbMix = juce::jlimit (0.0f, 1.0f, newMix);
+    reverbMixKnob.setValue (reverbMix, juce::dontSendNotification);
     refreshReadouts();
 }
 
@@ -109,16 +154,58 @@ void FxView::setTempo (double bpm)
 
 void FxView::refreshReadouts()
 {
-    // The division and the time it works out to, so he can see the echo land on the
-    // beat without counting.
     juce::String divisionText = DeckEcho::divisionName (division);
 
     if (delaySeconds > 0.0)
         divisionText << "  " << juce::String (juce::roundToInt (delaySeconds * 1000.0)) << " MS";
 
     divisionValue.setText (divisionText, juce::dontSendNotification);
-    mixValue.setText (juce::String (juce::roundToInt (mix * 100.0f)) + "%", juce::dontSendNotification);
-    mixValue.setColour (juce::Label::textColourId, mix > 0.0f ? colour::textPrimary : colour::textSecondary);
+    echoMixValue.setText (percent (echoMix), juce::dontSendNotification);
+    echoMixValue.setColour (juce::Label::textColourId, echoMix > 0.0f ? colour::textPrimary : colour::textSecondary);
+
+    decayValue.setText (juce::String (decay, 1) + " S", juce::dontSendNotification);
+    reverbMixValue.setText (percent (reverbMix), juce::dontSendNotification);
+    reverbMixValue.setColour (juce::Label::textColourId,
+                              reverbMix > 0.0f ? colour::textPrimary : colour::textSecondary);
+}
+
+void FxView::paintGroup (juce::Graphics& g, juce::Rectangle<int> area, const juce::String& title,
+                         const juce::String& caption, const juce::StringArray& captions,
+                         const juce::StringArray& values)
+{
+    auto header = area.removeFromTop (titleHeight);
+
+    g.setFont (type::label());
+    g.setColour (colour::textSecondary);
+    g.drawText (title, header.removeFromLeft (62), juce::Justification::centredLeft, false);
+    g.setColour (colour::textTertiary);
+    g.drawText (caption, header, juce::Justification::centredLeft, true);
+
+    // The readouts sit level with the knobs, each a caption over a figure.
+    auto readouts = area.withSizeKeepingCentre (area.getWidth(), 14 + 26)
+                        .withTrimmedLeft (area.getWidth() - (captions.size() * (readoutWidth + readoutGap)
+                                                            - readoutGap));
+
+    for (int i = 0; i < captions.size(); ++i)
+    {
+        auto block = readouts.removeFromLeft (readoutWidth + readoutGap).withTrimmedRight (readoutGap);
+
+        g.setFont (type::label());
+        g.setColour (colour::textTertiary);
+        g.drawText (captions[i], block.removeFromTop (14), juce::Justification::centredLeft, false);
+
+        g.setFont (type::numericLg());
+        g.setColour (values[i] == "--" ? colour::textTertiary : colour::textPrimary);
+        g.drawText (values[i], block, juce::Justification::centredLeft, false);
+
+        if (i < captions.size() - 1)
+        {
+            const float x = static_cast<float> (readouts.getX() - readoutGap / 2);
+            g.setColour (colour::lineHairline);
+            g.fillRect (juce::Rectangle<float> (x, static_cast<float> (area.getY() + metrics::space2),
+                                                1.0f, static_cast<float> (area.getHeight() - metrics::space4)));
+        }
+    }
 }
 
 void FxView::paint (juce::Graphics& g)
@@ -132,72 +219,55 @@ void FxView::paint (juce::Graphics& g)
     g.setColour (colour::lineHairline);
     g.drawRoundedRectangle (bounds.toFloat().reduced (0.5f), metrics::radiusMedium, 1.0f);
 
-    // The rest of the panel carries what the knobs are actually doing, as three
-    // readouts in the same language, so the tab is a control strip and not a void.
     auto body = getLocalBounds().reduced (metrics::space3);
-    auto readouts = body.withTrimmedLeft (2 * cellWidth + metrics::space4 + metrics::space6);
+    const int echoWidth = groupWidth (2, 3);
+    const int reverbWidth = groupWidth (2, 1);
 
-    struct Block { const char* caption; juce::String value; };
-    const Block blocks[3] = {
-        { "DELAY MS", delaySeconds > 0.0 ? juce::String (juce::roundToInt (delaySeconds * 1000.0))
-                                         : juce::String ("--") },
-        { "TEMPO BPM", tempo > 0.0 ? juce::String (tempo, 1) : juce::String ("--") },
-        { "TAIL S", juce::String (2.3, 1) }
-    };
+    auto echoArea = body.removeFromLeft (echoWidth);
+    body.removeFromLeft (groupGap);
 
-    constexpr int blockWidth = 132;
-    const int blockGap = metrics::space5;
-    const int blockHeight = 14 + 26;
+    paintGroup (g, echoArea, "ECHO", "BEAT-SYNCED, BEFORE THE LIMITER",
+                { "DELAY MS", "TEMPO BPM", "TAIL S" },
+                { delaySeconds > 0.0 ? juce::String (juce::roundToInt (delaySeconds * 1000.0)) : juce::String ("--"),
+                  tempo > 0.0 ? juce::String (tempo, 1) : juce::String ("--"),
+                  juce::String (2.3, 1) });
 
-    for (int i = 0; i < 3; ++i)
-    {
-        auto block = juce::Rectangle<int> (readouts.getX() + i * (blockWidth + blockGap),
-                                           readouts.getY() + (readouts.getHeight() - blockHeight) / 2,
-                                           blockWidth, blockHeight);
-
-        g.setFont (type::label());
-        g.setColour (colour::textTertiary);
-        g.drawText (blocks[i].caption, block.removeFromTop (14), juce::Justification::centredLeft, false);
-
-        g.setFont (type::numericLg());
-        g.setColour (blocks[i].value == "--" ? colour::textTertiary : colour::textPrimary);
-        g.drawText (blocks[i].value, block, juce::Justification::centredLeft, false);
-
-        if (i < 2)
-        {
-            const float x = static_cast<float> (readouts.getX() + (i + 1) * (blockWidth + blockGap)
-                                                - blockGap / 2);
-            g.setColour (colour::lineHairline);
-            g.fillRect (juce::Rectangle<float> (x, static_cast<float> (readouts.getY() + metrics::space3),
-                                                1.0f, static_cast<float> (readouts.getHeight() - metrics::space3 * 2)));
-        }
-    }
+    paintGroup (g, body.removeFromLeft (juce::jmax (reverbWidth, body.getWidth())), "REVERB",
+                "ON THE MASTER", { "TAIL S" }, { juce::String (decay, 1) });
 }
 
 void FxView::resized()
 {
-    auto bounds = getLocalBounds().reduced (metrics::space3);
+    auto body = getLocalBounds().reduced (metrics::space3);
+    const int echoWidth = groupWidth (2, 3);
+    const int reverbWidth = groupWidth (2, 1);
 
-    auto titleRow = bounds.removeFromTop (16);
-    titleLabel.setBounds (titleRow.removeFromLeft (60));
-    captionLabel.setBounds (titleRow);
+    auto echoArea = body.removeFromLeft (echoWidth);
+    body.removeFromLeft (groupGap);
+    auto reverbArea = body.removeFromLeft (juce::jmax (reverbWidth, body.getWidth()));
 
-    bounds.removeFromTop (metrics::space3);
-
-    // The knobs sit in the middle of the panel's height rather than at its top, so
-    // the tab does not read as a strip of controls above a void.
-    auto knobRow = bounds.withSizeKeepingCentre (bounds.getWidth(), labelHeight + knobSize + valueHeight);
-
-    auto cell = [this] (juce::Rectangle<int> area, juce::Slider& knob, juce::Label& label, juce::Label& value)
+    auto placeKnobs = [this] (juce::Rectangle<int> area, juce::Slider& first, juce::Label& firstLabel,
+                              juce::Label& firstValue, juce::Slider& second, juce::Label& secondLabel,
+                              juce::Label& secondValue)
     {
-        label.setBounds (area.removeFromTop (labelHeight));
-        value.setBounds (area.removeFromBottom (valueHeight));
-        knob.setBounds (area.withSizeKeepingCentre (knobSize, knobSize));
+        area.removeFromTop (titleHeight);
+        auto row = area.withSizeKeepingCentre (area.getWidth(), knobRowHeight);
+
+        auto cell = [this] (juce::Rectangle<int> cellArea, juce::Slider& knob, juce::Label& label,
+                            juce::Label& value)
+        {
+            label.setBounds (cellArea.removeFromTop (labelHeight));
+            value.setBounds (cellArea.removeFromBottom (valueHeight));
+            knob.setBounds (cellArea.withSizeKeepingCentre (knobSize, knobSize));
+        };
+
+        cell (row.removeFromLeft (cellWidth), first, firstLabel, firstValue);
+        row.removeFromLeft (metrics::space4);
+        cell (row.removeFromLeft (cellWidth), second, secondLabel, secondValue);
     };
 
-    cell (knobRow.removeFromLeft (cellWidth), divisionKnob, divisionLabel, divisionValue);
-    knobRow.removeFromLeft (metrics::space4);
-    cell (knobRow.removeFromLeft (cellWidth), mixKnob, mixLabel, mixValue);
+    placeKnobs (echoArea, divisionKnob, divisionLabel, divisionValue, echoMixKnob, echoMixLabel, echoMixValue);
+    placeKnobs (reverbArea, decayKnob, decayLabel, decayValue, reverbMixKnob, reverbMixLabel, reverbMixValue);
 }
 
 } // namespace blendy

@@ -8,11 +8,11 @@ namespace blendy
 {
 
 /**
-    The FX tab: the master echo's two controls, in the same cell, label and
+    The FX tab: the master echo and the master reverb, in the same cell, label and
     readout language as the deck knobs.
 
-    It draws the settings and nothing else. The echo itself is in DeckEcho, on the
-    summed master in front of the limiter, so the harness can test it without a
+    It draws the settings and nothing else. Both effects live in the engine, on the
+    summed master in front of the limiter, so the harness can measure them without a
     window.
 */
 class FxView final : public juce::Component
@@ -25,27 +25,37 @@ public:
     void resized() override;
 
     void setDivision (int index);
-    void setMix (float mix);
+    void setEchoMix (float mix);
+    void setDecaySeconds (float seconds);
+    void setReverbMix (float mix);
 
-    /** The delay the echo is running at, for the division readout. */
+    /** The delay the echo is running at, and the tempo it follows. */
     void setDelaySeconds (double seconds);
-
-    /** The tempo the echo is following, so the readout can name it. */
     void setTempo (double bpm);
 
     std::function<void (int)> onDivisionChanged;
-    std::function<void (float)> onMixChanged;
+    std::function<void (float)> onEchoMixChanged;
+    std::function<void (float)> onDecayChanged;
+    std::function<void (float)> onReverbMixChanged;
 
 private:
     void refreshReadouts();
+    void paintGroup (juce::Graphics& g, juce::Rectangle<int> area, const juce::String& title,
+                     const juce::String& caption, const juce::StringArray& captions,
+                     const juce::StringArray& values);
 
     juce::Slider divisionKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
-    juce::Slider mixKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
-    juce::Label divisionLabel, divisionValue, mixLabel, mixValue;
-    juce::Label titleLabel, captionLabel;
+    juce::Slider echoMixKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+    juce::Slider decayKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+    juce::Slider reverbMixKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+
+    juce::Label divisionLabel, divisionValue, echoMixLabel, echoMixValue;
+    juce::Label decayLabel, decayValue, reverbMixLabel, reverbMixValue;
 
     int division = 1;
-    float mix = 0.0f;
+    float echoMix = 0.0f;
+    float decay = 1.8f;
+    float reverbMix = 0.0f;
     double delaySeconds = 0.0;
     double tempo = 0.0;
 

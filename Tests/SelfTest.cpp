@@ -47,6 +47,7 @@ struct Options
     bool queue = false;
     bool filter = false;
     bool echo = false;
+    bool reverb = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -79,6 +80,8 @@ Options parseOptions (int argc, char** argv)
             options.filter = true;
         else if (arg == "--echo")
             options.echo = true;
+        else if (arg == "--reverb")
+            options.reverb = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -435,6 +438,220 @@ int main (int argc, char** argv)
                      advanceThree ? "true" : "false", stopsAtEnd ? "true" : "false",
                      reordered ? "true" : "false", removed ? "true" : "false",
                      markerUsed ? "true" : "false", markerByPath ? "true" : "false",
+                     passed ? "true" : "false");
+
+        return passed ? 0 : 1;
+    }
+
+    // The master reverb: the decay knob is in seconds, so the harness measures the
+    // tail and checks it against the knob rather than trusting the topology.
+    if (options.reverb)
+    {
+        constexpr double rate = 48000.0;
+
+        // A 0.1 s burst at 1 kHz, then silence: the decay slope is measured on a
+        // mid-frequency signal, which is the decay a listener hears, rather than on
+        // a broadband impulse where the damped top end pulls the number down.
+        auto measureRt60 = [rate] (float decaySeconds, double windowSeconds)
+        {
+            MasterReverb unit;
+            unit.prepare (rate);
+            unit.setDecaySeconds (decaySeconds);
+            unit.setMix (1.0f);
+            unit.reset();
+
+            const int burstSamples = static_cast<int> (0.1 * rate);
+            const int samples = static_cast<int> (rate * windowSeconds);
+            std::vector<float> response (static_cast<size_t> (samples), 0.0f);
+
+            for (int i = 0; i < samples; ++i)
+            {
+                float left = i < burstSamples
+                             ? static_cast<float> (0.5 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate))
+                             : 0.0f;
+                float right = left;
+
+                unit.processSample (left, right);
+                response[static_cast<size_t> (i)] = left;
+            }
+
+            const int blockSize = static_cast<int> (0.01 * rate);
+            std::vector<double> energy;
+
+            for (int start = 0; start + blockSize <= samples; start += blockSize)
+            {
+                double sum = 0.0;
+
+                for (int i = start; i < start + blockSize; ++i)
+                    sum += static_cast<double> (response[static_cast<size_t> (i)])
+                           * response[static_cast<size_t> (i)];
+
+                energy.push_back (10.0 * std::log10 (sum / blockSize + 1.0e-30));
+            }
+
+            // The decay starts where the burst ends.
+            const size_t burstBlocks = static_cast<size_t> (burstSamples / blockSize);
+
+            if (burstBlocks + 1 >= energy.size())
+                return -1.0;
+
+            const auto peakBlock = std::max_element (energy.begin() + static_cast<long> (burstBlocks),
+                                                     energy.end());
+            const double peak = *peakBlock;
+            const double target = peak - 60.0;
+            const size_t peakIndex = static_cast<size_t> (std::distance (energy.begin(), peakBlock));
+
+            for (size_t i = peakIndex + 1; i < energy.size(); ++i)
+            {
+                if (energy[i] <= target)
+                {
+                    const double previous = energy[i - 1];
+                    const double span = previous - energy[i];
+                    const double fraction = span > 0.0 ? (previous - target) / span : 1.0;
+                    const double crossing = (static_cast<double> (i - 1) + fraction) * 0.01;
+
+                    return crossing - static_cast<double> (peakIndex) * 0.01;
+                }
+            }
+
+            return -1.0;
+        };
+
+        const double measuredShort = measureRt60 (0.8f, 8.0);
+        const double measuredMedium = measureRt60 (2.0f, 12.0);
+        const double measuredLong = measureRt60 (6.0f, 20.0);
+
+        // Within 25% of the knob, which is as close as a comb room gets without
+        // tuning its own lengths per setting.
+        auto within = [] (double measured, double asked)
+        {
+            return measured > 0.0 && std::abs (measured - asked) <= asked * 0.25;
+        };
+
+        const bool decayMatchesKnob = within (measuredShort, 0.8) && within (measuredMedium, 2.0)
+                                      && within (measuredLong, 6.0);
+
+        // Dry at zero mix, sample for sample.
+        MasterReverb dry;
+        dry.prepare (rate);
+        dry.setDecaySeconds (2.0f);
+        dry.setMix (0.0f);
+        dry.reset();
+
+        float worstDryDifference = 0.0f;
+        for (int i = 0; i < 9600; ++i)
+        {
+            const auto value = static_cast<float> (0.5 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate));
+            float left = value;
+            float right = value;
+
+            dry.processSample (left, right);
+            worstDryDifference = juce::jmax (worstDryDifference, std::abs (left - value));
+        }
+
+        const bool dryAtZeroMix = worstDryDifference < 1.0e-7f;
+
+        // Full-scale input at the longest decay: bounded, finite, and it dies.
+        MasterReverb loud;
+        loud.prepare (rate);
+        loud.setDecaySeconds (MasterReverb::maxDecaySeconds);
+        loud.setMix (1.0f);
+        loud.reset();
+
+        float peak = 0.0f;
+        bool finite = true;
+        const int feedSamples = static_cast<int> (rate) * 2;
+        const int tailSamples = static_cast<int> (rate) * 12;
+        float tailPeak = 0.0f;
+
+        for (int i = 0; i < feedSamples + tailSamples; ++i)
+        {
+            const auto value = i < feedSamples
+                               ? static_cast<float> (0.9 * std::sin (juce::MathConstants<double>::twoPi * 220.0 * i / rate))
+                               : 0.0f;
+
+            float left = value;
+            float right = value;
+
+            loud.processSample (left, right);
+
+            if (! std::isfinite (left) || ! std::isfinite (right))
+                finite = false;
+
+            peak = juce::jmax (peak, std::abs (left), std::abs (right));
+
+            if (i >= feedSamples + static_cast<int> (rate) * 11)
+                tailPeak = juce::jmax (tailPeak, std::abs (left));
+        }
+
+        const bool boundedAndDies = finite && peak < 2.0f && tailPeak < 1.0e-3f;
+
+        // A mix change does not click.
+        MasterReverb stepping;
+        stepping.prepare (rate);
+        stepping.setDecaySeconds (1.5f);
+        stepping.setMix (0.0f);
+        stepping.reset();
+
+        float maxStep = 0.0f;
+        float previous = 0.0f;
+        bool firstSample = true;
+        float steppingPeak = 0.0f;
+
+        for (int i = 0; i < static_cast<int> (rate) * 3; ++i)
+        {
+            if (i == static_cast<int> (rate))
+                stepping.setMix (0.6f);
+
+            const auto value = static_cast<float> (0.5 * std::sin (juce::MathConstants<double>::twoPi * 1000.0 * i / rate));
+            float left = value;
+            float right = value;
+
+            stepping.processSample (left, right);
+
+            if (! firstSample)
+                maxStep = juce::jmax (maxStep, std::abs (left - previous));
+
+            steppingPeak = juce::jmax (steppingPeak, std::abs (left));
+            previous = left;
+            firstSample = false;
+        }
+
+        const bool noClick = maxStep < 0.2f && steppingPeak > 0.1f;
+
+        // Cost per sample.
+        MasterReverb timing;
+        timing.prepare (rate);
+        timing.setDecaySeconds (2.0f);
+        timing.setMix (0.4f);
+        timing.reset();
+
+        const auto startTicks = juce::Time::getHighResolutionTicks();
+        const int timedSamples = static_cast<int> (rate) * 2;
+
+        for (int i = 0; i < timedSamples; ++i)
+        {
+            const auto value = static_cast<float> (std::sin (juce::MathConstants<double>::twoPi * 440.0 * i / rate));
+            float left = value;
+            float right = value;
+
+            timing.processSample (left, right);
+        }
+
+        const auto elapsed = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - startTicks);
+        const double nsPerSample = elapsed * 1.0e9 / timedSamples;
+
+        const bool passed = decayMatchesKnob && dryAtZeroMix && boundedAndDies && noClick;
+
+        std::printf ("{\"reverb\": {\"rt60At0p8\": %.2f, \"rt60At2p0\": %.2f, \"rt60At6p0\": %.2f, "
+                     "\"peakAtMaxDecay\": %.4f, \"tailPeak\": %.6f, \"maxStep\": %.4f, "
+                     "\"steppingPeak\": %.4f, \"worstDryDifference\": %.8f, \"nsPerSample\": %.1f, "
+                     "\"decayMatchesKnob\": %s, \"dryAtZeroMix\": %s, \"boundedAndDies\": %s, "
+                     "\"noClick\": %s, \"passed\": %s}}\n",
+                     measuredShort, measuredMedium, measuredLong, peak, tailPeak, maxStep, steppingPeak,
+                     worstDryDifference, nsPerSample,
+                     decayMatchesKnob ? "true" : "false", dryAtZeroMix ? "true" : "false",
+                     boundedAndDies ? "true" : "false", noClick ? "true" : "false",
                      passed ? "true" : "false");
 
         return passed ? 0 : 1;

@@ -474,9 +474,13 @@ MainComponent::MainComponent()
     addChildComponent (*fxView);
 
     fxView->setDivision (engine.getEchoDivision());
-    fxView->setMix (engine.getEchoMix());
+    fxView->setEchoMix (engine.getEchoMix());
+    fxView->setDecaySeconds (engine.getReverbDecay());
+    fxView->setReverbMix (engine.getReverbMix());
     fxView->onDivisionChanged = [this] (int division) { engine.setEchoDivision (division); };
-    fxView->onMixChanged = [this] (float mix) { engine.setEchoMix (mix); };
+    fxView->onEchoMixChanged = [this] (float mix) { engine.setEchoMix (mix); };
+    fxView->onDecayChanged = [this] (float seconds) { engine.setReverbDecay (seconds); };
+    fxView->onReverbMixChanged = [this] (float mix) { engine.setReverbMix (mix); };
 
     // The panel's own state line, so the queue is still readable while another tab
     // is open.
@@ -1457,8 +1461,12 @@ void MainComponent::stageQueueForCapture()
     // goes after startAutoMix, which opens the queue tab itself.
     engine.setEchoDivision (1);
     engine.setEchoMix (0.35f);
+    engine.setReverbDecay (1.8f);
+    engine.setReverbMix (0.25f);
     fxView->setDivision (1);
-    fxView->setMix (0.35f);
+    fxView->setEchoMix (0.35f);
+    fxView->setDecaySeconds (1.8f);
+    fxView->setReverbMix (0.25f);
     showTab (2);
 
     // The decks are still loading here, so the seek waits until the outgoing deck

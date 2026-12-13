@@ -29,6 +29,7 @@ void MixEngine::prepare (double newSampleRate, int maxBlockSize)
     rack.prepare (sampleRate, blockSize);
     limiter.prepare (sampleRate);
     echo.prepare (sampleRate);
+    reverb.prepare (sampleRate);
 
     scratch.setSize (2, blockSize, false, true, true);
     deckBus.setSize (2, blockSize, false, true, true);
@@ -435,6 +436,9 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
     echo.setDivision (echoDivisionAtomic.load (std::memory_order_relaxed));
     echo.setFeedback (echoFeedbackAtomic.load (std::memory_order_relaxed));
 
+    reverb.setDecaySeconds (reverbDecayAtomic.load (std::memory_order_relaxed));
+    reverb.setMix (reverbMixAtomic.load (std::memory_order_relaxed));
+
     if (output.getNumChannels() > 0)
     {
         float* left = output.getWritePointer (0);
@@ -446,6 +450,7 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
             float r = right != nullptr ? right[i] : l;
 
             echo.processSample (l, r);
+            reverb.processSample (l, r);
 
             left[i] = l;
             if (right != nullptr)

@@ -34,6 +34,8 @@ public:
 private:
     MixEngine& engine;
     juce::AudioBuffer<float> buffer;
+    juce::AudioBuffer<float> cue;
+    juce::AudioBuffer<float> phones;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MixEngineSource)
 };
@@ -105,6 +107,8 @@ private:
     juce::AudioDeviceManager deviceManager;
     juce::AudioSourcePlayer sourcePlayer;
     std::unique_ptr<MixEngineSource> engineSource;
+    juce::AudioBuffer<float> cueBuffer;
+    juce::AudioBuffer<float> phonesBuffer;
 
     std::unique_ptr<DeckView> deckA;
     std::unique_ptr<DeckView> deckB;
@@ -120,6 +124,11 @@ private:
     juce::TextButton beats16 { "16" };
     juce::ComboBox modeBox;
     juce::Slider crossfader { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
+    juce::Slider cueMixSlider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+    juce::Slider phonesSlider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+    juce::TextButton splitButton { "SPLIT" };
+    juce::Label cueMixLabel { {}, "CUE MIX" };
+    juce::Label phonesLabel { {}, "PHONES" };
 
     juce::Label wordmark;
     juce::Label masterBpmLabel;

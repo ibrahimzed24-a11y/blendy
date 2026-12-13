@@ -47,6 +47,18 @@ public:
     // ---- message thread -------------------------------------------------
     void pushCommand (const Command& command) noexcept;
     void setCrossfader (float position) noexcept;
+
+    // ---- cue (PFL) ------------------------------------------------------
+    void setDeckCue (int deck, bool on) noexcept;
+    bool isDeckCue (int deck) const noexcept;
+    void setCueMix (float mix) noexcept;            // 0 = cue only, 1 = master only
+    float getCueMix() const noexcept { return cueMixAtomic.load (std::memory_order_relaxed); }
+    void setPhonesLevelDb (float db) noexcept;
+    float getPhonesLevelDb() const noexcept { return phonesDbAtomic.load (std::memory_order_relaxed); }
+    void setSplitOutput (bool on) noexcept { splitAtomic.store (on, std::memory_order_relaxed); }
+    bool isSplitOutput() const noexcept { return splitAtomic.load (std::memory_order_relaxed); }
+    float getMasterPeak() const noexcept { return masterPeakAtomic.load (std::memory_order_relaxed); }
+    float getCuePeak() const noexcept { return cuePeakAtomic.load (std::memory_order_relaxed); }
     void setTransitionBeats (int beats) noexcept;
     void setRackMode (int mode) noexcept;
     void startTransition() noexcept;
@@ -67,13 +79,24 @@ public:
     // ---- audio thread ---------------------------------------------------
     void render (juce::AudioBuffer<float>& output, int numSamples) noexcept;
 
+    /** Master plus the headphone bus, which is what the device needs. */
+    void render (juce::AudioBuffer<float>& master, juce::AudioBuffer<float>& cue, int numSamples) noexcept;
+
+    /** Builds the headphone pair from the master and cue buses: with split on,
+        master goes left and the cue mix right, for a machine with one stereo
+        output and no second interface. */
+    static void routePhones (const juce::AudioBuffer<float>& master, const juce::AudioBuffer<float>& cue,
+                             juce::AudioBuffer<float>& phones, float cueMix, float phonesGain,
+                             bool split, int numSamples) noexcept;
+
 private:
     void drainCommands() noexcept;
     void beginTransition (juce::int64 sampleIndex) noexcept;
     void finishTransition() noexcept;
     int chooseMasterDeck() const noexcept;
     double samplesUntilNextBeat() const noexcept;
-    void renderChunk (juce::AudioBuffer<float>& output, int offset, int numSamples) noexcept;
+    void renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer<float>* cue,
+                      int offset, int numSamples) noexcept;
 
     std::array<Deck, maxDecks> decks;
     TransitionRack rack;
@@ -85,6 +108,13 @@ private:
     int blockSize = 256;
 
     std::atomic<float> crossfader { 0.0f };
+    std::atomic<bool> cueEnabled[maxDecks] { { false }, { false }, { false }, { false } };
+    std::atomic<float> cueMixAtomic { 0.0f };
+    std::atomic<float> phonesDbAtomic { 0.0f };
+    std::atomic<bool> splitAtomic { true };
+    std::atomic<float> masterPeakAtomic { 0.0f };
+    std::atomic<float> cuePeakAtomic { 0.0f };
+    juce::AudioBuffer<float> cueScratch;
     std::atomic<int> beatsAtomic { 8 };
     std::atomic<int> rackModeAtomic { 0 };
     std::atomic<TransitionState> stateAtomic { TransitionState::idle };

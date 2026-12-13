@@ -47,6 +47,14 @@ public:
     void setPlaying (bool shouldPlay) noexcept;
     void setRate (double newRate) noexcept;
     void setGainDb (float db) noexcept;
+
+    /** Trim in front of the EQ, so a quiet file can be lifted without moving the
+        channel fader. */
+    void setTrimDb (float db) noexcept;
+    float getTrimDb() const noexcept { return trimDb.load (std::memory_order_relaxed); }
+
+    /** Peak of this block's output, for the deck meter. */
+    float getPeakLevel() const noexcept { return publishedPeak.load (std::memory_order_relaxed); }
     void setEqDb (int band, float db) noexcept;
     void seekSeconds (double seconds) noexcept;
     void nudgeSeconds (double delta) noexcept;
@@ -98,6 +106,8 @@ private:
     std::atomic<bool> playing { false };
     std::atomic<double> rate { 1.0 };
     std::atomic<float> gainDb { 0.0f };
+    std::atomic<float> trimDb { 0.0f };
+    std::atomic<float> publishedPeak { 0.0f };
     std::atomic<float> eqDb[numEqBands] { { 0.0f }, { 0.0f }, { 0.0f } };
     std::atomic<double> publishedPosition { 0.0 };
     std::atomic<double> publishedBpm { 0.0 };
@@ -119,6 +129,7 @@ private:
     juce::AudioBuffer<float> stretchOutput;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gainSmoother;
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> trimSmoother;
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> eqSmoother[numEqBands];
     juce::dsp::IIR::Filter<float> eqFilters[numEqBands][2];
     float lastCoefficientGainDb[numEqBands] { -1000.0f, -1000.0f, -1000.0f };

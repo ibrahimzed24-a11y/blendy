@@ -18,6 +18,11 @@ juce::String kindId (MidiTargetKind kind)
         case MidiTargetKind::cueTrigger: return "cue";
         case MidiTargetKind::loopToggle: return "loop";
         case MidiTargetKind::hotCue:     return "hotCue";
+        case MidiTargetKind::pfl:        return "pfl";
+        case MidiTargetKind::trim:       return "trim";
+        case MidiTargetKind::cueMix:     return "cueMix";
+        case MidiTargetKind::phonesLevel: return "phonesLevel";
+        case MidiTargetKind::splitOutput: return "split";
         case MidiTargetKind::none:       break;
     }
 
@@ -35,6 +40,11 @@ MidiTargetKind kindFromId (const juce::String& id)
     if (id == "cue")        return MidiTargetKind::cueTrigger;
     if (id == "loop")       return MidiTargetKind::loopToggle;
     if (id == "hotCue")     return MidiTargetKind::hotCue;
+    if (id == "pfl")        return MidiTargetKind::pfl;
+    if (id == "trim")       return MidiTargetKind::trim;
+    if (id == "cueMix")     return MidiTargetKind::cueMix;
+    if (id == "phonesLevel") return MidiTargetKind::phonesLevel;
+    if (id == "split")      return MidiTargetKind::splitOutput;
     return MidiTargetKind::none;
 }
 
@@ -60,6 +70,11 @@ juce::String MidiTarget::name() const
         case MidiTargetKind::cueTrigger: return "DECK " + deckLetter (deck) + " CUE";
         case MidiTargetKind::loopToggle: return "DECK " + deckLetter (deck) + " LOOP";
         case MidiTargetKind::hotCue:     return "DECK " + deckLetter (deck) + " HOT CUE " + juce::String (index + 1);
+        case MidiTargetKind::pfl:        return "DECK " + deckLetter (deck) + " PFL";
+        case MidiTargetKind::trim:       return "DECK " + deckLetter (deck) + " TRIM";
+        case MidiTargetKind::cueMix:     return "CUE MIX";
+        case MidiTargetKind::phonesLevel: return "PHONES";
+        case MidiTargetKind::splitOutput: return "SPLIT";
         case MidiTargetKind::none:       break;
     }
 
@@ -70,6 +85,10 @@ juce::String MidiTarget::id() const
 {
     if (kind == MidiTargetKind::crossfader)
         return "crossfader";
+
+    if (kind == MidiTargetKind::cueMix || kind == MidiTargetKind::phonesLevel
+        || kind == MidiTargetKind::splitOutput)
+        return kindId (kind);
 
     if (kind == MidiTargetKind::none)
         return "none";

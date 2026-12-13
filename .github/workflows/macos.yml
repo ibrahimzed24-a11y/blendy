@@ -51,6 +51,7 @@ jobs:
           "$SELFTEST" --library | tee library.json
           "$SELFTEST" --midi | tee midi.json
           "$SELFTEST" --record | tee record.json
+          "$SELFTEST" --cue | tee cue.json
 
       - name: Report the binary's architectures
         run: |
@@ -85,6 +86,7 @@ jobs:
             library.json
             midi.json
             record.json
+            cue.json
             selftest-out/transition-mix.wav
             capture-1440x900.png
             capture-1180x800.png

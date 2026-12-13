@@ -9,6 +9,7 @@
 
 #include "Audio/Deck.h"
 #include "UI/JogWheel.h"
+#include "UI/LevelMeter.h"
 #include "UI/WaveformView.h"
 
 namespace blendy
@@ -56,6 +57,8 @@ public:
     void applyPlayPause (bool playing);
     void applyCue (int pad);
     void applyLoopToggle();
+    void applyTrimDb (double db);
+    void applyPfl (bool on);
 
     std::function<void()> onLoad;
     std::function<void (const juce::File&)> onFileDropped;
@@ -65,6 +68,8 @@ public:
     std::function<void (int band, float db)> onEqChanged;
     std::function<void (float db)> onGainChanged;
     std::function<void (int pad, bool altDown)> onCuePressed;
+    std::function<void (bool)> onPflToggled;
+    std::function<void (float)> onTrimChanged;
     std::function<void (int beats)> onLoopSet;
     std::function<void()> onLoopOff;
 
@@ -81,6 +86,12 @@ private:
 
     JogWheel jog;
     WaveformView waveform;
+
+    juce::TextButton pflButton { "PFL" };
+    juce::Slider gainTrim { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+    juce::Label gainLabel;
+    juce::Label gainValue;
+    LevelMeter meter;
 
     juce::TextButton loadButton { "LOAD" };
     juce::TextButton playButton { "PLAY" };

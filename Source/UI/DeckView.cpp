@@ -51,6 +51,16 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
 
     playButton.setClickingTogglesState (true);
 
+    pflButton.setClickingTogglesState (true);
+    pflButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+    pflButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+    pflButton.onClick = [this]
+    {
+        if (onPflToggled != nullptr)
+            onPflToggled (pflButton.getToggleState());
+    };
+    addAndMakeVisible (pflButton);
+
     for (auto* button : { &loadButton, &playButton, &syncButton })
     {
         button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
@@ -129,6 +139,35 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         value.setJustificationType (juce::Justification::centred);
         addAndMakeVisible (value);
     };
+
+    // Gain trim: in front of the EQ, so a quiet file is lifted without moving the
+    // channel fader.
+    gainTrim.setRange (-12.0, 12.0, 0.1);
+    gainTrim.setValue (0.0, juce::dontSendNotification);
+    gainTrim.setDoubleClickReturnValue (true, 0.0);
+    gainTrim.onValueChange = [this]
+    {
+        const auto value = static_cast<float> (gainTrim.getValue());
+        gainValue.setText (juce::String (value, 1), juce::dontSendNotification);
+        if (onTrimChanged != nullptr)
+            onTrimChanged (value);
+    };
+    addAndMakeVisible (gainTrim);
+
+    gainLabel.setText ("GAIN", juce::dontSendNotification);
+    gainLabel.setFont (type::label());
+    gainLabel.setColour (juce::Label::textColourId, colour::textSecondary);
+    gainLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (gainLabel);
+
+    gainValue.setText ("0.0", juce::dontSendNotification);
+    gainValue.setFont (type::numericSm());
+    gainValue.setColour (juce::Label::textColourId, colour::textSecondary);
+    gainValue.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (gainValue);
+
+    meter.setProvider ([this] { return deck != nullptr ? deck->getPeakLevel() : 0.0f; });
+    addAndMakeVisible (meter);
 
     setUpKnob (eqLow, eqLowLabel, eqLowValue, "LOW");
     setUpKnob (eqMid, eqMidLabel, eqMidValue, "MID");
@@ -337,6 +376,19 @@ void DeckView::applyCue (int pad)
         onCuePressed (juce::jlimit (0, Deck::numCuePoints - 1, pad), false);
 }
 
+void DeckView::applyTrimDb (double db)
+{
+    gainTrim.setValue (juce::jlimit (-12.0, 12.0, db), juce::sendNotificationSync);
+}
+
+void DeckView::applyPfl (bool on)
+{
+    pflButton.setToggleState (on, juce::dontSendNotification);
+
+    if (onPflToggled != nullptr)
+        onPflToggled (on);
+}
+
 void DeckView::applyLoopToggle()
 {
     if (loopToggle.getToggleState())
@@ -430,12 +482,13 @@ void DeckView::resized()
 
     bounds.removeFromTop (metrics::space3);
     auto transportRow = bounds.removeFromTop (transportHeight);
-    const int buttonWidth = juce::jmin (104, (transportRow.getWidth() - metrics::space3 * 2) / 3);
-    loadButton.setBounds (transportRow.removeFromLeft (buttonWidth).withSizeKeepingCentre (buttonWidth, 48));
-    transportRow.removeFromLeft (metrics::space3);
-    playButton.setBounds (transportRow.removeFromLeft (buttonWidth).withSizeKeepingCentre (buttonWidth, 48));
-    transportRow.removeFromLeft (metrics::space3);
-    syncButton.setBounds (transportRow.removeFromLeft (buttonWidth).withSizeKeepingCentre (buttonWidth, 48));
+    const int buttonWidth = juce::jmin (96, (transportRow.getWidth() - metrics::space3 * 3) / 4);
+
+    for (auto* button : { &loadButton, &playButton, &syncButton, &pflButton })
+    {
+        button->setBounds (transportRow.removeFromLeft (buttonWidth).withSizeKeepingCentre (buttonWidth, 48));
+        transportRow.removeFromLeft (metrics::space3);
+    }
 
     bounds.removeFromTop (metrics::space2);
     auto loopRow = bounds.removeFromTop (loopHeight);
@@ -460,9 +513,13 @@ void DeckView::resized()
 
     bounds.removeFromTop (metrics::space3);
     auto eqRow = bounds.removeFromTop (eqHeight);
+    auto meterArea = eqRow.removeFromRight (10);
+    eqRow.removeFromRight (metrics::space2);
     auto faderArea = eqRow.removeFromRight (56);
 
-    const int cellWidth = eqRow.getWidth() / 3;
+    meter.setBounds (meterArea.reduced (0, 8));
+
+    const int cellWidth = eqRow.getWidth() / 4;
     auto placeKnob = [&eqRow, cellWidth] (juce::Slider& slider, juce::Label& label, juce::Label& value)
     {
         auto cell = eqRow.removeFromLeft (cellWidth);
@@ -470,6 +527,13 @@ void DeckView::resized()
         value.setBounds (cell.removeFromBottom (14));
         slider.setBounds (cell.withSizeKeepingCentre (44, 44));
     };
+
+    {
+        auto cell = eqRow.removeFromLeft (cellWidth);
+        gainLabel.setBounds (cell.removeFromTop (12));
+        gainValue.setBounds (cell.removeFromBottom (14));
+        gainTrim.setBounds (cell.withSizeKeepingCentre (44, 44));
+    }
 
     placeKnob (eqLow, eqLowLabel, eqLowValue);
     placeKnob (eqMid, eqMidLabel, eqMidValue);

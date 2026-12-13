@@ -98,7 +98,8 @@ The window is a fixed frame around a resizable plate. Nothing scrolls, nothing o
 | `size.deck.header` | 44 | Track name and meta line |
 | `size.waveform.min` | 120 | Waveform well height |
 | `size.transport` | 56 | Play / sync / load row |
-| `size.eq` | 104 | Three-knob EQ block |
+| `size.eq` | 104 | Gain trim, three-knob EQ, fader and meter |
+| `size.meter` | 10 | Deck level meter, beside the channel fader |
 | `size.control.min` | 44 | Smallest interactive target, either axis |
 | `size.hairline` | 1 | Dividers and panel edges |
 | `size.highlight` | 2 | Top edge of a raised surface |
@@ -153,6 +154,10 @@ Each component is specified by tokens only.
 **Deck panel.** `elevation.1`, `radius.md`, `space.3` padding, min width `size.deck.min`. Contains header, waveform, transport, EQ.
 
 **Deck header.** Height `size.deck.header`. Left: track name at `type.title` in `color.text.primary`, one line, ellipsised in the middle so both ends of a long name survive. Right: BPM at `type.numeric.lg` and key at `type.numeric.sm`, both in `color.text.secondary`, right-aligned and tabular.
+
+**Deck transport and EQ.** The transport row carries four controls of equal width: `LOAD`, `PLAY`, `SYNC` and `PFL`. `PFL` is a toggle: when it is on the deck's post-EQ, post-trim signal goes to the headphones and its button takes `color.accent.dim`. The EQ row is four cells and a fader: `GAIN` trim first, then `LOW`, `MID`, `HIGH`, each a 44 px knob with its label above and its value below, then the channel fader, then a `size.meter` wide level meter. The meter fills from the bottom in `color.accent.signal`, turns `color.state.warn` above -1 dBFS, and holds a falling peak line in `color.text.secondary`.
+
+**Cue section.** In the mixer column, under the mode control and above the crossfader: `CUE MIX` and `PHONES`, two 40 px knobs with labels above, and `SPLIT` as a toggle to their right. `SPLIT` is on by default: on a machine with one stereo output the master goes to the left channel and the headphone mix to the right, which is the only way to cue without a second interface. With four or more outputs the master takes 1/2 and the headphones 3/4, and the switch does nothing visible.
 
 **Waveform well.** `elevation.well`, `radius.md`, min height `size.waveform.min`. Unplayed peaks in `color.wave.unplayed`, played peaks in `color.wave.played`, beat lines `color.wave.grid`, bar lines `color.wave.grid.downbeat`, playhead a 1 px `color.accent.signal` line. No glow, no gradient, no scrolling in milestone one.
 

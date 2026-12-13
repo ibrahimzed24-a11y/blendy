@@ -137,11 +137,15 @@ void MixEngineSource::prepareToPlay (int samplesPerBlockExpected, double sampleR
 {
     engine.prepare (sampleRate, samplesPerBlockExpected);
     buffer.setSize (2, samplesPerBlockExpected, false, true, true);
+    cue.setSize (2, samplesPerBlockExpected, false, true, true);
+    phones.setSize (2, samplesPerBlockExpected, false, true, true);
 }
 
 void MixEngineSource::releaseResources()
 {
     buffer.setSize (0, 0);
+    cue.setSize (0, 0);
+    phones.setSize (0, 0);
 }
 
 void MixEngineSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& info)
@@ -152,16 +156,41 @@ void MixEngineSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
     if (buffer.getNumSamples() < info.numSamples)
         buffer.setSize (2, info.numSamples, false, true, true);
 
-    engine.render (buffer, info.numSamples);
+    engine.render (buffer, cue, info.numSamples);
 
     if (auto* active = writer.load (std::memory_order_acquire))
         if (! active->write (buffer.getArrayOfReadPointers(), info.numSamples))
             droppedBlocks.fetch_add (1, std::memory_order_relaxed);
 
-    for (int ch = 0; ch < info.buffer->getNumChannels(); ++ch)
+    const int deviceChannels = info.buffer->getNumChannels();
+    const float phonesGain = juce::Decibels::decibelsToGain (engine.getPhonesLevelDb());
+
+    MixEngine::routePhones (buffer, cue, phones, engine.getCueMix(), phonesGain,
+                            engine.isSplitOutput(), info.numSamples);
+
+    // Four or more outputs: the master keeps 1/2 and the headphones take 3/4.
+    // Two outputs: the master goes out, unless split is on, in which case the
+    // master takes the left channel and the cue mix the right.
+    const bool separateOutputs = deviceChannels >= 4;
+    const bool splitOnTwoChannels = ! separateOutputs && engine.isSplitOutput();
+
+    for (int ch = 0; ch < deviceChannels; ++ch)
     {
-        const int srcCh = juce::jmin (ch, buffer.getNumChannels() - 1);
-        info.buffer->copyFrom (ch, info.startSample, buffer, srcCh, 0, info.numSamples);
+        if (separateOutputs)
+        {
+            const auto& source = ch < 2 ? buffer : phones;
+            const int srcCh = ch < 2 ? ch : ch - 2;
+            info.buffer->copyFrom (ch, info.startSample, source, srcCh, 0, info.numSamples);
+        }
+        else if (splitOnTwoChannels)
+        {
+            info.buffer->copyFrom (ch, info.startSample, phones, juce::jmin (ch, 1), 0, info.numSamples);
+        }
+        else
+        {
+            const int srcCh = juce::jmin (ch, buffer.getNumChannels() - 1);
+            info.buffer->copyFrom (ch, info.startSample, buffer, srcCh, 0, info.numSamples);
+        }
     }
 }
 
@@ -236,6 +265,37 @@ MainComponent::MainComponent()
     addAndMakeVisible (modeBox);
 
     for (auto* label : { &crossfaderLabel, &beatsLabel, &modeLabel })
+    {
+        label->setFont (type::label());
+        label->setColour (juce::Label::textColourId, colour::textSecondary);
+        addAndMakeVisible (*label);
+    }
+
+    cueMixSlider.setRange (0.0, 1.0, 0.01);
+    cueMixSlider.setValue (0.0, juce::dontSendNotification);
+    cueMixSlider.setDoubleClickReturnValue (true, 0.0);
+    cueMixSlider.onValueChange = [this] { engine.setCueMix (static_cast<float> (cueMixSlider.getValue())); };
+    addAndMakeVisible (cueMixSlider);
+
+    phonesSlider.setRange (-60.0, 6.0, 0.5);
+    phonesSlider.setValue (0.0, juce::dontSendNotification);
+    phonesSlider.setDoubleClickReturnValue (true, 0.0);
+    phonesSlider.onValueChange = [this] { engine.setPhonesLevelDb (static_cast<float> (phonesSlider.getValue())); };
+    addAndMakeVisible (phonesSlider);
+
+    splitButton.setClickingTogglesState (true);
+    splitButton.setToggleState (true, juce::dontSendNotification);
+    splitButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+    splitButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+    splitButton.onClick = [this]
+    {
+        engine.setSplitOutput (splitButton.getToggleState());
+        setStatus (splitButton.getToggleState() ? "SPLIT: MASTER LEFT, CUE RIGHT"
+                                                : "SPLIT OFF: MASTER ONLY ON THIS OUTPUT");
+    };
+    addAndMakeVisible (splitButton);
+
+    for (auto* label : { &cueMixLabel, &phonesLabel })
     {
         label->setFont (type::label());
         label->setColour (juce::Label::textColourId, colour::textSecondary);
@@ -318,6 +378,11 @@ MainComponent::MainComponent()
 
     deckA->onEqChanged = [this] (int band, float db) { engine.deck (0).setEqDb (band, db); };
     deckB->onEqChanged = [this] (int band, float db) { engine.deck (1).setEqDb (band, db); };
+    deckA->onPflToggled = [this] (bool on) { engine.setDeckCue (0, on); };
+    deckB->onPflToggled = [this] (bool on) { engine.setDeckCue (1, on); };
+    deckA->onTrimChanged = [this] (float db) { engine.deck (0).setTrimDb (db); };
+    deckB->onTrimChanged = [this] (float db) { engine.deck (1).setTrimDb (db); };
+
     deckA->onGainChanged = [this] (float db) { engine.deck (0).setGainDb (db); };
     deckB->onGainChanged = [this] (float db) { engine.deck (1).setGainDb (db); };
 
@@ -782,9 +847,11 @@ void MainComponent::populateMidiTargets()
 
     for (int deck = 0; deck < 2; ++deck)
     {
-        const MidiTargetKind kinds[] = { MidiTargetKind::fader, MidiTargetKind::eqLow, MidiTargetKind::eqMid,
-                                         MidiTargetKind::eqHigh, MidiTargetKind::playPause,
-                                         MidiTargetKind::cueTrigger, MidiTargetKind::loopToggle };
+        const MidiTargetKind kinds[] = { MidiTargetKind::fader, MidiTargetKind::trim,
+                                         MidiTargetKind::eqLow, MidiTargetKind::eqMid,
+                                         MidiTargetKind::eqHigh, MidiTargetKind::pfl,
+                                         MidiTargetKind::playPause, MidiTargetKind::cueTrigger,
+                                         MidiTargetKind::loopToggle };
 
         for (auto kind : kinds)
         {
@@ -802,6 +869,13 @@ void MainComponent::populateMidiTargets()
             target.index = pad;
             addTarget (target);
         }
+    }
+
+    for (auto kind : { MidiTargetKind::cueMix, MidiTargetKind::phonesLevel, MidiTargetKind::splitOutput })
+    {
+        MidiTarget target;
+        target.kind = kind;
+        addTarget (target);
     }
 
     midiTargetBox.setSelectedId (1, juce::dontSendNotification);
@@ -822,20 +896,34 @@ MidiTarget MainComponent::selectedMidiTarget() const
         return target;
     }
 
-    const int withinDeck = (index - 1) % 15;
-    target.deck = (index - 1) / 15;
+    // One crossfader, then 17 targets per deck (9 controls and 8 hot cues), then
+    // the three monitor controls.
+    constexpr int perDeck = 17;
 
-    if (withinDeck < 7)
+    if (index > 2 * perDeck)
     {
-        const MidiTargetKind kinds[] = { MidiTargetKind::fader, MidiTargetKind::eqLow, MidiTargetKind::eqMid,
-                                         MidiTargetKind::eqHigh, MidiTargetKind::playPause,
-                                         MidiTargetKind::cueTrigger, MidiTargetKind::loopToggle };
+        const MidiTargetKind monitor[] = { MidiTargetKind::cueMix, MidiTargetKind::phonesLevel,
+                                           MidiTargetKind::splitOutput };
+        const int monitorIndex = juce::jlimit (0, 2, index - 2 * perDeck - 1);
+        target.kind = monitor[monitorIndex];
+        return target;
+    }
+
+    const int withinDeck = (index - 1) % perDeck;
+    target.deck = (index - 1) / perDeck;
+
+    if (withinDeck < 9)
+    {
+        const MidiTargetKind kinds[] = { MidiTargetKind::fader, MidiTargetKind::trim, MidiTargetKind::eqLow,
+                                         MidiTargetKind::eqMid, MidiTargetKind::eqHigh, MidiTargetKind::pfl,
+                                         MidiTargetKind::playPause, MidiTargetKind::cueTrigger,
+                                         MidiTargetKind::loopToggle };
         target.kind = kinds[withinDeck];
     }
     else
     {
         target.kind = MidiTargetKind::hotCue;
-        target.index = withinDeck - 7;
+        target.index = withinDeck - 9;
     }
 
     return target;
@@ -968,6 +1056,28 @@ void MainComponent::applyMidiTarget (const MidiTarget& target, int rawValue, boo
         case MidiTargetKind::hotCue:
             if (trigger)
                 (target.deck == 0 ? *deckA : *deckB).applyCue (target.index);
+            break;
+
+        case MidiTargetKind::pfl:
+            if (trigger)
+                (target.deck == 0 ? *deckA : *deckB).applyPfl (! engine.isDeckCue (target.deck));
+            break;
+
+        case MidiTargetKind::trim:
+            (target.deck == 0 ? *deckA : *deckB).applyTrimDb (midiValueToRange (rawValue, -12.0, 12.0, invert));
+            break;
+
+        case MidiTargetKind::cueMix:
+            cueMixSlider.setValue (midiValueToRange (rawValue, 0.0, 1.0, invert), juce::sendNotificationSync);
+            break;
+
+        case MidiTargetKind::phonesLevel:
+            phonesSlider.setValue (midiValueToRange (rawValue, -60.0, 6.0, invert), juce::sendNotificationSync);
+            break;
+
+        case MidiTargetKind::splitOutput:
+            if (trigger)
+                splitButton.setToggleState (! splitButton.getToggleState(), juce::sendNotificationSync);
             break;
 
         case MidiTargetKind::none:
@@ -1209,15 +1319,17 @@ void MainComponent::resized()
     // Layout: transition control, then a display well that fills the column, then
     // the length and mode controls, then the crossfader at the base. The display
     // is where a hardware mixer puts its readout, so the middle is never a void.
-    transitionButton.setBounds (controls.removeFromTop (96));
+    transitionButton.setBounds (controls.removeFromTop (72));
     controls.removeFromTop (metrics::space4);
 
     const int lengthBlock = 14 + metrics::controlMin;
     const int modeBlock = 14 + 28;
+    const int cueBlock = 52;
     const int crossBlock = metrics::controlMin + 18;
-    const int reserved = lengthBlock + modeBlock + crossBlock + metrics::space3 * 2 + metrics::space4;
+    const int reserved = lengthBlock + modeBlock + cueBlock + crossBlock
+                         + metrics::space3 * 3 + metrics::space4 + metrics::space2;
 
-    displayBounds = controls.removeFromTop (juce::jmax (120, controls.getHeight() - reserved));
+    displayBounds = controls.removeFromTop (juce::jmax (96, controls.getHeight() - reserved));
     transitionValueLabel.setBounds (displayBounds.withTrimmedBottom (metrics::space5));
     progressBarBounds = displayBounds.removeFromBottom (metrics::space2).withTrimmedLeft (metrics::space3)
                                                                      .withTrimmedRight (metrics::space3);
@@ -1236,6 +1348,26 @@ void MainComponent::resized()
     controls.removeFromTop (metrics::space3);
     modeLabel.setBounds (controls.removeFromTop (14));
     modeBox.setBounds (controls.removeFromTop (28));
+
+    // Cue section: the headphone mix, its level, and the split switch.
+    controls.removeFromTop (metrics::space2);
+    auto cueRow = controls.removeFromTop (cueBlock);
+    auto splitArea = cueRow.removeFromRight (64);
+    splitButton.setBounds (splitArea.withSizeKeepingCentre (64, 26));
+
+    const int cueCellWidth = juce::jmax (1, cueRow.getWidth() / 2);
+
+    auto placeCueKnob = [&cueRow, cueCellWidth] (juce::Slider& slider, juce::Label& label)
+    {
+        auto cell = cueRow.removeFromLeft (cueCellWidth);
+        label.setBounds (cell.removeFromTop (12));
+        slider.setBounds (cell.withSizeKeepingCentre (40, 40));
+    };
+
+    placeCueKnob (cueMixSlider, cueMixLabel);
+    placeCueKnob (phonesSlider, phonesLabel);
+
+    controls.removeFromTop (metrics::space3);
 
     auto crossRow = controls.removeFromBottom (metrics::controlMin + 18);
     crossfaderLabel.setBounds (crossRow.removeFromTop (14));

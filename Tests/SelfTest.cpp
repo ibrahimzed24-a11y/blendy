@@ -41,6 +41,7 @@ struct Options
     bool library = false;
     bool midi = false;
     bool record = false;
+    bool cue = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -63,6 +64,8 @@ Options parseOptions (int argc, char** argv)
             options.midi = true;
         else if (arg == "--record")
             options.record = true;
+        else if (arg == "--cue")
+            options.cue = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -275,6 +278,139 @@ int main (int argc, char** argv)
 
 
 
+
+
+    // Cueing and trim: the headphone bus must carry the cued deck and nothing
+    // else, the master must ignore it, and the trim must move a deck's level.
+    if (options.cue)
+    {
+        auto materialA = makeSyntheticTrack (124.0, 9, true, 12.0, 48000.0);
+        auto materialB = makeSyntheticTrack (128.0, 0, false, 12.0, 48000.0);
+
+        auto loadInto = [] (MixEngine& engineToUse, int index, juce::AudioBuffer<float>& material, double bpm)
+        {
+            auto loaded = std::make_shared<Deck::LoadedTrack>();
+            loaded->audio = std::make_shared<juce::AudioBuffer<float>> (material);
+            loaded->info.bpm = bpm;
+            loaded->info.sampleRate = 48000.0;
+            loaded->info.durationSeconds = 12.0;
+            loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+            loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+            engineToUse.deck (index).setTrack (loaded);
+            engineToUse.deck (index).setPlaying (true);
+        };
+
+        struct Measure
+        {
+            double masterPeak = 0.0;
+            double cuePeak = 0.0;
+            double deckPeak = 0.0;
+        };
+
+        auto measure = [&] (bool deckAPlaying, bool deckBPlaying, float crossfader,
+                            bool cueA, bool cueB, float trimDbA) -> Measure
+        {
+            MixEngine engineToUse;
+            engineToUse.prepare (engineRate, blockSize);
+
+            if (deckAPlaying)
+                loadInto (engineToUse, 0, materialA, 124.0);
+
+            if (deckBPlaying)
+                loadInto (engineToUse, 1, materialB, 128.0);
+
+            engineToUse.deck (0).setTrimDb (trimDbA);
+            engineToUse.setCrossfader (crossfader);
+            engineToUse.setDeckCue (0, cueA);
+            engineToUse.setDeckCue (1, cueB);
+
+            juce::AudioBuffer<float> master (2, blockSize);
+            juce::AudioBuffer<float> cue (2, blockSize);
+
+            Measure result;
+
+            for (int i = 0; i < static_cast<int> (1.0 * engineRate / blockSize); ++i)
+            {
+                engineToUse.render (master, cue, blockSize);
+                result.masterPeak = juce::jmax (result.masterPeak, static_cast<double> (master.getMagnitude (0, blockSize)));
+                result.cuePeak = juce::jmax (result.cuePeak, static_cast<double> (cue.getMagnitude (0, blockSize)));
+                result.deckPeak = juce::jmax (result.deckPeak, static_cast<double> (engineToUse.deck (0).getPeakLevel()));
+            }
+
+            return result;
+        };
+
+        const auto soloA = measure (true, false, 0.0f, false, false, 0.0f);
+        const auto soloB = measure (false, true, 1.0f, false, false, 0.0f);
+        const auto cueOnlyA = measure (true, false, 0.0f, true, false, 0.0f);
+
+        // Both decks running, crossfader on B, only A cued: the room hears B and
+        // the headphones hear A.
+        const auto both = measure (true, true, 1.0f, true, false, 0.0f);
+
+        const auto trimmed = measure (true, false, 0.0f, false, false, -6.0f);
+
+        auto closeEnough = [] (double a, double b, double tolerance)
+        {
+            return std::abs (a - b) <= tolerance * juce::jmax (a, b, 1.0e-6);
+        };
+
+        const bool cueCarriesCuedDeck = cueOnlyA.cuePeak > 0.01 && closeEnough (cueOnlyA.cuePeak, soloA.masterPeak, 0.05);
+        const bool cueSilentWhenNotCued = soloA.cuePeak < 1.0e-6 && soloB.cuePeak < 1.0e-6;
+        const bool masterIgnoresCue = closeEnough (both.masterPeak, soloB.masterPeak, 0.05);
+        const bool cueIsolated = closeEnough (both.cuePeak, cueOnlyA.cuePeak, 0.05);
+
+        const double trimDb = juce::Decibels::gainToDecibels (trimmed.masterPeak / juce::jmax (1.0e-9, soloA.masterPeak));
+        const bool trimWorks = std::abs (trimDb + 6.0) < 0.5;
+
+        const bool meterMoves = soloA.deckPeak > 0.01 && both.deckPeak > 0.01;
+
+        // The split headphone pair: master on the left, the cue mix on the right.
+        juce::AudioBuffer<float> masterProbe (2, 64);
+        juce::AudioBuffer<float> cueProbe (2, 64);
+        juce::AudioBuffer<float> phones (2, 64);
+        masterProbe.clear();
+        cueProbe.clear();
+
+        for (int i = 0; i < 64; ++i)
+        {
+            masterProbe.setSample (0, i, 0.5f);
+            masterProbe.setSample (1, i, 0.5f);
+            cueProbe.setSample (0, i, 0.2f);
+            cueProbe.setSample (1, i, 0.2f);
+        }
+
+        MixEngine::routePhones (masterProbe, cueProbe, phones, 0.0f, 1.0f, true, 64);
+        const bool splitLeft = std::abs (phones.getSample (0, 10) - 0.5f) < 1.0e-6;
+        const bool splitRight = std::abs (phones.getSample (1, 10) - 0.2f) < 1.0e-6;
+
+        MixEngine::routePhones (masterProbe, cueProbe, phones, 1.0f, 1.0f, true, 64);
+        const bool cueMixMovesToMaster = std::abs (phones.getSample (1, 10) - 0.5f) < 1.0e-6;
+
+        MixEngine::routePhones (masterProbe, cueProbe, phones, 0.0f, 0.5f, false, 64);
+        const bool phonesGainApplies = std::abs (phones.getSample (0, 10) - 0.1f) < 1.0e-6
+                                       && std::abs (phones.getSample (1, 10) - 0.1f) < 1.0e-6;
+
+        const bool passed = cueCarriesCuedDeck && cueSilentWhenNotCued && masterIgnoresCue && cueIsolated
+                            && trimWorks && meterMoves && splitLeft && splitRight && cueMixMovesToMaster
+                            && phonesGainApplies;
+
+        std::printf ("{\"cue\": {\"soloAPeak\": %.4f, \"soloBPeak\": %.4f, \"cueOnlyAPeak\": %.4f, "
+                     "\"bothMasterPeak\": %.4f, \"bothCuePeak\": %.4f, \"trimDb\": %.2f, "
+                     "\"cueCarriesCuedDeck\": %s, \"cueSilentWhenNotCued\": %s, \"masterIgnoresCue\": %s, "
+                     "\"cueIsolated\": %s, \"trimWorks\": %s, \"meterMoves\": %s, "
+                     "\"splitLeft\": %s, \"splitRight\": %s, \"cueMixMovesToMaster\": %s, "
+                     "\"phonesGainApplies\": %s, \"passed\": %s}}\n",
+                     soloA.masterPeak, soloB.masterPeak, cueOnlyA.cuePeak, both.masterPeak, both.cuePeak, trimDb,
+                     cueCarriesCuedDeck ? "true" : "false", cueSilentWhenNotCued ? "true" : "false",
+                     masterIgnoresCue ? "true" : "false", cueIsolated ? "true" : "false",
+                     trimWorks ? "true" : "false", meterMoves ? "true" : "false",
+                     splitLeft ? "true" : "false", splitRight ? "true" : "false",
+                     cueMixMovesToMaster ? "true" : "false", phonesGainApplies ? "true" : "false",
+                     passed ? "true" : "false");
+
+        return passed ? 0 : 1;
+    }
 
     // Recording: the same writer chain the app taps the master with, fed a known
     // signal, then read back from the file it produced.

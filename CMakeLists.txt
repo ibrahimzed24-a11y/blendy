@@ -84,6 +84,7 @@ if(BLENDY_BUILD_APP)
         Source/UI/DeckView.cpp
         Source/UI/JogWheel.cpp
         Source/UI/LibraryView.cpp
+        Source/UI/LevelMeter.cpp
         Source/UI/WaveformView.cpp
         ${BLENDY_ENGINE_SOURCES}
     )

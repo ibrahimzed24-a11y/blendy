@@ -13,6 +13,7 @@ constexpr double maxRate = 2.0;
 constexpr float minGainDb = -60.0f;
 constexpr float maxGainDb = 6.0f;
 constexpr float maxEqDb = 12.0f;
+constexpr float maxTrimDb = 12.0f;
 constexpr double eqLowHz = 200.0;
 constexpr double eqMidHz = 1000.0;
 constexpr double eqHighHz = 4000.0;
@@ -35,6 +36,7 @@ void Deck::prepare (double newSampleRate, int maxBlockSize)
 
     gainSmoother.reset (engineSampleRate, 0.02);
     gainSmoother.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (gainDb.load()));
+    trimSmoother.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (trimDb.load()));
 
     for (int band = 0; band < numEqBands; ++band)
     {
@@ -112,6 +114,11 @@ void Deck::setPlaying (bool shouldPlay) noexcept
 void Deck::setRate (double newRate) noexcept
 {
     rate.store (juce::jlimit (minRate, maxRate, newRate), std::memory_order_relaxed);
+}
+
+void Deck::setTrimDb (float db) noexcept
+{
+    trimDb.store (juce::jlimit (-maxTrimDb, maxTrimDb, db), std::memory_order_relaxed);
 }
 
 void Deck::setGainDb (float db) noexcept
@@ -246,6 +253,7 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
                                         positionSamples + nudge * sourceRate);
 
     gainSmoother.setTargetValue (juce::Decibels::decibelsToGain (gainDb.load (std::memory_order_relaxed)));
+    trimSmoother.setTargetValue (juce::Decibels::decibelsToGain (trimDb.load (std::memory_order_relaxed)));
 
     for (int band = 0; band < numEqBands; ++band)
         eqSmoother[band].setTargetValue (eqDb[band].load (std::memory_order_relaxed));
@@ -253,6 +261,7 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
     if (! playing.load (std::memory_order_relaxed) && ! isScrubbing)
     {
         gainSmoother.skip (numSamples);
+        trimSmoother.skip (numSamples);
         for (auto& smoother : eqSmoother)
             smoother.skip (numSamples);
         // A seek while paused must still move the published position, or the UI and
@@ -367,6 +376,8 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
     }
 
     // EQ, coefficient refresh every 64 samples, then channel gain.
+    float peak = 0.0f;
+
     for (int i = 0; i < numSamples; ++i)
     {
         if ((i % coefficientUpdateInterval) == 0)
@@ -379,6 +390,12 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
         float left = outL[i];
         float right = outR != nullptr ? outR[i] : left;
 
+        // Trim sits in front of the EQ, so lifting a quiet file does not change
+        // how the EQ bites.
+        const float trim = trimSmoother.getNextValue();
+        left *= trim;
+        right *= trim;
+
         for (int band = 0; band < numEqBands; ++band)
         {
             left = eqFilters[band][0].processSample (left);
@@ -389,8 +406,11 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
         outL[i] = left * gain;
         if (outR != nullptr)
             outR[i] = right * gain;
+
+        peak = juce::jmax (peak, std::abs (outL[i]), std::abs (outR != nullptr ? outR[i] : outL[i]));
     }
 
+    publishedPeak.store (peak, std::memory_order_relaxed);
     publishedPosition.store (positionSamples / sourceRate, std::memory_order_relaxed);
 }
 

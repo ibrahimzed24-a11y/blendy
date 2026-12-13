@@ -20,7 +20,12 @@ enum class MidiTargetKind
     playPause,
     cueTrigger,
     loopToggle,
-    hotCue
+    hotCue,
+    pfl,
+    trim,
+    cueMix,
+    phonesLevel,
+    splitOutput
 };
 
 /** One control, identified without any pointer into the UI. */
@@ -36,7 +41,8 @@ struct MidiTarget
     {
         return kind == MidiTargetKind::crossfader || kind == MidiTargetKind::fader
                || kind == MidiTargetKind::eqLow || kind == MidiTargetKind::eqMid
-               || kind == MidiTargetKind::eqHigh;
+               || kind == MidiTargetKind::eqHigh || kind == MidiTargetKind::trim
+               || kind == MidiTargetKind::cueMix || kind == MidiTargetKind::phonesLevel;
     }
 
     /** "CROSSFADER", "DECK A EQ LOW", "DECK A HOT CUE 3". */

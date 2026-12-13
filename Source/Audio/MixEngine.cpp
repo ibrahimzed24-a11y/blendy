@@ -30,6 +30,7 @@ void MixEngine::prepare (double newSampleRate, int maxBlockSize)
 
     scratch.setSize (2, blockSize, false, true, true);
     deckBus.setSize (2, blockSize, false, true, true);
+    cueScratch.setSize (2, blockSize, false, true, true);
 
     tailSamples = static_cast<int> (sampleRate * 1.6);
     reset();
@@ -66,6 +67,65 @@ void MixEngine::pushCommand (const Command& command) noexcept
     {
         commands[static_cast<size_t> (start1)] = command;
         commandFifo.finishedWrite (1);
+    }
+}
+
+void MixEngine::setDeckCue (int deck, bool on) noexcept
+{
+    if (deck >= 0 && deck < maxDecks)
+        cueEnabled[deck].store (on, std::memory_order_relaxed);
+}
+
+bool MixEngine::isDeckCue (int deck) const noexcept
+{
+    return deck >= 0 && deck < maxDecks && cueEnabled[deck].load (std::memory_order_relaxed);
+}
+
+void MixEngine::setCueMix (float mix) noexcept
+{
+    cueMixAtomic.store (juce::jlimit (0.0f, 1.0f, mix), std::memory_order_relaxed);
+}
+
+void MixEngine::setPhonesLevelDb (float db) noexcept
+{
+    phonesDbAtomic.store (juce::jlimit (-60.0f, 6.0f, db), std::memory_order_relaxed);
+}
+
+void MixEngine::routePhones (const juce::AudioBuffer<float>& master, const juce::AudioBuffer<float>& cue,
+                             juce::AudioBuffer<float>& phones, float cueMix, float phonesGain,
+                             bool split, int numSamples) noexcept
+{
+    if (phones.getNumChannels() < 2 || numSamples <= 0)
+        return;
+
+    const float* masterL = master.getReadPointer (0);
+    const float* masterR = master.getNumChannels() > 1 ? master.getReadPointer (1) : masterL;
+    const float* cueL = cue.getReadPointer (0);
+    const float* cueR = cue.getNumChannels() > 1 ? cue.getReadPointer (1) : cueL;
+
+    float* outL = phones.getWritePointer (0);
+    float* outR = phones.getWritePointer (1);
+
+    const float mix = juce::jlimit (0.0f, 1.0f, cueMix);
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float masterMono = 0.5f * (masterL[i] + masterR[i]);
+        const float cueMono = 0.5f * (cueL[i] + cueR[i]);
+
+        // The headphone mix: the cued deck at one end, the master at the other.
+        const float headphoneMix = cueMono * (1.0f - mix) + masterMono * mix;
+
+        if (split)
+        {
+            outL[i] = masterMono;
+            outR[i] = headphoneMix * phonesGain;
+        }
+        else
+        {
+            outL[i] = headphoneMix * phonesGain;
+            outR[i] = outL[i];
+        }
     }
 }
 
@@ -219,7 +279,8 @@ void MixEngine::finishTransition() noexcept
     incoming = -1;
 }
 
-void MixEngine::renderChunk (juce::AudioBuffer<float>& output, int offset, int numSamples) noexcept
+void MixEngine::renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer<float>* cue,
+                             int offset, int numSamples) noexcept
 {
     if (numSamples <= 0)
         return;
@@ -267,6 +328,15 @@ void MixEngine::renderChunk (juce::AudioBuffer<float>& output, int offset, int n
         auto& d = decks[static_cast<size_t> (index)];
         d.render (deckBus, numSamples);
 
+        // PFL: the cued deck reaches the headphones post-EQ and post-trim, before
+        // the channel fader and the crossfader, which is what cueing means.
+        if (cue != nullptr && cueEnabled[index].load (std::memory_order_relaxed))
+        {
+            for (int ch = 0; ch < cue->getNumChannels(); ++ch)
+                cue->addFrom (ch, offset, deckBus, juce::jmin (ch, deckBus.getNumChannels() - 1),
+                              0, numSamples);
+        }
+
         const float channelGain = (index == 0) ? gainA : (index == 1 ? gainB : 0.0f);
         if (channelGain <= 0.0f && index != outgoing)
             continue;
@@ -289,9 +359,19 @@ void MixEngine::renderChunk (juce::AudioBuffer<float>& output, int offset, int n
 
 void MixEngine::render (juce::AudioBuffer<float>& output, int numSamples) noexcept
 {
+    render (output, cueScratch, numSamples);
+}
+
+void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<float>& cue, int numSamples) noexcept
+{
     const juce::ScopedNoDenormals noDenormals;
 
     output.clear();
+
+    const bool cueValid = cue.getNumChannels() > 0 && cue.getNumSamples() >= numSamples;
+
+    if (cueValid)
+        cue.clear();
 
     drainCommands();
 
@@ -336,11 +416,16 @@ void MixEngine::render (juce::AudioBuffer<float>& output, int numSamples) noexce
             }
         }
 
-        renderChunk (output, offset, chunk);
+        renderChunk (output, cueValid ? &cue : nullptr, offset, chunk);
         offset += chunk;
         remaining -= chunk;
         renderedSamples += chunk;
     }
+
+    masterPeakAtomic.store (output.getMagnitude (0, numSamples), std::memory_order_relaxed);
+
+    if (cueValid)
+        cuePeakAtomic.store (cue.getMagnitude (0, numSamples), std::memory_order_relaxed);
 
     renderedSamplesAtomic.store (renderedSamples, std::memory_order_relaxed);
     masterBpmAtomic.store (decks[static_cast<size_t> (chooseMasterDeck())].getBpm(), std::memory_order_relaxed);

@@ -52,6 +52,9 @@ public:
         int fileStats = 0;       // single-file stats performed
     };
 
+    // Declared because the non-copyable macro below suppresses the implicit one.
+    FolderWatch() = default;
+
     static constexpr int pollSeconds = 2;
     static constexpr int fileCheckSeconds = 30;
 

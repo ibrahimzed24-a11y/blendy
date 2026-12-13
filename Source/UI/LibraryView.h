@@ -66,6 +66,10 @@ public:
     void selectCrate (int crateIndex);
 
     int getSelectedCrate() const noexcept { return selectedCrate; }
+
+    /** The crate a row's + adds to: the last crate picked or made, which stays in
+        force while ALL is showing, so a track can be added from the full list. */
+    int getTargetCrate() const noexcept { return targetCrate; }
     int getNumCrates() const noexcept { return crates.getNumCrates(); }
     Crate getCrate (int index) const { return crates.getCrate (index); }
 
@@ -154,6 +158,7 @@ private:
 
     CrateModel crates;
     int selectedCrate = -1;
+    int targetCrate = -1;
     int renamingCrate = -1;
     bool committingName = false;
 
@@ -173,6 +178,7 @@ private:
     FolderWatch watch;
     juce::String watchedFolderPath;
     double lastWatchPollMs = 0.0;
+    double lastScanCheckMs = 0.0;
     juce::StringArray pendingRemovals;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LibraryView)

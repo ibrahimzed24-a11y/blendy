@@ -383,7 +383,7 @@ private:
         }
 
         const double ink = inkFraction (image);
-        captures.push_back (name + " " + juce::String (image.getWidth()) + "x" + juce::String (image.getHeight()));
+        captures.add (name + " " + juce::String (image.getWidth()) + "x" + juce::String (image.getHeight()));
         add ("capture/" + name,
              image.isValid() && image.getWidth() > 0 && ink > 0.02,
              juce::String (image.getWidth()) + "x" + juce::String (image.getHeight())
@@ -589,8 +589,9 @@ private:
 
             case Step::fillCrate:
             {
-                // Back to every track, then add two rows to the crate by pressing
-                // the + on each row.
+                // Back to every track, then add two rows to the crate in force by
+                // pressing the + on each row. The crate stays the target while ALL
+                // is showing, which is the only way to fill an empty crate.
                 press ("crate-all");
 
                 const int firstRow = library->getVisibleEntryIndex (0);
@@ -598,13 +599,15 @@ private:
                 cratePathsAdded.clear();
                 cratePathsAdded.add (library->getVisibleEntryPath (0));
                 cratePathsAdded.add (library->getVisibleEntryPath (1));
-                press ("crate-chip-0");
+                add ("crate/target-survives-all", library->getTargetCrate() == 0,
+                     juce::String (library->getTargetCrate()));
 
                 const bool addedFirst = press ("row-crate-" + juce::String (firstRow));
                 const bool addedSecond = press ("row-crate-" + juce::String (secondRow));
                 add ("crate/rows-added", addedFirst && addedSecond,
                      juce::String (library->getCrate (0).getNumTracks()) + " track(s)");
 
+                press ("crate-chip-0");
                 add ("crate/view-shows-crate", library->getNumVisibleRows() == 2,
                      juce::String (library->getNumVisibleRows()) + " row(s)");
 

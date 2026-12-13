@@ -25,6 +25,9 @@ struct Crate
 class CrateModel
 {
 public:
+    // Declared because the non-copyable macro below suppresses the implicit one.
+    CrateModel() = default;
+
     static constexpr int maxNameLength = 24;
     static constexpr int maxCrates = 24;
     static constexpr int maxTracks = 5000;

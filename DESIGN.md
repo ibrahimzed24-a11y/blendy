@@ -382,9 +382,10 @@ one header block and the rows start below both.
   is refused rather than deleting the crate.
 - **The row** gains one button, `size.librarycratechip` (26 px) wide, left of `A`
   and `B`, in the same treatment as the load buttons: `+` adds the track to the
-  crate in force and `-` takes it out. With `ALL` in force there is no crate to add
-  to, so the button is disabled and drawn at `color.text.tertiary` instead of
-  pretending to work.
+  crate in force and `-` takes it out. The crate in force is the last one picked or
+  made, and it stays in force while `ALL` is showing, so an empty crate can be
+  filled from the full list without a second click. With no crate at all the button
+  is disabled and drawn at `color.text.tertiary` instead of pretending to work.
 - **Empty states, all one line at `color.text.tertiary`:** no tracks at all keeps
   its existing sentence; an empty crate says `THIS CRATE IS EMPTY. PICK ALL, THEN
   PRESS + ON A TRACK.`; a search and filter that match nothing says `NOTHING

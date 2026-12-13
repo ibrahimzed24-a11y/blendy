@@ -446,6 +446,7 @@ int LibraryView::createCrate (const juce::String& name)
 
     saveCrates();
     selectedCrate = index;
+    targetCrate = index;
     rebuildCrateChips();
     rebuildRows();
     return index;
@@ -460,6 +461,7 @@ int LibraryView::createCrateNext()
 
     saveCrates();
     selectedCrate = index;
+    targetCrate = index;
     rebuildCrateChips();
     rebuildRows();
     beginCrateName (index);
@@ -483,19 +485,24 @@ void LibraryView::selectCrate (int crateIndex)
         crateIndex = -1;
 
     selectedCrate = crateIndex;
+
+    if (crateIndex >= 0)
+        targetCrate = crateIndex;
+
     rebuildCrateChips();
     rebuildRows();
 }
 
 bool LibraryView::toggleRowCrate (int entryIndex)
 {
-    if (selectedCrate < 0 || entryIndex < 0 || entryIndex >= model.getNumEntries())
+    if (targetCrate < 0 || targetCrate >= crates.getNumCrates()
+        || entryIndex < 0 || entryIndex >= model.getNumEntries())
         return false;
 
     const auto entry = model.getEntry (entryIndex);
-    const bool inCrate = crates.contains (selectedCrate, entry.path);
-    const bool changed = inCrate ? crates.removeTrack (selectedCrate, entry.path)
-                                 : crates.addTrack (selectedCrate, entry.path);
+    const bool inCrate = crates.contains (targetCrate, entry.path);
+    const bool changed = inCrate ? crates.removeTrack (targetCrate, entry.path)
+                                 : crates.addTrack (targetCrate, entry.path);
 
     if (changed)
     {
@@ -718,6 +725,16 @@ void LibraryView::pollFolderNow()
 
 void LibraryView::pumpFolderWatch()
 {
+    // This runs at the faceplate's timer rate, so nothing here may touch the disk
+    // more often than the watch itself: the remembered folder is read on the same
+    // two second beat as the poll, not thirty times a second.
+    const double now = juce::Time::getMillisecondCounterHiRes();
+
+    if ((now - lastWatchPollMs) < FolderWatch::pollSeconds * 1000.0)
+        return;
+
+    lastWatchPollMs = now;
+
     // The remembered folder is the one the app re-imports at launch, so it is
     // the one worth watching. It is read again whenever it changes on disk.
     const juce::File folderFile (LibraryModel::defaultFolderPath());
@@ -734,19 +751,12 @@ void LibraryView::pumpFolderWatch()
         else
             watch.detach();
 
-        lastWatchPollMs = juce::Time::getMillisecondCounterHiRes();
         return;
     }
 
     if (! watch.isAttached())
         return;
 
-    const double now = juce::Time::getMillisecondCounterHiRes();
-
-    if ((now - lastWatchPollMs) < FolderWatch::pollSeconds * 1000.0)
-        return;
-
-    lastWatchPollMs = now;
     applyWatchChange (watch.poll());
 }
 
@@ -777,6 +787,15 @@ void LibraryView::pumpPendingScan()
 {
     if (scanner.isScanning())
         return;
+
+    // Twice a second is enough to notice a new row, and it keeps the entry list
+    // out of the thirty-a-second path.
+    const double now = juce::Time::getMillisecondCounterHiRes();
+
+    if ((now - lastScanCheckMs) < 500.0)
+        return;
+
+    lastScanCheckMs = now;
 
     if (! pendingRemovals.isEmpty())
     {
@@ -871,8 +890,8 @@ void LibraryView::rebuildRows()
     {
         const int entryIndex = visible[i];
         auto* row = new Row (*this, entryIndex, i + 1);
-        const bool inCrate = selectedCrate >= 0 && crates.contains (selectedCrate, model.getEntry (entryIndex).path);
-        row->setEntry (model.getEntry (entryIndex), inCrate, selectedCrate >= 0);
+        const bool inCrate = targetCrate >= 0 && crates.contains (targetCrate, model.getEntry (entryIndex).path);
+        row->setEntry (model.getEntry (entryIndex), inCrate, targetCrate >= 0);
         rows.add (row);
         content.addAndMakeVisible (row);
     }
@@ -977,8 +996,8 @@ void LibraryView::tick()
 
             for (int i = 0; i < rows.size() && i < visible.size(); ++i)
                 rows[i]->setEntry (model.getEntry (visible[i]),
-                                   selectedCrate >= 0 && crates.contains (selectedCrate, model.getEntry (visible[i]).path),
-                                   selectedCrate >= 0);
+                                   targetCrate >= 0 && crates.contains (targetCrate, model.getEntry (visible[i]).path),
+                                   targetCrate >= 0);
         }
 
         return;

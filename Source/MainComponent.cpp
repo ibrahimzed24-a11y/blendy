@@ -1603,6 +1603,95 @@ void MainComponent::stageLibraryForCapture()
     libraryCaptureLoadPending = true;
 }
 
+void MainComponent::soakStep (int second)
+{
+    if (soakStartMs == 0)
+        soakStartMs = juce::Time::currentTimeMillis();
+
+    // Every transition the auto-mix starts, counted: a session that stalls shows up
+    // as fewer transitions than the queue asked for.
+    const auto state = engine.getTransitionState();
+
+    if (state == MixEngine::TransitionState::running && soakLastTransition != state)
+        ++soakTransitions;
+
+    soakLastTransition = state;
+
+    // The controls a performer moves while it plays, through the same handlers the
+    // knobs and buttons use.
+    if ((second % 9) == 3)
+    {
+        soakFilterSign = -soakFilterSign;
+        deckA->setFilterAmount (soakFilterSign > 0 ? 0.45 : -0.6);
+    }
+
+    if ((second % 13) == 7)
+        deckB->setFilterAmount ((second % 26) == 7 ? -0.4 : 0.3);
+
+    if ((second % 11) == 0)
+        deckB->applyEqDb ((second / 11) % 3, ((second / 11) % 2) == 0 ? -6.0 : 0.0);
+
+    if ((second % 11) == 5)
+        deckA->applyEqDb ((second / 11) % 3, ((second / 11) % 2) == 0 ? 3.0 : 0.0);
+
+    if ((second % 23) == 5 || (second % 23) == 6)
+        tapTempo.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0);
+
+    if ((second % 23) == 6 && tapTempo.hasTempo())
+    {
+        const double bpm = tapTempo.getBpm();
+        engine.setEchoTempoOverride (bpm);
+        fxView->setTapTempo (bpm, true);
+    }
+
+    if ((second % 17) == 9)
+    {
+        const int division = (second / 17) % 3;
+        engine.setEchoDivision (division);
+        fxView->setDivision (division);
+    }
+
+    if ((second % 19) == 12)
+    {
+        const float mix = ((second / 19) % 2) == 0 ? 0.45f : 0.25f;
+        engine.setEchoMix (mix);
+        fxView->setEchoMix (mix);
+    }
+
+    if ((second % 29) == 20)
+    {
+        const float mix = ((second / 29) % 2) == 0 ? 0.35f : 0.15f;
+        engine.setReverbMix (mix);
+        fxView->setReverbMix (mix);
+    }
+}
+
+juce::String MainComponent::soakReport() const
+{
+    const double wall = soakStartMs > 0
+                            ? (juce::Time::currentTimeMillis() - soakStartMs) / 1000.0
+                            : 0.0;
+    const double recorded = engineSource != nullptr
+                                ? static_cast<double> (engineSource->samplesWritten.load (std::memory_order_relaxed))
+                                  / juce::jmax (1.0, recordingRate)
+                                : 0.0;
+    const int dropped = engineSource != nullptr ? engineSource->droppedBlocks.load (std::memory_order_relaxed) : 0;
+
+    juce::String json;
+    json << "{\"soak\": {\"wallSeconds\": " << juce::String (wall, 1)
+         << ", \"recordedSeconds\": " << juce::String (recorded, 3)
+         << ", \"droppedBlocks\": " << dropped
+         << ", \"transitions\": " << soakTransitions
+         << ", \"masterPeak\": " << juce::String (engine.getMasterPeak(), 4)
+         << ", \"limiterReductionDb\": " << juce::String (engine.getLimiterReductionDb(), 2)
+         << ", \"queueTracks\": " << queue.getNumTracks()
+         << ", \"memoryMb\": " << juce::SystemStats::getMemoryUsageInMegabytes()
+         << ", \"playing\": " << ((engine.deck (0).isPlaying() || engine.deck (1).isPlaying()) ? "true" : "false")
+         << ", \"recording\": " << (recorderWriter != nullptr ? "true" : "false")
+         << ", \"file\": \"" << recordingFile.getFileName() << "\"}}";
+    return json;
+}
+
 void MainComponent::stageForCapture()
 {
     auto& deckZero = engine.deck (0);

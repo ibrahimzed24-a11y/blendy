@@ -18,6 +18,7 @@ struct LaunchOptions
     int captureWidth = 0;
     int captureHeight = 0;
     juce::String captureTab;
+    int soakMinutes = 0;
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -39,6 +40,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
             const auto size = tokens[++i];
             options.captureWidth = size.upToFirstOccurrenceOf ("x", false, false).getIntValue();
             options.captureHeight = size.fromFirstOccurrenceOf ("x", false, false).getIntValue();
+        }
+        else if (token == "--soak" && i + 1 < tokens.size())
+        {
+            options.soakMinutes = tokens[++i].getIntValue();
         }
         else if (token == "--tab" && i + 1 < tokens.size())
         {
@@ -74,7 +79,7 @@ public:
         lookAndFeel = std::make_unique<BlendyLookAndFeel>();
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
 
-        if (options.captureFile != juce::File())
+        if (options.captureFile != juce::File() || options.soakMinutes > 0)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -87,8 +92,11 @@ public:
                 captureComponent->importFolder (options.libraryFolder);
 
             captureComponent->loadFilesIntoDecks (options.files);
-            capture = std::make_unique<CaptureRunner> (*this, *captureComponent, options.captureFile,
-                                                       options.captureTab);
+            if (options.soakMinutes > 0)
+                soak = std::make_unique<SoakRunner> (*this, *captureComponent, options.soakMinutes);
+            else
+                capture = std::make_unique<CaptureRunner> (*this, *captureComponent, options.captureFile,
+                                                           options.captureTab);
         }
         else
         {
@@ -98,6 +106,7 @@ public:
 
     void shutdown() override
     {
+        soak = nullptr;
         capture = nullptr;
         captureComponent = nullptr;
         mainWindow = nullptr;
@@ -106,6 +115,66 @@ public:
     }
 
     void systemRequestedQuit() override { quit(); }
+
+    /**
+        Runs the app for a long session the way a person would use it, then reports.
+
+        The staging is the same as a capture's, so the queue, the FX and the recorder
+        are all live; after that this drives one scripted action a second through the
+        same handlers the controls call, and prints what the session saw every thirty
+        seconds.
+    */
+    class SoakRunner final : private juce::Timer
+    {
+    public:
+        SoakRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, int minutesToUse)
+            : owner (ownerToUse), component (componentToUse), minutes (juce::jmax (1, minutesToUse))
+        {
+            startTimer (1000);
+        }
+
+    private:
+        void timerCallback() override
+        {
+            ++ticks;
+
+            if (! staged)
+            {
+                if (! component.isReadyForCapture())
+                {
+                    if (ticks < 120)
+                        return;
+
+                    std::printf ("warning: decks were not ready after two minutes; starting anyway\n");
+                }
+
+                component.stageForCapture();
+                component.stageQueueForCapture();
+                staged = true;
+                return;
+            }
+
+            ++seconds;
+            component.soakStep (seconds);
+
+            if ((seconds % 30) == 0)
+                std::printf ("%s\n", component.soakReport().toRawUTF8());
+
+            if (seconds >= minutes * 60)
+            {
+                std::printf ("%s\n", component.soakReport().toRawUTF8());
+                stopTimer();
+                owner.quit();
+            }
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        int minutes = 10;
+        int ticks = 0;
+        int seconds = 0;
+        bool staged = false;
+    };
 
     /** Waits for both decks, snapshots the window, writes a PNG, then quits. */
     class CaptureRunner final : private juce::Timer
@@ -220,6 +289,7 @@ private:
     std::unique_ptr<BlendyLookAndFeel> lookAndFeel;
     std::unique_ptr<MainWindow> mainWindow;
     std::unique_ptr<MainComponent> captureComponent;
+    std::unique_ptr<SoakRunner> soak;
     std::unique_ptr<CaptureRunner> capture;
 };
 

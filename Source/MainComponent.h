@@ -80,6 +80,12 @@ public:
 
     /** The library tab: a remembered folder, a search, and a row's own load button. */
     void stageLibraryForCapture();
+
+    /** One second of a long session, driven through the same handlers the controls use. */
+    void soakStep (int second);
+
+    /** What the session saw, as one JSON line. */
+    juce::String soakReport() const;
     bool isCapturingTransition() const;
 
     /** One line for the capture log: what the app thinks it is showing. */
@@ -181,6 +187,10 @@ private:
     double recordingRate = 48000.0;
     juce::int64 recordingStatusUntilMs = 0;
     juce::File libraryFolderFile;
+    juce::int64 soakStartMs = 0;
+    int soakTransitions = 0;
+    int soakFilterSign = 1;
+    MixEngine::TransitionState soakLastTransition = MixEngine::TransitionState::idle;
     bool libraryCaptureLoadPending = false;
 
     juce::TextButton midiLearnButton { "MIDI LEARN" };

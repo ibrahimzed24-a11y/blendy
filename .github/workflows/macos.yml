@@ -72,6 +72,14 @@ jobs:
           ls -la capture-*.png
           sips -g pixelWidth -g pixelHeight capture-1440x900.png capture-1180x800.png
 
+      - name: Soak, ten minutes of real use, recorded
+        run: |
+          mkdir -p soak
+          "$APP/Contents/MacOS/Blendy" --soak 10 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav | tee soak.json
+          cp "$HOME/Music/Blendy/"*.wav soak/ 2>/dev/null || true
+          ls -la soak
+          du -sh soak
+
       - name: Package unsigned dmg
         run: |
           codesign --force --deep --sign - "$APP" || true
@@ -102,6 +110,8 @@ jobs:
             tap.json
             selftest-out/transition-mix.wav
             selftest-out/record-set.wav
+            soak.json
+            soak/*.wav
             capture-1440x900.png
             capture-1180x800.png
             capture-library-1440x900.png

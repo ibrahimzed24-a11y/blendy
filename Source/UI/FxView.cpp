@@ -181,10 +181,11 @@ void FxView::paintGroup (juce::Graphics& g, juce::Rectangle<int> area, const juc
     g.setColour (colour::textTertiary);
     g.drawText (caption, header, juce::Justification::centredLeft, true);
 
-    // The readouts sit level with the knobs, each a caption over a figure.
+    // The readouts sit level with the knobs and immediately after them, so they
+    // belong to the group they describe rather than floating at its far edge.
+    const int knobBlock = 2 * cellWidth + metrics::space4;
     auto readouts = area.withSizeKeepingCentre (area.getWidth(), 14 + 26)
-                        .withTrimmedLeft (area.getWidth() - (captions.size() * (readoutWidth + readoutGap)
-                                                            - readoutGap));
+                        .withTrimmedLeft (knobBlock + metrics::space6);
 
     for (int i = 0; i < captions.size(); ++i)
     {
@@ -232,7 +233,7 @@ void FxView::paint (juce::Graphics& g)
                   tempo > 0.0 ? juce::String (tempo, 1) : juce::String ("--"),
                   juce::String (2.3, 1) });
 
-    paintGroup (g, body.removeFromLeft (juce::jmax (reverbWidth, body.getWidth())), "REVERB",
+    paintGroup (g, body.removeFromRight (reverbWidth), "REVERB",
                 "ON THE MASTER", { "TAIL S" }, { juce::String (decay, 1) });
 }
 
@@ -242,9 +243,10 @@ void FxView::resized()
     const int echoWidth = groupWidth (2, 3);
     const int reverbWidth = groupWidth (2, 1);
 
+    // The two groups anchor to the two ends of the panel, so the space between them
+    // is a gap rather than a void at one end.
     auto echoArea = body.removeFromLeft (echoWidth);
-    body.removeFromLeft (groupGap);
-    auto reverbArea = body.removeFromLeft (juce::jmax (reverbWidth, body.getWidth()));
+    auto reverbArea = body.removeFromRight (reverbWidth);
 
     auto placeKnobs = [this] (juce::Rectangle<int> area, juce::Slider& first, juce::Label& firstLabel,
                               juce::Label& firstValue, juce::Slider& second, juce::Label& secondLabel,

@@ -549,7 +549,15 @@ void MainComponent::resized()
     deckB->setBounds (content.removeFromLeft (deckWidth));
 
     auto controls = mixer.reduced (metrics::space3);
-    transitionButton.setBounds (controls.removeFromTop (72));
+
+    // The transition button takes whatever height the fixed controls below it do
+    // not need, so the column never shows a dead void in the middle.
+    const int lengthBlock = 14 + metrics::controlMin;
+    const int modeBlock = 14 + 28;
+    const int stateBlock = 14 + 28 + metrics::space2;
+    const int crossBlock = metrics::controlMin + 18;
+    const int fixedHeight = lengthBlock + modeBlock + stateBlock + crossBlock + metrics::space4 * 3;
+    transitionButton.setBounds (controls.removeFromTop (juce::jmax (72, controls.getHeight() - fixedHeight)));
 
     controls.removeFromTop (metrics::space4);
     beatsLabel.setBounds (controls.removeFromTop (14));

@@ -12,6 +12,12 @@ The engineering method comes from the eighteen skill sources vendored in `skills
 
 **Acceptance criteria** are per milestone below, and every one is checkable by a test, a measured number from `blendy_selftest`, or a screenshot of the running app.
 
+## Open decision: the shell
+
+Ibrahim has asked for macOS **and** Windows and has put two shells to himself: JUCE 8 (Option A) or Tauri v2 with a Rust backend and a native audio engine (Option B). `ARCHITECTURE.md` states what each costs.
+
+**No engine or UI code is committed until he answers.** A JUCE draft of the deck playback layer was written before this decision arrived; it is parked outside the repository and will either become M1.1 or be discarded. Everything below is shell-neutral: the audio graph, the beat clock, the transition machine, the analysis and the acceptance numbers hold either way. What changes with the answer is the UI layer, the build and CI.
+
 ## Milestones
 
 ### M0. Repository, method, skills (done)

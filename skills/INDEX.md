@@ -44,6 +44,7 @@ Read this index first, then the entry file of the skill that matches the work. M
 | 27 | `vercel-labs/agent-skills` | The `vercel-react-best-practices` skill inside it. | `skills/vercel-labs_agent-skills/skills/react-best-practices/SKILL.md` |
 | 28 | `finfin/awesome-frontend-skills` | Index of frontend craft skills. | `skills/finfin_awesome-frontend-skills/README.md` |
 | 29 | `GoogleChrome/modern-web-guidance` | Already vendored as source 6. | `skills/GoogleChrome_modern-web-guidance/skills/modern-web-guidance/SKILL.md` |
+| 30 | `full-stack-skills/tauri-skills` | 52 skills for Tauri v2 applications: app shell, plugins, IPC, packaging, and the frontend selection that goes with them. Relevant if the shell decision goes to Tauri. | `skills/full-stack-skills_tauri-skills/README.md`, `tauri-skills.md` |
 
 ## Slugs that changed
 

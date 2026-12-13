@@ -380,34 +380,40 @@ int main (int argc, char** argv)
             cueProbe.setSample (1, i, 0.2f);
         }
 
-        MixEngine::routePhones (masterProbe, cueProbe, phones, 0.0f, 1.0f, true, 64);
+        MixEngine::routePhones (masterProbe, cueProbe, phones, 0.0f, 1.0f, true, true, 64);
         const bool splitLeft = std::abs (phones.getSample (0, 10) - 0.5f) < 1.0e-6;
         const bool splitRight = std::abs (phones.getSample (1, 10) - 0.2f) < 1.0e-6;
 
-        MixEngine::routePhones (masterProbe, cueProbe, phones, 1.0f, 1.0f, true, 64);
+        MixEngine::routePhones (masterProbe, cueProbe, phones, 1.0f, 1.0f, true, true, 64);
         const bool cueMixMovesToMaster = std::abs (phones.getSample (1, 10) - 0.5f) < 1.0e-6;
 
-        MixEngine::routePhones (masterProbe, cueProbe, phones, 0.0f, 0.5f, false, 64);
+        MixEngine::routePhones (masterProbe, cueProbe, phones, 0.0f, 0.5f, false, true, 64);
         const bool phonesGainApplies = std::abs (phones.getSample (0, 10) - 0.1f) < 1.0e-6
                                        && std::abs (phones.getSample (1, 10) - 0.1f) < 1.0e-6;
 
+        // The first-launch case: split on, nothing cued. Both channels must carry
+        // the master, or opening the app gives a left-only room.
+        MixEngine::routePhones (masterProbe, cueProbe, phones, 0.0f, 1.0f, true, false, 64);
+        const bool splitIdleBothChannels = std::abs (phones.getSample (0, 10) - 0.5f) < 1.0e-6
+                                           && std::abs (phones.getSample (1, 10) - 0.5f) < 1.0e-6;
+
         const bool passed = cueCarriesCuedDeck && cueSilentWhenNotCued && masterIgnoresCue && cueIsolated
                             && trimWorks && meterMoves && splitLeft && splitRight && cueMixMovesToMaster
-                            && phonesGainApplies;
+                            && phonesGainApplies && splitIdleBothChannels;
 
         std::printf ("{\"cue\": {\"soloAPeak\": %.4f, \"soloBPeak\": %.4f, \"cueOnlyAPeak\": %.4f, "
                      "\"bothMasterPeak\": %.4f, \"bothCuePeak\": %.4f, \"trimDb\": %.2f, "
                      "\"cueCarriesCuedDeck\": %s, \"cueSilentWhenNotCued\": %s, \"masterIgnoresCue\": %s, "
                      "\"cueIsolated\": %s, \"trimWorks\": %s, \"meterMoves\": %s, "
                      "\"splitLeft\": %s, \"splitRight\": %s, \"cueMixMovesToMaster\": %s, "
-                     "\"phonesGainApplies\": %s, \"passed\": %s}}\n",
+                     "\"phonesGainApplies\": %s, \"splitIdleBothChannels\": %s, \"passed\": %s}}\n",
                      soloA.masterPeak, soloB.masterPeak, cueOnlyA.cuePeak, both.masterPeak, both.cuePeak, trimDb,
                      cueCarriesCuedDeck ? "true" : "false", cueSilentWhenNotCued ? "true" : "false",
                      masterIgnoresCue ? "true" : "false", cueIsolated ? "true" : "false",
                      trimWorks ? "true" : "false", meterMoves ? "true" : "false",
                      splitLeft ? "true" : "false", splitRight ? "true" : "false",
                      cueMixMovesToMaster ? "true" : "false", phonesGainApplies ? "true" : "false",
-                     passed ? "true" : "false");
+                     splitIdleBothChannels ? "true" : "false", passed ? "true" : "false");
 
         return passed ? 0 : 1;
     }

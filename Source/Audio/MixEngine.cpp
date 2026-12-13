@@ -93,7 +93,7 @@ void MixEngine::setPhonesLevelDb (float db) noexcept
 
 void MixEngine::routePhones (const juce::AudioBuffer<float>& master, const juce::AudioBuffer<float>& cue,
                              juce::AudioBuffer<float>& phones, float cueMix, float phonesGain,
-                             bool split, int numSamples) noexcept
+                             bool split, bool cueActive, int numSamples) noexcept
 {
     if (phones.getNumChannels() < 2 || numSamples <= 0)
         return;
@@ -114,12 +114,15 @@ void MixEngine::routePhones (const juce::AudioBuffer<float>& master, const juce:
         const float cueMono = 0.5f * (cueL[i] + cueR[i]);
 
         // The headphone mix: the cued deck at one end, the master at the other.
-        const float headphoneMix = cueMono * (1.0f - mix) + masterMono * mix;
+        // With nothing cued the headphone side carries the master instead of
+        // silence, so a split output is never left-only on first launch.
+        const float headphoneMix = cueActive ? cueMono * (1.0f - mix) + masterMono * mix
+                                             : masterMono;
 
         if (split)
         {
             outL[i] = masterMono;
-            outR[i] = headphoneMix * phonesGain;
+            outR[i] = headphoneMix * (cueActive ? phonesGain : 1.0f);
         }
         else
         {

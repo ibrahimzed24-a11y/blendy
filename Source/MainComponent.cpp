@@ -166,7 +166,7 @@ void MixEngineSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
     const float phonesGain = juce::Decibels::decibelsToGain (engine.getPhonesLevelDb());
 
     MixEngine::routePhones (buffer, cue, phones, engine.getCueMix(), phonesGain,
-                            engine.isSplitOutput(), info.numSamples);
+                            engine.isSplitOutput(), engine.isAnyDeckCued(), info.numSamples);
 
     // Four or more outputs: the master keeps 1/2 and the headphones take 3/4.
     // Two outputs: the master goes out, unless split is on, in which case the

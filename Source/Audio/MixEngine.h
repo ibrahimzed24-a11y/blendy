@@ -57,6 +57,14 @@ public:
     float getPhonesLevelDb() const noexcept { return phonesDbAtomic.load (std::memory_order_relaxed); }
     void setSplitOutput (bool on) noexcept { splitAtomic.store (on, std::memory_order_relaxed); }
     bool isSplitOutput() const noexcept { return splitAtomic.load (std::memory_order_relaxed); }
+    bool isAnyDeckCued() const noexcept
+    {
+        for (const auto& flag : cueEnabled)
+            if (flag.load (std::memory_order_relaxed))
+                return true;
+
+        return false;
+    }
     float getMasterPeak() const noexcept { return masterPeakAtomic.load (std::memory_order_relaxed); }
     float getCuePeak() const noexcept { return cuePeakAtomic.load (std::memory_order_relaxed); }
     void setTransitionBeats (int beats) noexcept;
@@ -87,7 +95,7 @@ public:
         output and no second interface. */
     static void routePhones (const juce::AudioBuffer<float>& master, const juce::AudioBuffer<float>& cue,
                              juce::AudioBuffer<float>& phones, float cueMix, float phonesGain,
-                             bool split, int numSamples) noexcept;
+                             bool split, bool cueActive, int numSamples) noexcept;
 
 private:
     void drainCommands() noexcept;

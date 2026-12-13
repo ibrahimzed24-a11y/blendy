@@ -19,6 +19,7 @@
 #include "Analysis/TrackAnalyzer.h"
 #include "Audio/MixEngine.h"
 #include "Library/LibraryModel.h"
+#include "Midi/MidiMapping.h"
 
 using namespace blendy;
 
@@ -38,6 +39,7 @@ struct Options
     bool stretchLevels = false;
     bool performance = false;
     bool library = false;
+    bool midi = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -56,6 +58,8 @@ Options parseOptions (int argc, char** argv)
             options.performance = true;
         else if (arg == "--library")
             options.library = true;
+        else if (arg == "--midi")
+            options.midi = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -266,6 +270,125 @@ int main (int argc, char** argv)
     const double trueBpmA = 124.0;
     const double trueBpmB = 128.0;
 
+
+
+    // MIDI: a message goes in, a target comes out. No device, no GUI, so this is
+    // the whole learn path minus the hardware.
+    if (options.midi)
+    {
+        MidiMapping mapping;
+
+        auto target = [] (MidiTargetKind kind, int deck, int index = 0)
+        {
+            MidiTarget t;
+            t.kind = kind;
+            t.deck = deck;
+            t.index = index;
+            return t;
+        };
+
+        auto cc = [] (int channel, int number, int value = 64)
+        {
+            return juce::MidiMessage::controllerEvent (channel, number, value);
+        };
+
+        auto note = [] (int channel, int number, int velocity = 100)
+        {
+            return juce::MidiMessage::noteOn (channel, number, (juce::uint8) velocity);
+        };
+
+        auto add = [&mapping] (bool isNote, int channel, int number, MidiTarget t, bool invert = false)
+        {
+            MidiBinding binding;
+            binding.isNote = isNote;
+            binding.channel = channel;
+            binding.number = number;
+            binding.target = t;
+            binding.invert = invert;
+            mapping.bind (binding);
+        };
+
+        add (false, 1, 1, target (MidiTargetKind::crossfader, -1));
+        add (false, 1, 2, target (MidiTargetKind::fader, 0));
+        add (false, 1, 3, target (MidiTargetKind::eqLow, 0));
+        add (false, 1, 4, target (MidiTargetKind::eqHigh, 1), true);
+        add (true, 1, 36, target (MidiTargetKind::playPause, 0));
+        add (true, 1, 38, target (MidiTargetKind::hotCue, 0, 2));
+        add (true, 2, 40, target (MidiTargetKind::loopToggle, 1));
+
+        const bool resolvesCc = mapping.targetFor (cc (1, 1)) == target (MidiTargetKind::crossfader, -1);
+        const bool resolvesNote = mapping.targetFor (note (1, 38)) == target (MidiTargetKind::hotCue, 0, 2);
+        const bool resolvesOtherChannel = mapping.targetFor (note (2, 40)) == target (MidiTargetKind::loopToggle, 1);
+        const bool ignoresChannel = ! mapping.targetFor (cc (3, 1)).isValid();
+        const bool ignoresNumber = ! mapping.targetFor (cc (1, 60)).isValid();
+        const bool ignoresPitchBend = ! mapping.targetFor (juce::MidiMessage::pitchWheel (1, 8000)).isValid();
+
+        // One target never listens to two knobs, and one knob never drives two targets.
+        const int before = mapping.getNumBindings();
+        add (false, 1, 9, target (MidiTargetKind::fader, 0));
+        const bool replacedTarget = mapping.getNumBindings() == before
+                                    && ! mapping.targetFor (cc (1, 2)).isValid()
+                                    && mapping.targetFor (cc (1, 9)) == target (MidiTargetKind::fader, 0);
+
+        add (false, 1, 9, target (MidiTargetKind::eqMid, 1));
+        const bool replacedMessage = mapping.getNumBindings() == before
+                                     && mapping.targetFor (cc (1, 9)) == target (MidiTargetKind::eqMid, 1)
+                                     && ! mapping.hasTarget (target (MidiTargetKind::fader, 0));
+
+        // Ranges: a controller sweeps the control's whole travel, and inverts.
+        const bool rangeLow = std::abs (midiValueToRange (0, -12.0, 12.0, false) + 12.0) < 1.0e-9;
+        const bool rangeHigh = std::abs (midiValueToRange (127, -12.0, 12.0, false) - 12.0) < 1.0e-9;
+        const bool rangeMid = std::abs (midiValueToRange (64, 0.0, 1.0, false) - 64.0 / 127.0) < 1.0e-9;
+        const bool rangeInverted = std::abs (midiValueToRange (0, 0.0, 1.0, true) - 1.0) < 1.0e-9;
+
+        // Saved to disk and read back with every field intact.
+        const juce::File file = outDir.getChildFile ("midi-test.json");
+        const bool saved = mapping.save (file);
+
+        MidiMapping reloaded;
+        const bool loaded = reloaded.load (file);
+        const bool sameCount = reloaded.getNumBindings() == mapping.getNumBindings();
+        const bool sameTargets = reloaded.targetFor (cc (1, 9)) == target (MidiTargetKind::eqMid, 1)
+                                 && reloaded.targetFor (note (2, 40)) == target (MidiTargetKind::loopToggle, 1);
+        bool invertKept = false;
+        bool namesRead = false;
+        for (int i = 0; i < reloaded.getNumBindings(); ++i)
+        {
+            const auto binding = reloaded.getBinding (i);
+
+            if (binding.target == target (MidiTargetKind::eqHigh, 1))
+            {
+                invertKept = binding.invert;
+                namesRead = binding.target.name() == "DECK B EQ HIGH";
+            }
+        }
+
+        const bool passed = resolvesCc && resolvesNote && resolvesOtherChannel && ignoresChannel
+                            && ignoresNumber && ignoresPitchBend && replacedTarget && replacedMessage
+                            && rangeLow && rangeHigh && rangeMid && rangeInverted
+                            && saved && loaded && sameCount && sameTargets && invertKept && namesRead;
+
+        std::printf ("{\"midi\": {\"bindings\": %d, \"resolvesCc\": %s, \"resolvesNote\": %s, "
+                     "\"resolvesOtherChannel\": %s, \"ignoresChannel\": %s, \"ignoresNumber\": %s, "
+                     "\"ignoresPitchBend\": %s, \"replacedTarget\": %s, \"replacedMessage\": %s, "
+                     "\"rangeLow\": %s, \"rangeHigh\": %s, \"rangeMid\": %s, \"rangeInverted\": %s, "
+                     "\"saved\": %s, \"loaded\": %s, \"sameCount\": %s, \"sameTargets\": %s, "
+                     "\"invertKept\": %s, \"namesRead\": %s, \"describe\": \"%s\", \"passed\": %s}}\n",
+                     mapping.getNumBindings(),
+                     resolvesCc ? "true" : "false", resolvesNote ? "true" : "false",
+                     resolvesOtherChannel ? "true" : "false", ignoresChannel ? "true" : "false",
+                     ignoresNumber ? "true" : "false", ignoresPitchBend ? "true" : "false",
+                     replacedTarget ? "true" : "false", replacedMessage ? "true" : "false",
+                     rangeLow ? "true" : "false", rangeHigh ? "true" : "false",
+                     rangeMid ? "true" : "false", rangeInverted ? "true" : "false",
+                     saved ? "true" : "false", loaded ? "true" : "false",
+                     sameCount ? "true" : "false", sameTargets ? "true" : "false",
+                     invertKept ? "true" : "false", namesRead ? "true" : "false",
+                     jsonEscape (reloaded.describe()).toRawUTF8(),
+                     passed ? "true" : "false");
+
+        return passed ? 0 : 1;
+    }
 
     // Library: a real folder on disk, scanned recursively, analysed, searched,
     // deduplicated, and cached so a restart never re-decodes it.

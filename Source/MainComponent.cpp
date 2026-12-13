@@ -317,6 +317,31 @@ MainComponent::MainComponent()
     deckA->onGainChanged = [this] (float db) { engine.deck (0).setGainDb (db); };
     deckB->onGainChanged = [this] (float db) { engine.deck (1).setGainDb (db); };
 
+    midiLearnButton.setClickingTogglesState (true);
+    midiLearnButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+    midiLearnButton.onClick = [this]
+    {
+        midiLearnArmed = midiLearnButton.getToggleState();
+
+        if (! midiLearnArmed)
+        {
+            setStatus ("MIDI LEARN OFF");
+            return;
+        }
+
+        if (midiDeviceNames.isEmpty())
+            setStatus ("MIDI LEARN: NO CONTROLLER FOUND", true);
+        else
+            setStatus ("MIDI LEARN: MOVE A CONTROL ON " + midiDeviceNames.joinIntoString (", ").toUpperCase());
+    };
+    addAndMakeVisible (midiLearnButton);
+
+    populateMidiTargets();
+    midiTargetBox.setColour (juce::ComboBox::backgroundColourId, colour::surfaceRaised);
+    midiTargetBox.setColour (juce::ComboBox::outlineColourId, colour::lineHairline);
+    midiTargetBox.setColour (juce::ComboBox::textColourId, colour::textSecondary);
+    addAndMakeVisible (midiTargetBox);
+
     libraryView = std::make_unique<LibraryView> (libraryModel, libraryScanner);
     addAndMakeVisible (*libraryView);
 
@@ -377,6 +402,8 @@ MainComponent::MainComponent()
                               + juce::String (device->getCurrentBufferSizeSamples()) + " frames";
         setStatus (deviceDescription);
     }
+
+    setUpMidi();
 
     startTimerHz (30);
 }
@@ -630,6 +657,215 @@ bool MainComponent::isReadyForCapture()
     return decksLoaded && ! loadA && ! loadB && libraryIdle;
 }
 
+void MainComponent::populateMidiTargets()
+{
+    midiTargetBox.clear (juce::dontSendNotification);
+
+    int itemId = 1;
+    auto addTarget = [this, &itemId] (const MidiTarget& target)
+    {
+        midiTargetBox.addItem (target.name(), itemId++);
+    };
+
+    MidiTarget crossfaderTarget;
+    crossfaderTarget.kind = MidiTargetKind::crossfader;
+    addTarget (crossfaderTarget);
+
+    for (int deck = 0; deck < 2; ++deck)
+    {
+        const MidiTargetKind kinds[] = { MidiTargetKind::fader, MidiTargetKind::eqLow, MidiTargetKind::eqMid,
+                                         MidiTargetKind::eqHigh, MidiTargetKind::playPause,
+                                         MidiTargetKind::cueTrigger, MidiTargetKind::loopToggle };
+
+        for (auto kind : kinds)
+        {
+            MidiTarget target;
+            target.kind = kind;
+            target.deck = deck;
+            addTarget (target);
+        }
+
+        for (int pad = 0; pad < 8; ++pad)
+        {
+            MidiTarget target;
+            target.kind = MidiTargetKind::hotCue;
+            target.deck = deck;
+            target.index = pad;
+            addTarget (target);
+        }
+    }
+
+    midiTargetBox.setSelectedId (1, juce::dontSendNotification);
+}
+
+MidiTarget MainComponent::selectedMidiTarget() const
+{
+    const int index = midiTargetBox.getSelectedId() - 1;
+
+    if (index < 0)
+        return {};
+
+    MidiTarget target;
+
+    if (index == 0)
+    {
+        target.kind = MidiTargetKind::crossfader;
+        return target;
+    }
+
+    const int withinDeck = (index - 1) % 15;
+    target.deck = (index - 1) / 15;
+
+    if (withinDeck < 7)
+    {
+        const MidiTargetKind kinds[] = { MidiTargetKind::fader, MidiTargetKind::eqLow, MidiTargetKind::eqMid,
+                                         MidiTargetKind::eqHigh, MidiTargetKind::playPause,
+                                         MidiTargetKind::cueTrigger, MidiTargetKind::loopToggle };
+        target.kind = kinds[withinDeck];
+    }
+    else
+    {
+        target.kind = MidiTargetKind::hotCue;
+        target.index = withinDeck - 7;
+    }
+
+    return target;
+}
+
+void MainComponent::setUpMidi()
+{
+    midiFile = juce::File (MidiMapping::defaultPath());
+    midiMapping.load (midiFile);
+
+    const auto devices = juce::MidiInput::getAvailableDevices();
+
+    for (const auto& device : devices)
+    {
+        deviceManager.setMidiInputDeviceEnabled (device.identifier, true);
+        deviceManager.addMidiInputDeviceCallback (device.identifier, this);
+        midiDeviceNames.add (device.name);
+    }
+
+    if (midiDeviceNames.isEmpty())
+        setStatus (deviceOpen ? deviceDescription + "   NO MIDI CONTROLLER" : deviceDescription);
+    else
+        setStatus ((deviceOpen ? deviceDescription + "   " : juce::String())
+                   + "MIDI: " + midiDeviceNames.joinIntoString (", ").toUpperCase());
+}
+
+void MainComponent::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message)
+{
+    // A MIDI callback runs on its own thread: everything that touches the UI or
+    // the engine happens on the message thread, and a dead component is not
+    // called.
+    const auto copy = message;
+    juce::Component::SafePointer<MainComponent> safe (this);
+
+    juce::MessageManager::callAsync ([safe, copy]
+    {
+        if (auto* component = safe.getComponent())
+            component->handleMidiOnMessageThread (copy);
+    });
+}
+
+void MainComponent::handleMidiOnMessageThread (const juce::MidiMessage& message)
+{
+    const bool isNote = message.isNoteOn() || message.isNoteOff();
+
+    if (! isNote && ! message.isController())
+        return;
+
+    if (midiLearnArmed)
+    {
+        const auto target = selectedMidiTarget();
+
+        if (! target.isValid())
+        {
+            setStatus ("MIDI LEARN: CHOOSE A CONTROL IN THE LIST", true);
+            return;
+        }
+
+        MidiBinding binding;
+        binding.isNote = isNote;
+        binding.channel = message.getChannel();
+        binding.number = isNote ? message.getNoteNumber() : message.getControllerNumber();
+        binding.target = target;
+
+        midiMapping.bind (binding);
+        midiMapping.save (midiFile);
+
+        midiLearnButton.setToggleState (false, juce::dontSendNotification);
+        midiLearnArmed = false;
+
+        setStatus ("MIDI: " + target.name() + "  <-  " + binding.messageText());
+        return;
+    }
+
+    const auto binding = midiMapping.bindingFor (message);
+
+    if (! binding.target.isValid())
+        return;
+
+    const int rawValue = isNote ? (message.isNoteOn() ? 127 : 0) : message.getControllerValue();
+    const bool trigger = isNote ? message.isNoteOn() : rawValue >= 64;
+
+    applyMidiTarget (binding.target, rawValue, trigger, binding.invert);
+}
+
+void MainComponent::applyMidiTarget (const MidiTarget& target, int rawValue, bool trigger, bool invert)
+{
+    switch (target.kind)
+    {
+        case MidiTargetKind::crossfader:
+        {
+            const double value = midiValueToRange (rawValue, 0.0, 1.0, invert);
+            crossfader.setValue (value, juce::sendNotificationSync);
+            break;
+        }
+
+        case MidiTargetKind::fader:
+            (target.deck == 0 ? *deckA : *deckB).applyGainDb (midiValueToRange (rawValue, -60.0, 6.0, invert));
+            break;
+
+        case MidiTargetKind::eqLow:
+            (target.deck == 0 ? *deckA : *deckB).applyEqDb (0, midiValueToRange (rawValue, -12.0, 12.0, invert));
+            break;
+
+        case MidiTargetKind::eqMid:
+            (target.deck == 0 ? *deckA : *deckB).applyEqDb (1, midiValueToRange (rawValue, -12.0, 12.0, invert));
+            break;
+
+        case MidiTargetKind::eqHigh:
+            (target.deck == 0 ? *deckA : *deckB).applyEqDb (2, midiValueToRange (rawValue, -12.0, 12.0, invert));
+            break;
+
+        case MidiTargetKind::playPause:
+            if (trigger)
+                (target.deck == 0 ? *deckA : *deckB).applyPlayPause (! engine.deck (target.deck).isPlaying());
+            break;
+
+        case MidiTargetKind::cueTrigger:
+            // A controller's CUE button returns to the cue point; the nearest
+            // thing Blendy has is hot cue 1, and that is what it fires.
+            if (trigger)
+                (target.deck == 0 ? *deckA : *deckB).applyCue (0);
+            break;
+
+        case MidiTargetKind::loopToggle:
+            if (trigger)
+                (target.deck == 0 ? *deckA : *deckB).applyLoopToggle();
+            break;
+
+        case MidiTargetKind::hotCue:
+            if (trigger)
+                (target.deck == 0 ? *deckA : *deckB).applyCue (target.index);
+            break;
+
+        case MidiTargetKind::none:
+            break;
+    }
+}
+
 void MainComponent::stageForCapture()
 {
     auto& deckZero = engine.deck (0);
@@ -822,6 +1058,11 @@ void MainComponent::resized()
     wordmark.setBounds (top.removeFromLeft (140).withSizeKeepingCentre (140, 32));
     top.removeFromLeft (metrics::space5);
     transitionStateLabel.setBounds (top.removeFromLeft (240).withSizeKeepingCentre (240, 20));
+    top.removeFromLeft (metrics::space4);
+    midiLearnButton.setBounds (top.removeFromLeft (108).withSizeKeepingCentre (108, 22));
+    top.removeFromLeft (metrics::space2);
+    midiTargetBox.setBounds (top.removeFromLeft (juce::jmin (196, top.getWidth())).withSizeKeepingCentre (
+                                 juce::jmin (196, top.getWidth()), 22));
     masterBpmLabel.setBounds (top.removeFromRight (120).withSizeKeepingCentre (120, 28));
 
     auto status = bounds.removeFromBottom (metrics::statusBar).reduced (metrics::space4, 0);

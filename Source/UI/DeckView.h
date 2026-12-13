@@ -49,6 +49,14 @@ public:
     void setLoopState (bool active, int beats);
     void refreshFromDeck();
 
+    // Driven by MIDI: set the control and let its own handler run, so the UI and
+    // the engine always agree.
+    void applyGainDb (double db);
+    void applyEqDb (int band, double db);
+    void applyPlayPause (bool playing);
+    void applyCue (int pad);
+    void applyLoopToggle();
+
     std::function<void()> onLoad;
     std::function<void (const juce::File&)> onFileDropped;
     std::function<void (int libraryIndex)> onLibraryDropped;

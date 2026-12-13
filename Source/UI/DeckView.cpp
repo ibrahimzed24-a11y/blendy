@@ -312,6 +312,44 @@ void DeckView::updateLoopButtons (bool active, int beats)
     loop8.setToggleState (active && beats == 8, juce::dontSendNotification);
 }
 
+void DeckView::applyGainDb (double db)
+{
+    channelFader.setValue (juce::jlimit (-60.0, 6.0, db), juce::sendNotificationSync);
+}
+
+void DeckView::applyEqDb (int band, double db)
+{
+    auto& slider = band == 0 ? eqLow : (band == 1 ? eqMid : eqHigh);
+    slider.setValue (juce::jlimit (-12.0, 12.0, db), juce::sendNotificationSync);
+}
+
+void DeckView::applyPlayPause (bool playing)
+{
+    playButton.setToggleState (playing, juce::dontSendNotification);
+
+    if (onPlayPause != nullptr)
+        onPlayPause (playing);
+}
+
+void DeckView::applyCue (int pad)
+{
+    if (onCuePressed != nullptr)
+        onCuePressed (juce::jlimit (0, Deck::numCuePoints - 1, pad), false);
+}
+
+void DeckView::applyLoopToggle()
+{
+    if (loopToggle.getToggleState())
+    {
+        if (onLoopOff != nullptr)
+            onLoopOff();
+    }
+    else if (onLoopSet != nullptr)
+    {
+        onLoopSet (4);
+    }
+}
+
 void DeckView::refreshFromDeck()
 {
     if (analysing)

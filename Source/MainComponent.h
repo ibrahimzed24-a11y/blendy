@@ -9,6 +9,7 @@
 
 #include "Audio/MixEngine.h"
 #include "Library/LibraryModel.h"
+#include "Midi/MidiMapping.h"
 #include "UI/DeckView.h"
 #include "UI/LibraryView.h"
 
@@ -34,6 +35,7 @@ private:
 
 class MainComponent final : public juce::Component,
                             public juce::DragAndDropContainer,
+                            public juce::MidiInputCallback,
                             private juce::Timer
 {
 public:
@@ -62,8 +64,17 @@ public:
     /** One line for the capture log: what the app thinks it is showing. */
     juce::String captureState();
 
+    // ---- MIDI -----------------------------------------------------------
+    void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
+
 private:
     void timerCallback() override;
+
+    void setUpMidi();
+    void handleMidiOnMessageThread (const juce::MidiMessage& message);
+    MidiTarget selectedMidiTarget() const;
+    void populateMidiTargets();
+    void applyMidiTarget (const MidiTarget& target, int rawValue, bool trigger, bool invert);
 
     void loadIntoDeck (int deckIndex, const juce::File& file);
     void handleCue (int deckIndex, int pad, bool altDown);
@@ -109,6 +120,13 @@ private:
     juce::Rectangle<int> displayBounds;
     juce::Rectangle<int> mixerBounds;
     juce::Label statusLabel;
+    juce::TextButton midiLearnButton { "MIDI LEARN" };
+    juce::ComboBox midiTargetBox;
+    MidiMapping midiMapping;
+    juce::File midiFile;
+    bool midiLearnArmed = false;
+    juce::StringArray midiDeviceNames;
+
     juce::Label crossfaderLabel { {}, "CROSSFADER" };
     juce::Label beatsLabel { {}, "LENGTH" };
     juce::Label modeLabel { {}, "MODE" };

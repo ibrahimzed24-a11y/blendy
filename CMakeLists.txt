@@ -40,6 +40,7 @@ set(BLENDY_ENGINE_SOURCES
     Source/Audio/TransitionRack.cpp
     Source/Audio/MixEngine.cpp
     Source/Library/LibraryModel.cpp
+    Source/Midi/MidiMapping.cpp
 )
 
 set(BLENDY_ENGINE_INCLUDES

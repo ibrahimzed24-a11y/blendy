@@ -49,6 +49,7 @@ jobs:
           "$SELFTEST" --performance | tee performance.json
           "$SELFTEST" --stretch-levels | tee stretch-levels.json
           "$SELFTEST" --library | tee library.json
+          "$SELFTEST" --midi | tee midi.json
 
       - name: Report the binary's architectures
         run: |
@@ -81,6 +82,7 @@ jobs:
             performance.json
             stretch-levels.json
             library.json
+            midi.json
             selftest-out/transition-mix.wav
             capture-1440x900.png
             capture-1180x800.png

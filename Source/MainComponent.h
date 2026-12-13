@@ -195,6 +195,7 @@ private:
     int loadsA = 0;
     int loadsB = 0;
     int startCalls = 0;
+    bool autoMixLooping = false;
     int lastIncoming = -1;
     MixEngine::TransitionState soakLastTransition = MixEngine::TransitionState::idle;
     bool libraryCaptureLoadPending = false;

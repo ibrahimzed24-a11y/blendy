@@ -1333,9 +1333,22 @@ void MainComponent::driveAutoMix()
 
     if (! queue.advance())
     {
-        autoMixRunning = false;
-        queueView->setRunning (false);
-        setStatus ("QUEUE FINISHED: " + queue.getTrack (finishedIndex).title.toUpperCase());
+        // The queue loops. A set does not stop because the list ran out, and stopping
+        // dead at the end of the last track is the fault he already hit. Back to the
+        // first track, loaded into the deck that just finished, while the other deck
+        // carries on playing the last one.
+        queue.setCurrentIndex (0);
+        autoMixLooping = true;
+
+        const int finishedDeck = 1 - incomingDeck;
+        outgoingDeck = incomingDeck;
+
+        if (queue.getNumTracks() > 0)
+            loadIntoDeck (finishedDeck, juce::File (queue.getTrack (0).path));
+
+        queueView->refresh();
+        setStatus ("AUTO-MIX LOOPS: BACK TO " + queue.getTrack (0).title.toUpperCase()
+                   + " AFTER " + queue.getTrack (finishedIndex).title.toUpperCase());
         return;
     }
 
@@ -2056,7 +2069,7 @@ void MainComponent::timerCallback()
         panelState << "  TRANSITION TAIL";
 
     if (autoMixRunning)
-        panelState = "AUTO-MIX  " + panelState;
+        panelState = (autoMixLooping ? "AUTO-MIX LOOP  " : "AUTO-MIX  ") + panelState;
 
     panelStatusLabel.setText (panelState, juce::dontSendNotification);
 

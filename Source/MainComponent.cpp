@@ -621,7 +621,22 @@ bool MainComponent::isReadyForCapture()
     const bool decksLoaded = engine.deck (0).hasTrack() && engine.deck (1).hasTrack();
     const bool loadA = loadJobA != nullptr && loadJobA->isThreadRunning();
     const bool loadB = loadJobB != nullptr && loadJobB->isThreadRunning();
-    return decksLoaded && ! loadA && ! loadB && ! libraryScanner.isScanning();
+    // The scanner publishes its thread flag a moment after startScan returns, so
+    // the gate also waits for every entry to be analysed: a capture never shows
+    // a row that is still being read.
+    const bool libraryIdle = ! libraryScanner.isScanning()
+                             && libraryModel.countAnalysed() >= libraryModel.getNumEntries();
+
+    return decksLoaded && ! loadA && ! loadB && libraryIdle;
+}
+
+juce::String MainComponent::captureState()
+{
+    const int decks = (engine.deck (0).hasTrack() ? 1 : 0) + (engine.deck (1).hasTrack() ? 1 : 0);
+
+    return "decks=" + juce::String (decks)
+           + " library=" + juce::String (libraryModel.countAnalysed()) + "/" + juce::String (libraryModel.getNumEntries())
+           + " scanning=" + juce::String (libraryScanner.isScanning() ? 1 : 0);
 }
 
 void MainComponent::setStatus (const juce::String& message, bool isError)
@@ -767,9 +782,14 @@ void MainComponent::resized()
 
     // The library is docked along the bottom and the decks keep their minimum
     // height, so nothing is ever clipped at the smallest window.
-    const int libraryHeight = juce::jlimit (metrics::libraryMinHeight,
-                                            metrics::libraryMaxHeight,
-                                            content.getHeight() - metrics::deckMinHeight - metrics::space4);
+    const int wantedHeight = juce::jlimit (metrics::libraryMinHeight,
+                                           metrics::libraryMaxHeight,
+                                           content.getHeight() - metrics::deckMinHeight - metrics::space4);
+
+    // The panel is sized to whole rows, so the list never ends in half a row.
+    const int chrome = metrics::space3 * 2 + metrics::libraryHeader + metrics::space2;
+    const int libraryHeight = chrome + juce::jmax (1, (wantedHeight - chrome) / metrics::libraryRow)
+                                         * metrics::libraryRow;
     auto libraryArea = content.removeFromBottom (libraryHeight);
     content.removeFromBottom (metrics::space4);
     libraryView->setBounds (libraryArea);

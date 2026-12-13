@@ -124,6 +124,8 @@ public:
                 std::printf ("warning: decks were not ready after 60 s; capturing anyway\n");
             }
 
+            std::printf ("state: %s after %d checks\n", component.captureState().toRawUTF8(), attempts);
+
             const auto image = component.createComponentSnapshot (component.getLocalBounds(), true);
 
             file.deleteFile();

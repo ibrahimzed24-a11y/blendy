@@ -58,7 +58,8 @@ private:
     juce::OwnedArray<Row> rows;
 
     juce::Array<int> visible;
-    int lastDone = -1;
+    int lastAnalysed = -1;
+    int lastTotal = -1;
     bool wasScanning = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LibraryView)

@@ -55,6 +55,9 @@ public:
     /** True once both decks hold an analysed track and no load is running. */
     bool isReadyForCapture();
 
+    /** One line for the capture log: what the app thinks it is showing. */
+    juce::String captureState();
+
 private:
     void timerCallback() override;
 

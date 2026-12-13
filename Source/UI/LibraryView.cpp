@@ -9,7 +9,7 @@ using namespace tokens;
 
 namespace
 {
-constexpr int rowHeight = 34;
+constexpr int rowHeight = metrics::libraryRow;
 constexpr int thumbWidth = 96;
 constexpr int numberWidth = 30;
 constexpr int bpmWidth = 54;
@@ -127,18 +127,20 @@ public:
             return;
         }
 
+        // The folder sits immediately after the title rather than against the
+        // BPM column, so a row reads as one line and not three islands.
+        if (entry.folder.isNotEmpty())
+        {
+            const int titleWidth = juce::jlimit (120, 340, titleArea.getWidth() - 110);
+            g.setColour (colour::textTertiary);
+            g.setFont (type::label());
+            g.drawText (entry.folder, titleArea.removeFromRight (titleArea.getWidth() - titleWidth),
+                        juce::Justification::centredLeft, true);
+        }
+
         g.setColour (colour::textPrimary);
         g.setFont (type::body());
         g.drawText (entry.title, titleArea, juce::Justification::centredLeft, true);
-
-        if (entry.folder.isNotEmpty())
-        {
-            const int folderWidth = juce::jmin (120, titleArea.getWidth() / 3);
-            auto folderArea = titleArea.removeFromRight (folderWidth);
-            g.setColour (colour::textTertiary);
-            g.setFont (type::label());
-            g.drawText (entry.folder, folderArea, juce::Justification::centredRight, true);
-        }
     }
 
     void resized() override
@@ -267,6 +269,9 @@ void LibraryView::rebuildRows()
     for (int i = 0; i < rows.size(); ++i)
         rows[i]->setBounds (0, i * rowHeight, content.getWidth(), rowHeight);
 
+    lastAnalysed = model.countAnalysed();
+    lastTotal = model.getNumEntries();
+
     const bool empty = rows.isEmpty();
     emptyLabel.setVisible (empty && model.getNumEntries() == 0);
     emptyLabel.toFront (false);
@@ -302,16 +307,19 @@ void LibraryView::updateCountLabel()
 
 void LibraryView::tick()
 {
+    const int analysed = model.countAnalysed();
+    const int total = model.getNumEntries();
+
     if (scanner.isScanning())
     {
         wasScanning = true;
+        updateCountLabel();
 
-        if (scanner.getDone() != lastDone)
+        // A row that just finished shows its numbers without a rebuild.
+        if (analysed != lastAnalysed)
         {
-            lastDone = scanner.getDone();
-            updateCountLabel();
+            lastAnalysed = analysed;
 
-            // The rows that finished show their numbers without a rebuild.
             for (int i = 0; i < rows.size() && i < visible.size(); ++i)
                 rows[i]->setEntry (model.getEntry (visible[i]));
         }
@@ -319,13 +327,17 @@ void LibraryView::tick()
         return;
     }
 
-    if (wasScanning)
+    // The scan can finish between two ticks, so the finished state is detected
+    // from the model rather than from a transition this timer happened to see.
+    if (wasScanning || analysed != lastAnalysed || total != lastTotal)
     {
+        const bool finishedScan = wasScanning;
         wasScanning = false;
-        lastDone = -1;
+        lastAnalysed = analysed;
+        lastTotal = total;
         rebuildRows();
 
-        if (onScanFinished != nullptr)
+        if (finishedScan && onScanFinished != nullptr)
             onScanFinished();
     }
 }
@@ -346,7 +358,7 @@ void LibraryView::resized()
 {
     auto bounds = getLocalBounds().reduced (metrics::space3);
 
-    auto header = bounds.removeFromTop (metrics::space5);
+    auto header = bounds.removeFromTop (metrics::libraryHeader);
     importButton.setBounds (header.removeFromLeft (128).withSizeKeepingCentre (128, 22));
     header.removeFromLeft (metrics::space3);
     countLabel.setBounds (header.removeFromLeft (200));

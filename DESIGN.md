@@ -92,6 +92,7 @@ The window is a fixed frame around a resizable plate. Nothing scrolls, nothing o
 | `size.deck.min.height` | 474 | Deck height the library never eats into |
 | `size.library.min` | 140 | Library panel height floor |
 | `size.library.max` | 240 | Library panel height ceiling |
+| `size.library.header` | 24 | Import button, count, search field |
 | `size.library.row` | 34 | One library row |
 | `size.library.thumb` | 96 | Overview waveform in a row |
 | `size.deck.header` | 44 | Track name and meta line |
@@ -120,6 +121,7 @@ Layout rules:
 - At `size.window.min` the waveform is the only thing that shrinks; controls keep their sizes and the 44 px target.
 - The library is docked along the bottom edge, full width, under the decks and the mixer. Its height is what is left after the decks keep `size.deck.min.height`: 202 px at `size.window.min`, 240 px at the default size, never less than `size.library.min` and never more than `size.library.max`.
 - Nothing is drawn under the library: the decks and the mixer end where it starts.
+- The library height snaps to whole rows (header plus N x `size.library.row` plus padding), so the list never ends in half a row: 192 px at `size.window.min`, 226 px at the default size.
 
 ---
 

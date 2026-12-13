@@ -868,8 +868,23 @@ int main (int argc, char** argv)
         const auto elapsed = juce::Time::highResolutionTicksToSeconds (juce::Time::getHighResolutionTicks() - startTicks);
         const double nsPerSample = elapsed * 1.0e9 / timedSamples;
 
+        // The feedback knob's floor: at zero there is exactly one repeat, and the
+        // second is silent. The ceiling is proven above by measureTail.
+        DeckEcho single;
+        single.prepare (rate);
+        single.setTempo (120.0);
+        single.setDivision (1);
+        single.setMix (1.0f);
+        single.setFeedback (0.0f);
+        single.reset();
+
+        auto singleOut = renderBurst (single, expectedSamples * 3, rate);
+        const float oneRepeat = peakBetween (singleOut, expectedSamples, expectedSamples + 400);
+        const float noSecondRepeat = peakBetween (singleOut, expectedSamples * 2, expectedSamples * 2 + 400);
+        const bool feedbackFloor = oneRepeat > 0.1f && noSecondRepeat < 1.0e-6f;
+
         const bool passed = delayMatchesTempo && delayFollowsTempo && echoOnTime && decaysEachRepeat
-                            && dryAtZeroMix && ceilingDecays && noClick;
+                            && dryAtZeroMix && ceilingDecays && noClick && feedbackFloor;
 
         std::printf ("{\"echo\": {\"delayMsAt124Eighth\": %.2f, \"delayMsAt60Eighth\": %.2f, "
                      "\"firstEchoSample\": %d, \"expectedSample\": %d, \"decayRatio\": %.3f, "
@@ -878,14 +893,14 @@ int main (int argc, char** argv)
                      "\"worstDryDifference\": %.8f, \"nsPerSample\": %.1f, "
                      "\"delayMatchesTempo\": %s, \"delayFollowsTempo\": %s, \"echoOnTime\": %s, "
                      "\"decaysEachRepeat\": %s, \"dryAtZeroMix\": %s, \"ceilingDecays\": %s, "
-                     "\"noClick\": %s, \"passed\": %s}}\n",
+                     "\"noClick\": %s, \"feedbackFloor\": %s, \"passed\": %s}}\n",
                      (0.5 * 60.0 / 124.0) * 1000.0, 500.0, firstPeakIndex, expectedSamples, decayRatio,
                      ceilingPeak, ceilingTailSeconds, defaultTailSeconds, maxStep, steppingPeak,
                      worstDryDifference, nsPerSample,
                      delayMatchesTempo ? "true" : "false", delayFollowsTempo ? "true" : "false",
                      echoOnTime ? "true" : "false", decaysEachRepeat ? "true" : "false",
                      dryAtZeroMix ? "true" : "false", ceilingDecays ? "true" : "false",
-                     noClick ? "true" : "false", passed ? "true" : "false");
+                     noClick ? "true" : "false", feedbackFloor ? "true" : "false", passed ? "true" : "false");
 
         return passed ? 0 : 1;
     }

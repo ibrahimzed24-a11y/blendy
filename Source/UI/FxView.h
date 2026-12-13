@@ -26,6 +26,7 @@ public:
 
     void setDivision (int index);
     void setEchoMix (float mix);
+    void setFeedback (float feedback);
     void setDecaySeconds (float seconds);
     void setReverbMix (float mix);
 
@@ -38,6 +39,7 @@ public:
 
     std::function<void (int)> onDivisionChanged;
     std::function<void (float)> onEchoMixChanged;
+    std::function<void (float)> onFeedbackChanged;
     std::function<void (float)> onDecayChanged;
     std::function<void (float)> onReverbMixChanged;
     std::function<void (bool)> onCueFxToggled;
@@ -50,16 +52,19 @@ private:
 
     juce::Slider divisionKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
     juce::Slider echoMixKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+    juce::Slider feedbackKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
     juce::Slider decayKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
     juce::Slider reverbMixKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
 
     juce::Label divisionLabel, divisionValue, echoMixLabel, echoMixValue;
+    juce::Label feedbackLabel, feedbackValue;
     juce::Label decayLabel, decayValue, reverbMixLabel, reverbMixValue;
     juce::TextButton cueFxButton { "CUE FX" };
     juce::Label cueFxCaption;
 
     int division = 1;
     float echoMix = 0.0f;
+    float feedback = 0.45f;
     float decay = 1.8f;
     float reverbMix = 0.0f;
     double delaySeconds = 0.0;

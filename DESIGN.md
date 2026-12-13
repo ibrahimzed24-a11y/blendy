@@ -323,10 +323,10 @@ The bottom panel gains a third tab, `FX`, beside `LIBRARY` and `QUEUE`. The tab 
 
 | Group | Knobs | Readouts |
 | --- | --- | --- |
-| `ECHO` | `DIVISION` (stepped `1/4`, `1/8`, `1/8.`, `1/2`, with the delay time under it) and `MIX` | `DELAY MS`, `TEMPO BPM`, `TAIL S` |
+| `ECHO` | `DIVISION` (stepped `1/4`, `1/8`, `1/8.`, `1/2`, with the delay time under it), `MIX` and `FEEDBACK` | `DELAY MS`, `TEMPO BPM` |
 | `REVERB` | `DECAY` (0.3 to 8.0 s) and `MIX` | `TAIL S` |
 
-The two groups are separated by the same `size.hairline` rule the readouts use, so the panel reads as one strip of two effects rather than two islands.
+The two groups are separated by the same `size.hairline` rule the readouts use, so the panel reads as one strip of two effects rather than two islands. `FEEDBACK` carries its own percentage under it rather than a panel readout, because it is a setting and not a measurement; the echo's panel readouts are the two figures he cannot work out from the knobs, the delay in milliseconds and the tempo it follows.
 
 **The shared choice sits between the groups**, centred in the gap: a `CUE FX` toggle (76 x 24, `color.surface.raised`, filled `color.accent.dim` when on) with a caption under it at `type.label` in `color.text.tertiary`, reading `HEADPHONES TOO` when on and `MASTER ONLY` when off. It belongs to both effects, so it sits between them rather than inside either group, and its state is a word rather than only a fill, because whether the room can hear the tail is not something to infer from a colour.
 

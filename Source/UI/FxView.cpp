@@ -61,6 +61,8 @@ FxView::FxView()
     setUpKnob (divisionKnob, divisionLabel, divisionValue, "DIVISION",
                0.0, DeckEcho::numDivisions - 1.0, 1.0, division);
     setUpKnob (echoMixKnob, echoMixLabel, echoMixValue, "MIX", 0.0, 1.0, 0.01, 0.0);
+    setUpKnob (feedbackKnob, feedbackLabel, feedbackValue, "FEEDBACK",
+               0.0, DeckEcho::maxFeedback, 0.01, feedback);
     setUpKnob (decayKnob, decayLabel, decayValue, "DECAY",
                MasterReverb::minDecaySeconds, MasterReverb::maxDecaySeconds, 0.1, decay);
     setUpKnob (reverbMixKnob, reverbMixLabel, reverbMixValue, "MIX", 0.0, 1.0, 0.01, 0.0);
@@ -81,6 +83,15 @@ FxView::FxView()
 
         if (onEchoMixChanged != nullptr)
             onEchoMixChanged (echoMix);
+    };
+
+    feedbackKnob.onValueChange = [this]
+    {
+        feedback = static_cast<float> (feedbackKnob.getValue());
+        refreshReadouts();
+
+        if (onFeedbackChanged != nullptr)
+            onFeedbackChanged (feedback);
     };
 
     decayKnob.onValueChange = [this]
@@ -147,6 +158,13 @@ void FxView::setEchoMix (float newMix)
     refreshReadouts();
 }
 
+void FxView::setFeedback (float newFeedback)
+{
+    feedback = juce::jlimit (0.0f, DeckEcho::maxFeedback, newFeedback);
+    feedbackKnob.setValue (feedback, juce::dontSendNotification);
+    refreshReadouts();
+}
+
 void FxView::setDecaySeconds (float seconds)
 {
     decay = juce::jlimit (MasterReverb::minDecaySeconds, MasterReverb::maxDecaySeconds, seconds);
@@ -188,6 +206,7 @@ void FxView::refreshReadouts()
 
     divisionValue.setText (divisionText, juce::dontSendNotification);
     echoMixValue.setText (percent (echoMix), juce::dontSendNotification);
+    feedbackValue.setText (percent (feedback), juce::dontSendNotification);
     echoMixValue.setColour (juce::Label::textColourId, echoMix > 0.0f ? colour::textPrimary : colour::textSecondary);
 
     decayValue.setText (juce::String (decay, 1) + " S", juce::dontSendNotification);
@@ -208,11 +227,12 @@ void FxView::paintGroup (juce::Graphics& g, juce::Rectangle<int> area, const juc
     g.setColour (colour::textTertiary);
     g.drawText (caption, header, juce::Justification::centredLeft, true);
 
-    // The readouts sit level with the knobs and immediately after them, so they
-    // belong to the group they describe rather than floating at its far edge.
-    const int knobBlock = 2 * cellWidth + metrics::space4;
-    auto readouts = area.withSizeKeepingCentre (area.getWidth(), 14 + 26)
-                        .withTrimmedLeft (knobBlock + metrics::space6);
+    // The readouts sit level with the knobs and immediately after them: the group is
+    // exactly knobs plus readouts wide, so anchoring them to its right edge puts them
+    // where they belong whichever number of knobs the group has.
+    const int blockWidth = captions.size() * (readoutWidth + readoutGap) - readoutGap;
+    auto readouts = area.withSizeKeepingCentre (blockWidth, 14 + 26)
+                        .withX (area.getRight() - blockWidth);
 
     for (int i = 0; i < captions.size(); ++i)
     {
@@ -248,17 +268,16 @@ void FxView::paint (juce::Graphics& g)
     g.drawRoundedRectangle (bounds.toFloat().reduced (0.5f), metrics::radiusMedium, 1.0f);
 
     auto body = getLocalBounds().reduced (metrics::space3);
-    const int echoWidth = groupWidth (2, 3);
+    const int echoWidth = groupWidth (3, 2);
     const int reverbWidth = groupWidth (2, 1);
 
     auto echoArea = body.removeFromLeft (echoWidth);
     body.removeFromLeft (groupGap);
 
     paintGroup (g, echoArea, "ECHO", "BEAT-SYNCED, BEFORE THE LIMITER",
-                { "DELAY MS", "TEMPO BPM", "TAIL S" },
+                { "DELAY MS", "TEMPO BPM" },
                 { delaySeconds > 0.0 ? juce::String (juce::roundToInt (delaySeconds * 1000.0)) : juce::String ("--"),
-                  tempo > 0.0 ? juce::String (tempo, 1) : juce::String ("--"),
-                  juce::String (2.3, 1) });
+                  tempo > 0.0 ? juce::String (tempo, 1) : juce::String ("--") });
 
     paintGroup (g, body.removeFromRight (reverbWidth), "REVERB",
                 "ON THE MASTER", { "TAIL S" }, { juce::String (decay, 1) });
@@ -267,7 +286,7 @@ void FxView::paint (juce::Graphics& g)
 void FxView::resized()
 {
     auto body = getLocalBounds().reduced (metrics::space3);
-    const int echoWidth = groupWidth (2, 3);
+    const int echoWidth = groupWidth (3, 2);
     const int reverbWidth = groupWidth (2, 1);
 
     // The shared toggle takes the strip between the groups, measured before either
@@ -281,7 +300,8 @@ void FxView::resized()
 
     auto placeKnobs = [this] (juce::Rectangle<int> area, juce::Slider& first, juce::Label& firstLabel,
                               juce::Label& firstValue, juce::Slider& second, juce::Label& secondLabel,
-                              juce::Label& secondValue)
+                              juce::Label& secondValue, juce::Slider* third = nullptr,
+                              juce::Label* thirdLabel = nullptr, juce::Label* thirdValue = nullptr)
     {
         area.removeFromTop (titleHeight);
         auto row = area.withSizeKeepingCentre (area.getWidth(), knobRowHeight);
@@ -297,9 +317,16 @@ void FxView::resized()
         cell (row.removeFromLeft (cellWidth), first, firstLabel, firstValue);
         row.removeFromLeft (metrics::space4);
         cell (row.removeFromLeft (cellWidth), second, secondLabel, secondValue);
+
+        if (third != nullptr && thirdLabel != nullptr && thirdValue != nullptr)
+        {
+            row.removeFromLeft (metrics::space4);
+            cell (row.removeFromLeft (cellWidth), *third, *thirdLabel, *thirdValue);
+        }
     };
 
-    placeKnobs (echoArea, divisionKnob, divisionLabel, divisionValue, echoMixKnob, echoMixLabel, echoMixValue);
+    placeKnobs (echoArea, divisionKnob, divisionLabel, divisionValue, echoMixKnob, echoMixLabel, echoMixValue,
+                &feedbackKnob, &feedbackLabel, &feedbackValue);
     placeKnobs (reverbArea, decayKnob, decayLabel, decayValue, reverbMixKnob, reverbMixLabel, reverbMixValue);
 
     // The shared choice sits between the two groups, where it reads as applying to

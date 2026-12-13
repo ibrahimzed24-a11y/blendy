@@ -303,3 +303,13 @@ The cued signal now carries the same echo and reverb the master does, so a tail 
 **Measured** (`--cue`, exit 0): the deck plays half a second, then stops, and the cue's RMS over the following second is measured with the choice off and on. Off: `cueFxRmsOff 0.0000`, because a stopped deck sends nothing to the cue. On: `cueFxRmsOn 0.0180`, which is the tail. And `cueFxMasterOff 0.481055` against `cueFxMasterOn 0.481055`: the master does not change by a sample when the choice changes. Every other cue assertion still passes.
 
 **Not in it:** the effects in the headphones use the same settings as the master, so there is no separate headphone effect setting; the choice is global rather than per deck; and the cue effects are post-PFL only, so a deck that is not cued contributes nothing to them.
+
+## M3.6 Echo feedback on the faceplate
+
+The echo's feedback is now a knob: `FEEDBACK` 0 to 0.85 in 0.01 steps, default 0.45, next to `MIX` in the ECHO group. The echo group's panel readouts drop from three to two, `DELAY MS` and `TEMPO BPM`, because the tail is now a setting he can see under the knob rather than a figure the panel has to print.
+
+Both ends of the range are measured, not assumed. At zero (`feedbackFloor`) there is exactly one repeat and the second is silent. At the ceiling (`ceilingDecays`, `ceilingTailSeconds`) a sustained full-scale input peaks at 2.08 and the tail falls below -60 dB in 10.25 s, so the maximum is a musical maximum and not a runaway.
+
+`--echo`, exit 0: `{"echo": {"delayMsAt124Eighth": 241.94, "delayMsAt60Eighth": 500.00, "firstEchoSample": 12001, "expectedSample": 12000, "decayRatio": 0.485, "ceilingPeak": 2.0757, "ceilingTailSeconds": 10.25, "defaultTailSeconds": 2.25, "maxStep": 0.1142, "steppingPeak": 0.8721, "worstDryDifference": 0.00000000, "nsPerSample": 14.8, "delayMatchesTempo": true, "delayFollowsTempo": true, "echoOnTime": true, "decaysEachRepeat": true, "dryAtZeroMix": true, "ceilingDecays": true, "noClick": true, "feedbackFloor": true, "passed": true}}`.
+
+**Not in it:** the feedback ceiling is fixed at 0.85 and is not itself adjustable; there is no separate feedback for the cue effects; and a feedback change takes effect at the next block rather than being ramped, which at a knob's resolution is inaudible but is not the same as a ramp.

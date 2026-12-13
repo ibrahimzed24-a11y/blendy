@@ -475,10 +475,12 @@ MainComponent::MainComponent()
 
     fxView->setDivision (engine.getEchoDivision());
     fxView->setEchoMix (engine.getEchoMix());
+    fxView->setFeedback (engine.getEchoFeedback());
     fxView->setDecaySeconds (engine.getReverbDecay());
     fxView->setReverbMix (engine.getReverbMix());
     fxView->onDivisionChanged = [this] (int division) { engine.setEchoDivision (division); };
     fxView->onEchoMixChanged = [this] (float mix) { engine.setEchoMix (mix); };
+    fxView->onFeedbackChanged = [this] (float feedback) { engine.setEchoFeedback (feedback); };
     fxView->onDecayChanged = [this] (float seconds) { engine.setReverbDecay (seconds); };
     fxView->onReverbMixChanged = [this] (float mix) { engine.setReverbMix (mix); };
     fxView->onCueFxToggled = [this] (bool on)
@@ -1467,10 +1469,12 @@ void MainComponent::stageQueueForCapture()
     // goes after startAutoMix, which opens the queue tab itself.
     engine.setEchoDivision (1);
     engine.setEchoMix (0.35f);
+    engine.setEchoFeedback (0.55f);
     engine.setReverbDecay (1.8f);
     engine.setReverbMix (0.25f);
     fxView->setDivision (1);
     fxView->setEchoMix (0.35f);
+    fxView->setFeedback (0.55f);
     fxView->setDecaySeconds (1.8f);
     fxView->setReverbMix (0.25f);
     engine.setCueEffectsEnabled (true);

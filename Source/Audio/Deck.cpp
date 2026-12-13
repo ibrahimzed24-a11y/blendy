@@ -76,7 +76,16 @@ void Deck::reset() noexcept
 void Deck::setTrack (std::shared_ptr<const LoadedTrack> newTrack)
 {
     if (newTrack != nullptr)
+    {
         keepAlive.push_back (newTrack);
+
+        // Only the tracks the audio thread might still be inside are kept: the one it
+        // is playing and the one it was playing a block ago. Keeping every track ever
+        // loaded leaked nine megabytes a load, which a ten minute set turned into two
+        // hundred.
+        while (keepAlive.size() > 3)
+            keepAlive.erase (keepAlive.begin());
+    }
 
     liveTrack.store (newTrack.get(), std::memory_order_release);
 

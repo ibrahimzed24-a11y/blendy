@@ -130,7 +130,7 @@ void WaveformView::paint (juce::Graphics& g)
         {
             const float x = well.getX() + well.getWidth() * static_cast<float> (i) / bars;
             g.setColour (colour::lineHairline.withAlpha (0.6f));
-            g.fillRect (juce::Rectangle<float> (1.0f, well.getHeight()).withX (x));
+            g.fillRect (juce::Rectangle<float> (x, well.getY(), 1.0f, well.getHeight()));
         }
 
         g.setColour (errorMessage.isNotEmpty() ? colour::stateError : colour::textTertiary);
@@ -219,7 +219,7 @@ void WaveformView::paint (juce::Graphics& g)
                 const float x = window.getX() + window.getWidth() * static_cast<float> ((t - start) / (end - start));
                 const bool downbeat = (beat % 4) == 0;
                 g.setColour (downbeat ? colour::waveGridDownbeat : colour::waveGrid);
-                g.fillRect (juce::Rectangle<float> (1.0f, window.getHeight()).withX (x));
+                g.fillRect (juce::Rectangle<float> (x, window.getY(), 1.0f, window.getHeight()));
             }
         }
 
@@ -234,14 +234,14 @@ void WaveformView::paint (juce::Graphics& g)
 
             const float x = window.getX() + window.getWidth() * static_cast<float> ((cue - start) / (end - start));
             g.setColour (colour::accentDim);
-            g.fillRect (juce::Rectangle<float> (1.0f, window.getHeight()).withX (x));
+            g.fillRect (juce::Rectangle<float> (x, window.getY(), 1.0f, window.getHeight()));
         }
 
         if (position >= start && position <= end)
         {
             const float x = window.getX() + window.getWidth() * static_cast<float> ((position - start) / (end - start));
             g.setColour (colour::accentSignal);
-            g.fillRect (juce::Rectangle<float> (1.0f, window.getHeight()).withX (x));
+            g.fillRect (juce::Rectangle<float> (x, window.getY(), 1.0f, window.getHeight()));
         }
 
         g.restoreState();
@@ -271,7 +271,7 @@ void WaveformView::paint (juce::Graphics& g)
 
             const float x = strip.getX() + strip.getWidth() * static_cast<float> (cue / duration);
             g.setColour (colour::accentDim);
-            g.fillRect (juce::Rectangle<float> (1.0f, 5.0f).withPosition (x, strip.getY()));
+            g.fillRect (juce::Rectangle<float> (x, strip.getY(), 1.0f, 5.0f));
         }
 
         // The part of the track the window is showing.
@@ -285,7 +285,7 @@ void WaveformView::paint (juce::Graphics& g)
 
         const float playheadX = strip.getX() + strip.getWidth() * static_cast<float> (juce::jlimit (0.0, 1.0, position / duration));
         g.setColour (colour::accentSignal);
-        g.fillRect (juce::Rectangle<float> (2.0f, strip.getHeight()).withX (playheadX));
+        g.fillRect (juce::Rectangle<float> (playheadX, strip.getY(), 2.0f, strip.getHeight()));
     }
 }
 

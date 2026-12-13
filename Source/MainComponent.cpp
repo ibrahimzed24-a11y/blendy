@@ -1215,6 +1215,86 @@ MidiTarget MainComponent::selectedMidiTarget() const
     return midiTargetAt (midiTargetBox.getSelectedId() - 1);
 }
 
+void MainComponent::setUpMidi()
+{
+    midiFile = juce::File (MidiMapping::defaultPath());
+    midiMapping.load (midiFile);
+
+    const auto devices = juce::MidiInput::getAvailableDevices();
+
+    for (const auto& device : devices)
+    {
+        deviceManager.setMidiInputDeviceEnabled (device.identifier, true);
+        deviceManager.addMidiInputDeviceCallback (device.identifier, this);
+        midiDeviceNames.add (device.name);
+    }
+
+    if (midiDeviceNames.isEmpty())
+        setStatus (deviceOpen ? deviceDescription + "   NO MIDI CONTROLLER" : deviceDescription);
+    else
+        setStatus ((deviceOpen ? deviceDescription + "   " : juce::String())
+                   + "MIDI: " + midiDeviceNames.joinIntoString (", ").toUpperCase());
+}
+
+void MainComponent::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message)
+{
+    // A MIDI callback runs on its own thread: everything that touches the UI or
+    // the engine happens on the message thread, and a dead component is not
+    // called.
+    const auto copy = message;
+    juce::Component::SafePointer<MainComponent> safe (this);
+
+    juce::MessageManager::callAsync ([safe, copy]
+    {
+        if (auto* component = safe.getComponent())
+            component->handleMidiOnMessageThread (copy);
+    });
+}
+
+void MainComponent::handleMidiOnMessageThread (const juce::MidiMessage& message)
+{
+    const bool isNote = message.isNoteOn() || message.isNoteOff();
+
+    if (! isNote && ! message.isController())
+        return;
+
+    if (midiLearnArmed)
+    {
+        const auto target = selectedMidiTarget();
+
+        if (! target.isValid())
+        {
+            setStatus ("MIDI LEARN: CHOOSE A CONTROL IN THE LIST", true);
+            return;
+        }
+
+        MidiBinding binding;
+        binding.isNote = isNote;
+        binding.channel = message.getChannel();
+        binding.number = isNote ? message.getNoteNumber() : message.getControllerNumber();
+        binding.target = target;
+
+        midiMapping.bind (binding);
+        midiMapping.save (midiFile);
+
+        midiLearnButton.setToggleState (false, juce::dontSendNotification);
+        midiLearnArmed = false;
+
+        setStatus ("MIDI: " + target.name() + "  <-  " + binding.messageText());
+        return;
+    }
+
+    const auto binding = midiMapping.bindingFor (message);
+
+    if (! binding.target.isValid())
+        return;
+
+    const int rawValue = isNote ? (message.isNoteOn() ? 127 : 0) : message.getControllerValue();
+    const bool trigger = isNote ? message.isNoteOn() : rawValue >= 64;
+
+    applyMidiTarget (binding.target, rawValue, trigger, binding.invert);
+}
+
 void MainComponent::applyMidiTarget (const MidiTarget& target, int rawValue, bool trigger, bool invert)
 {
     switch (target.kind)

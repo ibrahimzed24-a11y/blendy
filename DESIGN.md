@@ -205,6 +205,52 @@ Every view and every deck has four states designed, not one.
 
 ---
 
+## 10. v2 surfaces: section waveform and section meter
+
+These are specified now so the v1 faceplate leaves room for them, not so they get built now.
+
+**Section colours.** The accent stays reserved for the playhead and active controls, so sections use a separate muted tape palette. These six are the only additional hues in the product, they appear only inside the waveform and on cue pads, and never on a control.
+
+| Token | Value | Section |
+| --- | --- | --- |
+| `color.section.intro` | `#3F5A63` | Intro |
+| `color.section.verse` | `#5A6B45` | Verse |
+| `color.section.buildup` | `#7A6440` | Buildup |
+| `color.section.chorus` | `#B5654A` | Chorus / drop |
+| `color.section.bridge` | `#6E5A4A` | Bridge |
+| `color.section.outro` | `#454C55` | Outro |
+
+**Section waveform.** A `size.sectionband` (4 px) band across the top of the waveform well, segmented by section, at full opacity; plus a 12% wash of the same colour behind that section's peaks. Peaks keep their own tokens (`color.wave.unplayed`, `color.wave.played`), so played and unplayed are still readable over a section wash. Beat and bar lines stay above the wash. The playhead stays `color.accent.signal` and is drawn last.
+
+**Section meter.** Directly under the deck header: current section name at `type.label` in `color.text.secondary` with its section colour as a `size.hairline` left edge, and the bar count at `type.numeric.sm` in `color.text.primary` (`4 BARS`, `1 BAR`, `NOW`). Below the text, a `size.sectionmeter` (3 px) bar divided into four segments, filled left to right as the bars count down, in the section colour at 60% opacity. No animation: it is redrawn from the beat clock.
+
+**States.** No sections analysed: the band and meter are absent and the waveform shows only peaks, never a grey placeholder band. Analysing: the band fills left to right at `motion.slow` behind the waveform. Failed: absent, with one line in the status bar.
+
+## 11. v2 surface: stem strips
+
+Three strips, `size.stemstrip` (72 px) wide, on the inner edge of each deck panel, one per stem: `VOCALS`, `INST`, `DRUMS`.
+
+- Each strip: label at `type.label` in `color.text.secondary`, a `size.control.min`-tall fader in the same treatment as the channel fader, a 4 px level meter in `color.accent.dim`, and a mute toggle 44 x 24 that fills `color.surface.raised` when muted with the label in `color.text.tertiary`.
+- **States.** `separating`: the strip is drawn at 40% opacity with the percentage at `type.numeric.sm`, and the deck is not playable. `ready`: normal. `unavailable`: the three strips collapse to one line, `STEMS UNAVAILABLE`, at `type.label` in `color.text.tertiary`, and the deck plays the full mix.
+- **Where the channel fader goes.** In v2 the channel fader moves into the stem strip block as a fourth, wider strip; the v1 layout already places the fader in that column, so nothing moves on screen, a strip is added beside it.
+
+## 12. v2 surface: cue pads
+
+Eight pads in a 4 x 2 grid, `size.cuepad` (44 px) each, `space.2` apart, under the transport row.
+
+- Empty pad: `elevation.well`, label `--` at `type.label` in `color.text.tertiary`.
+- Set pad: `elevation.2` with a `size.hairline` outline in `color.accent.signal`, the cue number at `type.numeric.sm` in `color.text.primary`, and the section name at `type.label` in `color.text.secondary`. A section cue also carries a `size.sectionband`-wide left edge in its section colour.
+- Active pad (while held or while its cue is playing): fill `color.accent.signal`, all text `color.text.inverse`.
+- Section cues are distinguishable without colour, because every pad carries its section name in text.
+
+## 13. How v1 reserves room for v2
+
+The v1 faceplate does not draw empty space. It reserves room through the grid:
+
+- The deck panel's height budget is header, waveform, transport, EQ, with the waveform allowed to grow. Adding the cue pad row in v2 takes height from the waveform down to its `size.waveform.min`; no panel is resized and nothing is hidden.
+- The channel fader already occupies the `size.stemstrip` column on the deck's inner edge. v2 adds strips beside it in the same column, so the mixer and the outer edges never move.
+- The section band and meter are absent in v1 and appear in space the header and waveform already own, so no layout shifts.
+
 ## Token map to code
 
 `Source/UI/Tokens.h` is the only place these values exist in C++. Every entry is named after the token above, with dots replaced by underscores.
@@ -216,3 +262,5 @@ Every view and every deck has four states designed, not one.
 | `size.*`, `space.*`, `radius.*` | `blendy::tokens::metrics` |
 | `elevation.*` | `blendy::tokens::elevation` |
 | `motion.*`, `easing.*` | `blendy::tokens::motion` |
+| `color.section.*` | `blendy::tokens::section` |
+

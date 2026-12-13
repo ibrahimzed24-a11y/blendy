@@ -1,132 +1,183 @@
 # ARCHITECTURE.md
 
-Blendy is one native desktop process with one audio engine. There is no server and no runtime model.
+**Decision (13 December 2026):** Blendy is a native C++ application on JUCE 8, macOS and Windows from one build, with Ibrahim's GridTransitionRack linked in unmodified as the transition engine. No web shell, no second runtime, no IPC between UI and audio.
 
-## The shell is not chosen yet
+## Real-time constraints (binding)
 
-Ibrahim has asked for macOS and Windows, and has put two shells to himself. Until he answers, **no engine or UI code is committed**. `DESIGN.md` and this document describe what is true either way; the two options below describe what each one costs.
+These are constraints, not preferences. They hold for every line that runs in the audio callback.
 
-### Option A: JUCE 8, C++20, one native shell
+- **No allocation.** Every buffer, filter, smoother, queue and scratch block is sized in `prepare`, before the device opens.
+- **No locks.** No mutex, no spin lock, no `try`-lock in the callback. Thread handover is atomics plus lock-free queues only.
+- **No file or network IO.** Decoding, analysis, stem separation and artwork happen on worker threads.
+- **No logging.** Telemetry is written to atomics and read by the UI.
+- **No UI-driven audio.** The callback never waits on a frame, a paint or a promise. If the UI stalls, audio keeps running.
+- **Platform parity behind one abstraction.** CoreAudio and WASAPI/ASIO are reached through one device interface; nothing in the engine may know which platform it is on.
 
-One language, one process, one audio stack. JUCE already wraps CoreAudio on macOS and WASAPI/ASIO on Windows behind `AudioIODeviceType`, and its audio device callback is the audio thread the engine is written for. The UI is drawn by JUCE, so `DESIGN.md` tokens map one to one onto paint calls with no styling layer in between. The GridTransitionRack is JUCE code, so it links in unmodified.
+## Thread model
 
-Cost: UI work is slower than HTML and CSS, and the app cannot reuse web components or a designer's browser tooling. Build is CMake on both platforms; macOS needs an unsigned dmg and Windows an unsigned installer, exactly as Gate 31 already ships.
+| Thread | Count | Runs | Never does |
+| --- | --- | --- | --- |
+| Message (UI) | 1 | Window, controls, timers, painting, file dialogs, reading telemetry | Touching engine memory directly, blocking |
+| Load worker | 2 (one per deck) | Decode, analysis, waveform peaks, (v2) stem separation | Allocating on the audio thread's behalf, calling the engine |
+| Stem worker (v2) | 1 | Separation and cache write | Anything on the critical path of a playing deck |
+| Audio callback | 1, owned by the device | Mixing, deck read positions, EQ, filters, rack, transition machine | Allocating, locking, IO, logging |
 
-### Option B: Tauri v2 shell, Rust backend, native audio engine
+Two workers, not one: deck B must be able to load and analyse while deck A is playing, and a v2 stem job must not delay a load.
 
-A web front end (React or Svelte) in the system WebView, a Rust host process, and an audio engine written in Rust (cpal for device IO, plus DSP) or a C++ engine linked into the Rust host through FFI.
+## Queues and handover
 
-Cost, stated plainly:
+| From → To | Mechanism | Type | Capacity | Payload |
+| --- | --- | --- | --- | --- |
+| UI → audio | `std::atomic` per parameter | one atomic per control | n/a | crossfader, channel gain, 3 EQ gains, rate, play/pause, rack mode, transition length |
+| UI → audio | `CommandQueue` | lock-free SPSC ring, `juce::AbstractFifo` | 256 commands | `loadDeck`, `ejectDeck`, `seek`, `armTransition`, `cancelTransition`, `setRackMode`, `setTransitionBeats` |
+| audio → UI | `Telemetry` | `std::atomic` block | n/a | per-deck position, bpm, playing, gain reduction, peak meter, transition state, transition progress, master bpm, beat position |
+| audio → UI | `EventQueue` | lock-free SPSC ring | 64 events | `transitionStarted`, `transitionFinished`, `trackEnded`, `deviceOverrun` |
+| worker → audio | `TrackSlot` | `std::atomic<LoadedTrack*>` plus a retire FIFO | 1 live slot, 32 retire entries | the fully decoded, analysed track |
+| worker → UI | `MessageManager::callAsync` | JUCE async message | n/a | progress percentages, analysis results, errors |
 
-- **The audio engine has to be ported or wrapped.** The rack is JUCE C++ DSP (`DJFilter`, `BeatDelay`, `WashReverb`, `TapeStop`, `StereoWidth`, `MacroCurveMapper`). Option B either re-implements that DSP in Rust, which risks changing the sound he already has, or keeps it as C++ behind an FFI boundary, which means two toolchains and two build systems in one product.
-- **Two runtimes.** WKWebView on macOS and WebView2 on Windows; the Windows installer either bundles WebView2 or depends on the machine having it.
-- **IPC sits between the UI and the audio.** "No UI-driven audio" then has to be enforced across a process boundary rather than a function call, and every control change becomes a message.
-- **More build surface:** Node, Rust, Cargo and CMake, on both platforms, in CI.
-- **Design tokens become CSS variables**, which is a fair fit for `DESIGN.md`, but the WebView's default controls, scrollbars and focus rings have to be suppressed everywhere, which `AGENTS.md` already forbids.
+**Track handover in detail.** A worker builds a `LoadedTrack` (audio buffer, peaks, analysis) and publishes it by `exchange` on the deck's `TrackSlot`. The audio thread reads the pointer once per block; when it takes a new one it pushes the previous pointer onto the retire FIFO. The worker drains the retire FIFO and frees retired tracks on its own thread. The audio thread never frees, never allocates, never blocks. If the retire FIFO is full the audio thread keeps the old pointer and the worker retries next block, so the worst case is a delayed free, never a stall.
 
-What Option B buys: much faster UI iteration, the web design skills in `skills/` apply directly, and Tauri's plugin set (file dialogs, single instance, updater) is ready-made.
+**Why queues and not shared state.** The UI can produce a burst of commands (drag a fader, then press a button, then load a file); the audio thread must consume them in order and must never see a half-applied state. One SPSC ring per direction keeps ordering and keeps the audio thread bounded.
 
-### What does not change
+## Beat clock and its publication
 
-The audio graph below, the beat clock, the transition state machine, the analysis algorithms, the real-time constraints, `DESIGN.md`, and the vendored rack. Only the shell, the UI layer and the build/CI differ.
-
-## Real-time constraints (binding, either option)
-
-These are constraints, not preferences. They hold in the audio callback whichever shell is chosen.
-
-- **No allocation** in the audio callback. Every buffer, filter and smoother is sized in `prepare`, before the device starts.
-- **No locks** in the audio callback. Track handover and control changes use atomics and lock-free ring buffers; a `try`-lock that renders silence is the only permitted exception, and only in the reference implementation, not in a design.
-- **No file or network IO** in the audio callback. Decoding, analysis and artwork happen on other threads.
-- **No logging** in the audio callback. Telemetry is written into atomics and read by the UI.
-- **Lock-free ring buffers and atomics between threads.** Message to audio for parameters, audio to message for meters and playheads.
-- **Platform parity behind one abstraction.** CoreAudio on macOS and WASAPI or ASIO on Windows are reached through one device interface, with the same sample formats and buffer rules on both. Nothing in the engine may know which platform it is on.
-- **No UI-driven audio.** The audio thread never waits on a frame, a paint, an IPC round trip or a promise. If the UI stalls, audio keeps running; if the audio device fails, the UI reports it.
-
-## Audio graph
-
-```
-Deck A  buffer -> EQ (low shelf, mid peak, high shelf) -> channel gain -> crossfade gain
-                                                                  |
-                                                        TransitionRack (only while A is the outgoing deck)
-                                                                  |
-                                                                  +--> master sum
-Deck B  buffer -> EQ -> channel gain -> crossfade gain ------------------> master sum
-
-master sum -> soft ceiling (tanh) -> audio device output
-```
-
-- **Deck.** Holds a decoded buffer for the whole track, a fractional read position, a playback rate, a gain and three EQ filters. Reading is linear-interpolated at a fractional position so the rate can be anything between 0.5 and 2.0 without a separate resampler stage.
-- **Crossfade gain.** Equal power: `gainA = cos(x * pi/2)`, `gainB = sin(x * pi/2)`, `x` = crossfader position. The crossfader is a value, not a UI state, so the automated transition drives the same value the user drags.
-- **TransitionRack.** Sits after the outgoing deck's gains, so the FX hear the track exactly as the mixer is taking it out, and so delay and reverb tails keep ringing after the fader has closed. It is the vendored GridTransitionRack DSP, driven by `MacroCurveMapper::evaluate` in the same order the rack's own processor uses. Blendy adds nothing to the chain except the `tanh` ceiling the rack also applies.
-
-## Beat clock and the transition state machine
-
-The master deck is the loudest playing deck (crossfade gain above 0.5, otherwise deck A). Its musical position in beats is
+The audio thread owns musical time. Each block it computes, for the master deck (the loudest playing deck, else deck A):
 
 ```
-beat = (positionSeconds - firstBeatSeconds) * bpm / 60
+beat      = (positionSeconds - firstBeatSeconds) * bpm / 60
+bar       = floor(beat / 4)
+beatInBar = beat - bar * 4
 ```
 
-One small state machine runs inside the audio callback:
+and publishes `beatPosition`, `barIndex`, `bpm` and `phaseErrorSamples` as atomics. The UI reads them to draw the playhead, the beat grid and the section meter; it never computes musical time itself, so the picture can never drift from the sound.
+
+## Deck state machine
 
 ```
-Idle --(TRANSITION pressed)--> Armed --(next whole beat)--> Running --(progress 1.0)--> Tailing --(1.6 s)--> Idle
+Empty --load--> Loading --decoded--> Analysing --analysed--> Ready
+Ready --play--> Playing <--pause/resume--> Paused
+Playing --end of buffer--> Ending --reset--> Ready
+Any --eject--> Empty        Any --error--> Failed --retry--> Loading
 ```
 
-- **Armed** computes the sample count to the next beat boundary; the render call splits its block there, so the start is sample-accurate rather than block-accurate.
-- **Running** advances `progress = elapsed / (beats * 60 / bpm * sampleRate)`, sets the rack macro to `progress`, and moves the crossfader from its position at start to the incoming deck's side with a smoothstep.
-- **Tailing** holds the rack at macro 1.0 for 0.3 s, ramps to 0 over 1.3 s, then resets it. The outgoing deck is stopped. This is what lets the echo and reverb ring out instead of stopping dead.
+`Loading` and `Analysing` run on the worker; `Playing`, `Paused`, `Ending` run on the audio thread; the state is published as an atomic enum with a message-thread copy for the UI. A deck in `Failed` still holds its error text and stays loadable.
 
-## Threads
+**Two decks now, four later.** `MixEngine` owns an array of four deck slots with two enabled in v1. The crossfader and the transition machine address decks by index, and the mixer sums over the enabled set, so enabling C and D is a UI and routing change, not an engine rewrite.
 
-| Thread | Owns | Never does |
+## Transition state machine (wraps his rack)
+
+```
+Idle --arm--> Armed --next whole beat--> Running --progress 1.0--> Tailing --1.6 s--> Idle
+```
+
+- **Armed** computes samples to the next whole beat from the beat clock and the callback splits its block there, so the start is sample-accurate.
+- **Running** sets the rack macro to `progress` each block and drives the crossfader from its start position to the incoming deck with a smoothstep, equal power.
+- **Tailing** holds the macro at 1.0 for 0.3 s, ramps to 0 over 1.3 s, resets the rack, and stops the outgoing deck. This is what lets delay and reverb ring out instead of stopping dead.
+
+**Where the rack sits.** On the outgoing deck's bus, after its channel gain and crossfade gain, before the master sum:
+
+```
+deck -> EQ -> channel gain -> crossfade gain -> [rack, outgoing deck only] -> master sum
+```
+
+So the rack's filter and echo hit only the track being taken out, the incoming track is never filtered, and the FX tails survive the fader closing because they are downstream of it. The rack's own `DawTransportSync` is not used: it expects a DAW playhead, and Blendy owns a sample-accurate beat clock, so the app drives the rack's macro directly. The rack's DSP and `MacroCurveMapper` are used exactly as shipped.
+
+## Platform layer
+
+One interface, `AudioDeviceHost`, with three implementations selected at runtime:
+
+| Platform | Backends, in preference order | Notes |
 | --- | --- | --- |
-| UI thread | Window, controls, file chooser, timers, publishing loaded tracks | Audio rendering |
-| Load thread (one per deck) | Decode, analysis, waveform peaks | Touching the audio thread's buffers |
-| Audio thread | Mixing, read positions, filters, rack | Allocating, locking, IO, logging |
+| macOS | CoreAudio (default output, then any device) | No ASIO; CoreAudio covers class-compliant and vendor drivers |
+| Windows | WASAPI shared, WASAPI exclusive, ASIO when a driver is installed | Exclusive and ASIO are offered because shared mode adds latency; ASIO is enumerated only if a driver exists |
 
-Handover from the load thread to the audio thread is a pointer swap under a lock the audio thread only tries; if the lock is held, that deck renders silence for one block (once per load). Controls cross the other way as atomics.
+**Buffer and sample-rate policy.**
+
+- Sample rate: the engine runs at the device's rate. Decks resample per deck (fractional read with the track's own rate ratio), so a 44.1 kHz library plays correctly on a 48 kHz device. Default request is 48 kHz; if the device only offers 44.1 kHz, the engine follows the device rather than forcing a conversion.
+- Buffer: default 256 frames (5.3 ms at 48 kHz). The user may pick 128, 256 or 512; the app reports the achieved size and the measured callback load in the status bar. 128 is offered, not defaulted, because a 2018 Intel MacBook Pro at 128 with stems and time-stretch will not be reliable.
+- Channels: stereo out is required; mono devices are upmixed. No input is opened.
+- Failure: if the device cannot open or is removed, the app reports `NO AUDIO DEVICE` with the reason, keeps the UI alive, and retries on demand. It never blocks the message thread waiting for a device.
+
+## v1 MVP: the core engine
+
+His list, unchanged:
+
+1. Two decks, built to allow four later.
+2. Scratching and jog wheels.
+3. Pitch and time-stretching.
+4. Load and immediate analysis: BPM, key, beatgrid, colour-coded waveforms.
+5. BPM and beat sync.
+6. Three-band EQ: high, mid, low.
+7. High-pass and low-pass filters.
+8. Crossfader.
+9. Audio effects.
+10. His transition engine driving timed transitions and automix.
+
+## v2: the intelligence layer
+
+His list, unchanged:
+
+1. Section analysis, colour-coding intro, verse, buildup, chorus or drop, bridge and outro on the waveform, with a section meter counting bars to the next section.
+2. Automatic hot cues placed at each section on load.
+3. Real-time stem separation for vocals, instruments and drums, with per-stem level and EQ.
+4. A unified library that later adds streaming.
+5. MIDI and HID controller support with mapping.
+
+## Three constraints that are facts, not risks
+
+**1. Stem separation is cached, never real-time.** Separation runs once per track on the stem worker, is written to a cache keyed by file hash plus engine version, and the stems are mixed live as three stereo streams. Real-time separation on his 2018 Intel MacBook Pro is not on the table, and nothing in the design pretends otherwise. The cached path must feel live:
+
+- progress is shown on import, per track, in the deck and in the library;
+- a track is not loadable until its stems are ready, and the deck says so instead of loading silently without them;
+- if separation fails or the cache is missing, the deck loads the full mix and marks the track `STEMS UNAVAILABLE`, which is a state, not an error dialog.
+
+**2. Time-stretching ships on Rubber Band.** élastique is a commercial zplane SDK, licensed per product on application, with no public price. Rubber Band Library is dual-licensed: the free licence is the GNU GPL (v2 or later), which would put GPL obligations on the whole app, or a commercial licence from Particular Programs Ltd, which is perpetual, one-time and priced per product: **£590** with prominent attribution, **£1,490** non-attribution for publishers under ten employees, **£9,320** non-attribution for ten or more (prices exclusive of VAT, read from breakfastquay.com/technology/license.html on 13 December 2026). The shipping default is Rubber Band behind a `TimeStretchEngine` interface with `setRate`, `setPitchSemitones`, `process` and `latencySamples`, so élastique can drop in later without touching the decks. Which Rubber Band licence we ship under is Ibrahim's decision, and it is a money decision, not an engineering one.
+
+**3. Streaming is licensing, not code.** No streaming provider is in v1 or v2. The library is designed so a provider can be added behind one `LibrarySource` interface (search, resolve, fetch-to-cache, rights flags), and nothing on screen may claim or imply streaming availability until a licence exists.
 
 ## Analysis
 
-Both analyses share one FFT pass: 1024-point Hann windows, 256-sample hop, about 172 frames per second at 44.1 kHz.
+One FFT pass, 1024-point Hann windows, 256-sample hop, about 172 frames per second at 44.1 kHz.
 
-- **Tempo.** Spectral-flux onset envelope, slow-trend removal, autocorrelation over the 60-200 BPM lag range weighted by a log-tempo prior centred at 122 BPM, then a comb refinement over +/-2 BPM in 0.02 BPM steps and a beat-phase search on the final period.
-- **Key.** Chromagram with a mild frequency tilt, square-root compression, then Pearson correlation against the Krumhansl-Kessler major and minor profiles over all twelve rotations. The winner becomes a pitch class plus mode; the Camelot code is a lookup.
+- **Tempo.** Spectral-flux onset envelope, slow-trend removal, autocorrelation over 60-200 BPM with a log-tempo prior centred at 122 BPM, comb refinement over +/-2 BPM, beat-phase search on the final period.
+- **Key.** Chromagram with a mild frequency tilt, square-root compression, Pearson correlation against Krumhansl-Kessler major and minor profiles over all twelve rotations; Camelot code by lookup.
+- **Sections (v2).** Self-similarity over beat-synchronous chroma and energy, novelty curve, segment boundaries snapped to bars, then labels by energy and spectral position (intro, verse, buildup, chorus/drop, bridge, outro). Runs on the same worker after tempo, so the waveform can show sections without a second decode.
 
 ## Web-stack dependencies he named
 
-These are libraries, not skills, so they are never vendored as markdown. They are recorded here with the version that would be pinned if Blendy had a web layer.
+Libraries, not skills, so they are never vendored as markdown. Recorded with the version that would be pinned if Blendy had a web layer; none is used.
 
-| Package | Version to pin | Needed by a native Blendy | Why not |
+| Package | Version to pin | Needed by Blendy | Why not |
 | --- | --- | --- | --- |
-| Tailwind CSS (`tailwindcss`) | 4.3.5 | No | Option A has no DOM. Under Option B it would style the WebView, and would be the one place a web stack enters the product. |
-| shadcn/ui (`shadcn`) | 4.24.1 | No | React component registry. Option A draws its own controls from `DESIGN.md` section 6. |
-| Radix UI (`@radix-ui/react-primitive`) | 2.2.3 | No | React primitives for web accessibility; both options need their own focus and keyboard model. |
-| TanStack Table (`@tanstack/react-table`) | 9.3.1 | No | No table in milestone one; the library is a milestone-two feature. |
-| React Hook Form (`react-hook-form`) | 7.93.0 | No | No forms in the product. |
+| Tailwind CSS (`tailwindcss`) | 4.3.5 | No | No DOM. Every control is drawn by JUCE from `DESIGN.md` tokens. |
+| shadcn/ui (`shadcn`) | 4.24.1 | No | React component registry. The equivalent is `Source/UI/` and `DESIGN.md` section 6. |
+| Radix UI (`@radix-ui/react-primitive`) | 2.2.3 | No | React primitives; JUCE has its own focus and keyboard model. |
+| TanStack Table (`@tanstack/react-table`) | 9.3.1 | No | The v2 library is a JUCE list, not a web table. |
+| React Hook Form (`react-hook-form`) | 7.93.0 | No | No forms, no React. |
 | Vaul (`vaul`) | 1.1.2 | No | Web drawer; the app has no drawers. |
-| Motion (`motion`) | 15.0.2 | No | Motion in Blendy is `motion.*` tokens driving the shell's own animation, not a web animation library. |
+| Motion (`motion`) | 15.0.2 | No | Motion is `motion.*` tokens driving JUCE animations. |
 
-Pinned versions were read from the npm registry on 13 December 2026 and answer "what would we pin", not "what is installed". Nothing in this table is a dependency of the repository today.
+Versions were read from the npm registry on 13 December 2026 and answer "what would we pin", not "what is installed".
 
-## Files (Option A layout; Option B replaces the UI and build layers only)
+## Files
 
 ```
 Source/
   Analysis/TrackAnalyzer.*    tempo, beat phase, key
-  Audio/Deck.*                one deck: buffer, rate, EQ, gain, render
+  Audio/Deck.*                one deck: buffer, rate, EQ, filters, render
   Audio/TransitionRack.*      adapter around the vendored rack DSP
-  Audio/MixEngine.*           two decks, crossfader, beat clock, transition machine
+  Audio/MixEngine.*           four deck slots, crossfader, beat clock, transition machine
+  Audio/CommandQueue.h        lock-free SPSC rings and telemetry block
+  Platform/AudioDeviceHost.*  CoreAudio / WASAPI / ASIO behind one interface
   Model/TrackInfo.h           track and key metadata
   UI/Tokens.h                 DESIGN.md tokens as code constants
-  UI/                         look and feel, waveform, deck view
+  UI/                         look and feel, waveform, deck view, cue pads, stem strips
   MainComponent.*             layout and wiring
   Main.cpp                    application entry, file arguments
 Tests/SelfTest.cpp            offline render and measurement harness
 third_party/GridTransitionRack/  vendored, unmodified
 ```
 
-## What milestone one does not have
+## Out of scope
 
-Key lock, loops, cues, library, MIDI, recording, Studio, phrase quantization, zoom, light theme. See `PLAN.md`.
+Key lock is in v1 through Rubber Band; phrase-level quantization, recording and set export, the Studio/arranger, a light theme and streaming are out of both v1 and v2 as listed.

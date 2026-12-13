@@ -12,11 +12,13 @@ The engineering method comes from the eighteen skill sources vendored in `skills
 
 **Acceptance criteria** are per milestone below, and every one is checkable by a test, a measured number from `blendy_selftest`, or a screenshot of the running app.
 
-## Open decision: the shell
+## Decision: the shell
 
-Ibrahim has asked for macOS **and** Windows and has put two shells to himself: JUCE 8 (Option A) or Tauri v2 with a Rust backend and a native audio engine (Option B). `ARCHITECTURE.md` states what each costs.
+**Chosen (13 December 2026): Option A.** A native C++ application on JUCE 8, macOS and Windows from one build, with Ibrahim's GridTransitionRack linked in unmodified as the transition engine. No web shell, no second runtime, no IPC between UI and audio.
 
-**No playback-engine or UI code is committed until he answers.** A JUCE draft of the deck playback layer was written before this decision arrived; it is parked outside the repository and will either become M1.1 or be discarded. The one piece already committed is `Source/Analysis/` (tempo, beat phase and key), which was written before the hold: it is plain DSP that either shell needs, and it is the piece that would have to be ported if the Rust option wins. Everything below is shell-neutral: the audio graph, the beat clock, the transition machine, the analysis and the acceptance numbers hold either way. What changes with the answer is the UI layer, the build and CI.
+The JUCE deck playback draft is unparked and becomes M1.1; `Source/Analysis/` stays where it is. `ARCHITECTURE.md` carries the lock-free graph, the platform layer, the v1 MVP and v2 lists, and the three constraints (cached stems, Rubber Band time-stretch, no streaming).
+
+**The one decision I need from him before the time-stretch milestone:** which Rubber Band licence Blendy ships under, the GPL (v2 or later) free licence with GPL obligations for the whole app, or the £590 commercial licence with prominent attribution. That is a money decision and it does not block M1.1.
 
 ## Milestones
 

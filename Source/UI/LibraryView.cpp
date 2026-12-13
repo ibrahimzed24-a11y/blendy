@@ -131,7 +131,9 @@ public:
         // BPM column, so a row reads as one line and not three islands.
         if (entry.folder.isNotEmpty())
         {
-            const int titleWidth = juce::jlimit (120, 340, titleArea.getWidth() - 110);
+            const int titleWidth = juce::jlimit (120, juce::jmax (120, titleArea.getWidth() - 110),
+                                                 juce::roundToInt (juce::GlyphArrangement::getStringWidth (type::body(),
+                                                                                                          entry.title)) + 12);
             g.setColour (colour::textTertiary);
             g.setFont (type::label());
             g.drawText (entry.folder, titleArea.removeFromRight (titleArea.getWidth() - titleWidth),

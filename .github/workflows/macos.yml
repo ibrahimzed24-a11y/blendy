@@ -78,6 +78,12 @@ jobs:
           # in selftest-out, and a five second test tone is not a track to mix.
           mkdir -p soak soak-music
           cp selftest-out/synthetic-*.wav soak-music/
+          ls -la soak-music
+          # The captures above imported selftest-out, which holds the harness's own
+          # recordings, and the app remembers a library between runs. Clear that, so
+          # the soak's library is the music folder and nothing else.
+          rm -f "$HOME/Library/Application Support/Blendy/library.json"
+          rm -f "$HOME/Library/Application Support/Blendy/library-folder.txt"
           "$APP/Contents/MacOS/Blendy" --soak 10 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee soak.json
           cp "$HOME/Music/Blendy/"*.wav soak/ 2>/dev/null || true
           ls -la soak
@@ -86,6 +92,7 @@ jobs:
           for w in soak/*.wav; do
             python3 tools/silence_check.py "$w" -50 1 || true
           done
+          echo "stall lines: $(grep -c '"'"'"stall"'"'"' soak.json || true)"
 
       - name: Package unsigned dmg
         run: |

@@ -879,9 +879,15 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         if (autoMixRunning)
         {
             const int currentIndex = queue.getCurrentIndex();
+            const bool holdsCurrent = currentIndex >= 0 && currentIndex < queue.getNumTracks()
+                                      && queue.getTrack (currentIndex).path == loaded->info.filePath;
 
-            if (currentIndex >= 0 && currentIndex < queue.getNumTracks()
-                && queue.getTrack (currentIndex).path == loaded->info.filePath)
+            // The deck the rack is mixing into must not be left paused by its own load:
+            // a load landing during a running transition used to stop the deck the mix
+            // was fading towards, which is silence for the rest of the rack.
+            const bool isIncomingUnderRack = transitionFired && index == (1 - outgoingDeck);
+
+            if (holdsCurrent || isIncomingUnderRack)
             {
                 deck.setPlaying (true);
                 targetView.setPlayingState (true);

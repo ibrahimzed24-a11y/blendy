@@ -71,6 +71,8 @@ private:
 
     juce::Label eqLowLabel, eqMidLabel, eqHighLabel;
     juce::Label eqLowValue, eqMidValue, eqHighValue;
+    juce::Label levelLabel;
+    juce::Label levelValue;
 
     bool analysing = false;
     float analyseProgress = 0.0f;

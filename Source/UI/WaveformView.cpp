@@ -59,10 +59,30 @@ void WaveformView::paint (juce::Graphics& g)
 
     if (peaksMin == nullptr || peaksMax == nullptr || peaksMin->empty() || duration <= 0.0)
     {
+        // Empty state, drawn rather than left blank: a centre line and a bar grid
+        // hint at what will appear, and a hairline frame keeps the well from
+        // reading as a hole in the faceplate.
+        const auto well = inner.reduced (1.0f);
+
+        g.setColour (colour::lineHairline);
+        g.drawRect (well, 1.0f);
+
+        g.setColour (colour::lineStrong.withAlpha (0.35f));
+        g.fillRect (juce::Rectangle<float> (well.getWidth(), 1.0f).withCentre (well.getCentre()));
+
+        const int bars = 8;
+        for (int i = 1; i < bars; ++i)
+        {
+            const float x = well.getX() + well.getWidth() * static_cast<float> (i) / bars;
+            g.setColour (colour::lineHairline.withAlpha (0.6f));
+            g.fillRect (juce::Rectangle<float> (1.0f, well.getHeight()).withX (x));
+        }
+
         g.setColour (errorMessage.isNotEmpty() ? colour::stateError : colour::textTertiary);
         g.setFont (type::label());
         g.drawText (errorMessage.isNotEmpty() ? errorMessage : emptyMessage,
-                    inner, juce::Justification::centred, false);
+                    inner.reduced (0.0f, inner.getHeight() * 0.18f),
+                    juce::Justification::centred, false);
         return;
     }
 

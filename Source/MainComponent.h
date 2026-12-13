@@ -63,13 +63,17 @@ private:
     std::unique_ptr<DeckView> deckB;
 
     juce::TextButton transitionButton { "TRANSITION" };
-    juce::ComboBox beatsBox;
+    juce::TextButton beats4 { "4" };
+    juce::TextButton beats8 { "8" };
+    juce::TextButton beats16 { "16" };
     juce::ComboBox modeBox;
     juce::Slider crossfader { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
 
     juce::Label wordmark;
     juce::Label masterBpmLabel;
     juce::Label transitionStateLabel;
+    juce::Label transitionValueLabel;
+    juce::Rectangle<int> progressBarBounds;
     juce::Label statusLabel;
     juce::Label crossfaderLabel { {}, "CROSSFADER" };
     juce::Label beatsLabel { {}, "LENGTH" };

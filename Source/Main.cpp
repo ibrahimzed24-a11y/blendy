@@ -96,8 +96,8 @@ public:
     class CaptureRunner final : private juce::Timer
     {
     public:
-        CaptureRunner (BlendyApplication& ownerToUse, juce::Component& windowToUse, juce::File fileToWrite)
-            : owner (ownerToUse), window (windowToUse), file (std::move (fileToWrite))
+        CaptureRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, juce::File fileToWrite)
+            : owner (ownerToUse), component (componentToUse), file (std::move (fileToWrite))
         {
             startTimer (200);
         }
@@ -107,13 +107,15 @@ public:
         {
             ++attempts;
 
-            if (auto* component = dynamic_cast<MainComponent*> (window.getChildComponent (0)))
+            if (! component.isReadyForCapture())
             {
-                if (! component->isReadyForCapture() && attempts < 150)
+                if (attempts < 300)          // 60 s
                     return;
+
+                std::printf ("warning: decks were not ready after 60 s; capturing anyway\n");
             }
 
-            const auto image = window.createComponentSnapshot (window.getLocalBounds(), true);
+            const auto image = component.createComponentSnapshot (component.getLocalBounds(), true);
 
             file.deleteFile();
             if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
@@ -129,7 +131,7 @@ public:
         }
 
         BlendyApplication& owner;
-        juce::Component& window;
+        MainComponent& component;
         juce::File file;
         int attempts = 0;
     };

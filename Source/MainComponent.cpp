@@ -184,6 +184,12 @@ MainComponent::MainComponent()
     masterBpmLabel.setText ("--", juce::dontSendNotification);
     addAndMakeVisible (masterBpmLabel);
 
+    transitionValueLabel.setFont (type::numericLg());
+    transitionValueLabel.setColour (juce::Label::textColourId, colour::textPrimary);
+    transitionValueLabel.setJustificationType (juce::Justification::centred);
+    transitionValueLabel.setText ("IDLE", juce::dontSendNotification);
+    addAndMakeVisible (transitionValueLabel);
+
     transitionStateLabel.setFont (type::label());
     transitionStateLabel.setColour (juce::Label::textColourId, colour::textSecondary);
     addAndMakeVisible (transitionStateLabel);
@@ -200,16 +206,21 @@ MainComponent::MainComponent()
     };
     addAndMakeVisible (transitionButton);
 
-    beatsBox.addItem ("4 BEATS", 1);
-    beatsBox.addItem ("8 BEATS", 2);
-    beatsBox.addItem ("16 BEATS", 3);
-    beatsBox.setSelectedId (2, juce::dontSendNotification);
-    beatsBox.onChange = [this]
+    // Length is three visible choices rather than a dropdown: a DJ should be able
+    // to read the transition length at a glance instead of opening a menu.
+    for (auto* button : { &beats4, &beats8, &beats16 })
     {
-        const int beats = beatsBox.getSelectedId() == 1 ? 4 : (beatsBox.getSelectedId() == 3 ? 16 : 8);
-        engine.setTransitionBeats (beats);
-    };
-    addAndMakeVisible (beatsBox);
+        button->setClickingTogglesState (true);
+        button->setRadioGroupId (7001);
+        button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+        addAndMakeVisible (*button);
+    }
+
+    beats8.setToggleState (true, juce::dontSendNotification);
+    beats4.onClick = [this] { engine.setTransitionBeats (4); };
+    beats8.onClick = [this] { engine.setTransitionBeats (8); };
+    beats16.onClick = [this] { engine.setTransitionBeats (16); };
+    engine.setTransitionBeats (8);
 
     modeBox.addItem ("FILTER WASH", 1);
     modeBox.addItem ("ECHO OUT", 2);
@@ -417,7 +428,8 @@ void MainComponent::updateTransitionUi()
     {
         case MixEngine::TransitionState::idle:
             transitionButton.setButtonText ("TRANSITION");
-            transitionStateLabel.setText ("", juce::dontSendNotification);
+            transitionStateLabel.setText ("NEXT TRANSITION", juce::dontSendNotification);
+            transitionValueLabel.setText ("IDLE", juce::dontSendNotification);
             transitionProgress = 0.0;
             crossfader.setEnabled (true);
             break;
@@ -425,6 +437,7 @@ void MainComponent::updateTransitionUi()
         case MixEngine::TransitionState::armed:
             transitionButton.setButtonText ("ARMED");
             transitionStateLabel.setText ("WAITING FOR THE BEAT", juce::dontSendNotification);
+            transitionValueLabel.setText ("ARMED", juce::dontSendNotification);
             crossfader.setEnabled (false);
             break;
 
@@ -433,7 +446,9 @@ void MainComponent::updateTransitionUi()
             const float progress = engine.getTransitionProgress();
             transitionProgress = progress;
             transitionButton.setButtonText ("RUNNING");
-            transitionStateLabel.setText ("TRANSITION  " + juce::String (juce::roundToInt (progress * 100.0f)) + "%",
+            transitionStateLabel.setText ("BEATS  " + juce::String (engine.getTransitionBeats()),
+                                          juce::dontSendNotification);
+            transitionValueLabel.setText (juce::String (juce::roundToInt (progress * 100.0f)) + "%",
                                           juce::dontSendNotification);
             crossfader.setValue (engine.getCrossfader(), juce::dontSendNotification);
             crossfader.setEnabled (false);
@@ -443,6 +458,7 @@ void MainComponent::updateTransitionUi()
         case MixEngine::TransitionState::tailing:
             transitionButton.setButtonText ("TAIL");
             transitionStateLabel.setText ("FX TAIL", juce::dontSendNotification);
+            transitionValueLabel.setText ("TAIL", juce::dontSendNotification);
             crossfader.setValue (engine.getCrossfader(), juce::dontSendNotification);
             break;
     }
@@ -494,14 +510,13 @@ void MainComponent::paint (juce::Graphics& g)
     g.setColour (colour::lineHairline);
     g.drawRoundedRectangle (mixer.toFloat().reduced (0.5f), metrics::radiusMedium, 1.0f);
 
-    // Transition progress bar.
-    if (transitionProgress > 0.0)
+    // Transition progress bar, drawn where the state block reserves room for it.
+    if (! progressBarBounds.isEmpty())
     {
-        auto bar = mixer.reduced (metrics::space3).removeFromBottom (metrics::statusBar + 8).removeFromTop (4);
         g.setColour (colour::surfaceWell);
-        g.fillRect (bar);
+        g.fillRect (progressBarBounds);
         g.setColour (colour::accentDim);
-        g.fillRect (bar.withWidth (static_cast<int> (bar.getWidth() * transitionProgress)));
+        g.fillRect (progressBarBounds.withWidth (static_cast<int> (progressBarBounds.getWidth() * transitionProgress)));
     }
 
     // Status bar hairline.
@@ -534,17 +549,27 @@ void MainComponent::resized()
     deckB->setBounds (content.removeFromLeft (deckWidth));
 
     auto controls = mixer.reduced (metrics::space3);
-    transitionButton.setBounds (controls.removeFromTop (56));
+    transitionButton.setBounds (controls.removeFromTop (72));
+
+    controls.removeFromTop (metrics::space4);
+    beatsLabel.setBounds (controls.removeFromTop (14));
+    auto lengthRow = controls.removeFromTop (metrics::controlMin);
+    const int segmentWidth = (lengthRow.getWidth() - metrics::space2 * 2) / 3;
+    beats4.setBounds (lengthRow.removeFromLeft (segmentWidth));
+    lengthRow.removeFromLeft (metrics::space2);
+    beats8.setBounds (lengthRow.removeFromLeft (segmentWidth));
+    lengthRow.removeFromLeft (metrics::space2);
+    beats16.setBounds (lengthRow.removeFromLeft (segmentWidth));
 
     controls.removeFromTop (metrics::space3);
-    auto lengthRow = controls.removeFromTop (metrics::controlMin);
-    beatsLabel.setBounds (lengthRow.removeFromTop (14));
-    beatsBox.setBounds (lengthRow.removeFromTop (28));
+    modeLabel.setBounds (controls.removeFromTop (14));
+    modeBox.setBounds (controls.removeFromTop (28));
 
-    controls.removeFromTop (metrics::space2);
-    auto modeRow = controls.removeFromTop (metrics::controlMin);
-    modeLabel.setBounds (modeRow.removeFromTop (14));
-    modeBox.setBounds (modeRow.removeFromTop (28));
+    // State block: the transition's own readout fills what would otherwise be a void.
+    controls.removeFromTop (metrics::space4);
+    transitionStateLabel.setBounds (controls.removeFromTop (14));
+    transitionValueLabel.setBounds (controls.removeFromTop (28));
+    progressBarBounds = controls.removeFromTop (metrics::space2);
 
     auto crossRow = controls.removeFromBottom (metrics::controlMin + 18);
     crossfaderLabel.setBounds (crossRow.removeFromTop (14));

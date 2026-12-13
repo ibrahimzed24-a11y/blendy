@@ -79,11 +79,28 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     eqMid.onValueChange = [this] { if (onEqChanged) onEqChanged (1, static_cast<float> (eqMid.getValue())); };
     eqHigh.onValueChange = [this] { if (onEqChanged) onEqChanged (2, static_cast<float> (eqHigh.getValue())); };
 
+    levelLabel.setText ("LEVEL", juce::dontSendNotification);
+    levelLabel.setFont (type::label());
+    levelLabel.setColour (juce::Label::textColourId, colour::textSecondary);
+    levelLabel.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (levelLabel);
+
+    levelValue.setText ("0.0", juce::dontSendNotification);
+    levelValue.setFont (type::numericSm());
+    levelValue.setColour (juce::Label::textColourId, colour::textSecondary);
+    levelValue.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (levelValue);
+
     channelFader.setRange (-60.0, 6.0, 0.1);
     channelFader.setValue (0.0, juce::dontSendNotification);
     channelFader.setDoubleClickReturnValue (true, 0.0);
     addAndMakeVisible (channelFader);
-    channelFader.onValueChange = [this] { if (onGainChanged) onGainChanged (static_cast<float> (channelFader.getValue())); };
+    channelFader.onValueChange = [this]
+    {
+        const auto value = static_cast<float> (channelFader.getValue());
+        levelValue.setText (juce::String (value, 1), juce::dontSendNotification);
+        if (onGainChanged) onGainChanged (value);
+    };
 
     waveform.setPositionProvider ([this]() -> double
     {
@@ -212,23 +229,23 @@ void DeckView::resized()
 
     bounds.removeFromTop (metrics::space1);
 
-    auto waveformArea = bounds.removeFromTop (juce::jmax (metrics::waveformMin, bounds.getHeight() - metrics::transport - metrics::eqBlock - metrics::space3 * 2));
+    auto waveformArea = bounds.removeFromTop (juce::jmax (metrics::waveformMin, bounds.getHeight() - 64 - 88 - metrics::space3 * 2));
     waveform.setBounds (waveformArea);
 
     bounds.removeFromTop (metrics::space3);
 
-    auto transportRow = bounds.removeFromTop (metrics::transport);
-    const int buttonWidth = juce::jmin (84, (transportRow.getWidth() - metrics::space2 * 2) / 3);
-    loadButton.setBounds (transportRow.removeFromLeft (buttonWidth).withSizeKeepingCentre (buttonWidth, metrics::controlMin));
-    transportRow.removeFromLeft (metrics::space2);
-    playButton.setBounds (transportRow.removeFromLeft (buttonWidth).withSizeKeepingCentre (buttonWidth, metrics::controlMin));
-    transportRow.removeFromLeft (metrics::space2);
-    syncButton.setBounds (transportRow.removeFromLeft (buttonWidth).withSizeKeepingCentre (buttonWidth, metrics::controlMin));
+    auto transportRow = bounds.removeFromTop (64);
+    const int buttonWidth = juce::jmin (104, (transportRow.getWidth() - metrics::space3 * 2) / 3);
+    loadButton.setBounds (transportRow.removeFromLeft (buttonWidth).withSizeKeepingCentre (buttonWidth, 48));
+    transportRow.removeFromLeft (metrics::space3);
+    playButton.setBounds (transportRow.removeFromLeft (buttonWidth).withSizeKeepingCentre (buttonWidth, 48));
+    transportRow.removeFromLeft (metrics::space3);
+    syncButton.setBounds (transportRow.removeFromLeft (buttonWidth).withSizeKeepingCentre (buttonWidth, 48));
 
     bounds.removeFromTop (metrics::space3);
 
-    auto eqRow = bounds.removeFromTop (metrics::eqBlock);
-    auto faderArea = eqRow.removeFromRight (44);
+    auto eqRow = bounds.removeFromTop (88);
+    auto faderArea = eqRow.removeFromRight (56);
 
     const int cellWidth = eqRow.getWidth() / 3;
     auto placeKnob = [&eqRow, cellWidth] (juce::Slider& slider, juce::Label& label, juce::Label& value)
@@ -236,13 +253,16 @@ void DeckView::resized()
         auto cell = eqRow.removeFromLeft (cellWidth);
         label.setBounds (cell.removeFromTop (12));
         value.setBounds (cell.removeFromBottom (14));
-        slider.setBounds (cell.reduced (metrics::space1));
+        auto knobArea = cell.withSizeKeepingCentre (44, 44);
+        slider.setBounds (knobArea);
     };
 
     placeKnob (eqLow, eqLowLabel, eqLowValue);
     placeKnob (eqMid, eqMidLabel, eqMidValue);
     placeKnob (eqHigh, eqHighLabel, eqHighValue);
 
+    levelLabel.setBounds (faderArea.removeFromTop (12));
+    levelValue.setBounds (faderArea.removeFromBottom (14));
     channelFader.setBounds (faderArea);
 }
 

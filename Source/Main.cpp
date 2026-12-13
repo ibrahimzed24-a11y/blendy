@@ -63,15 +63,28 @@ public:
         lookAndFeel = std::make_unique<BlendyLookAndFeel>();
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
 
-        mainWindow = std::make_unique<MainWindow> (getApplicationName(), options);
-
         if (options.captureFile != juce::File())
-            capture = std::make_unique<CaptureRunner> (*this, *mainWindow, options.captureFile);
+        {
+            // A window is clamped to the display, so a capture never goes through
+            // one: the faceplate is laid out at the exact design size offscreen and
+            // snapshotted, which is the only way to get a true 1440x900 on a
+            // 1024x768 runner.
+            captureComponent = std::make_unique<MainComponent>();
+            captureComponent->setSize (options.captureWidth > 0 ? options.captureWidth : 1440,
+                                       options.captureHeight > 0 ? options.captureHeight : 900);
+            captureComponent->loadFilesIntoDecks (options.files);
+            capture = std::make_unique<CaptureRunner> (*this, *captureComponent, options.captureFile);
+        }
+        else
+        {
+            mainWindow = std::make_unique<MainWindow> (getApplicationName(), options);
+        }
     }
 
     void shutdown() override
     {
         capture = nullptr;
+        captureComponent = nullptr;
         mainWindow = nullptr;
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
         lookAndFeel = nullptr;
@@ -159,6 +172,7 @@ private:
     LaunchOptions options;
     std::unique_ptr<BlendyLookAndFeel> lookAndFeel;
     std::unique_ptr<MainWindow> mainWindow;
+    std::unique_ptr<MainComponent> captureComponent;
     std::unique_ptr<CaptureRunner> capture;
 };
 

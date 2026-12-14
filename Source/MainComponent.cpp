@@ -581,42 +581,21 @@ MainComponent::MainComponent()
             importFolder (rememberedFolder);
     }
 
-    // Audio device.
-    const auto error = deviceManager.initialiseWithDefaultDevices (0, 2);
-
-    if (error.isNotEmpty())
+    // Audio device: opened through openAudioDevice, which the selector also uses.
+    audioDeviceBox.setColour (juce::ComboBox::backgroundColourId, colour::surfaceRaised);
+    audioDeviceBox.setColour (juce::ComboBox::outlineColourId, colour::lineHairline);
+    audioDeviceBox.setColour (juce::ComboBox::textColourId, colour::textSecondary);
+    audioDeviceBox.setColour (juce::ComboBox::arrowColourId, colour::textTertiary);
+    audioDeviceBox.onChange = [this]
     {
-        deviceOpen = false;
-        setStatus ("NO AUDIO DEVICE: " + error, true);
-    }
-    else
-    {
-        deviceOpen = true;
-        engineSource = std::make_unique<MixEngineSource> (engine);
-        sourcePlayer.setSource (engineSource.get());
-        deviceManager.addAudioCallback (&sourcePlayer);
+        const int id = audioDeviceBox.getSelectedId();
+        openAudioDevice (id <= 1 ? juce::String() : audioDeviceBox.getText());
+        refreshAudioDevices();
+    };
+    addAndMakeVisible (audioDeviceBox);
 
-        // The engine and the recording both run at 48 kHz: the device is asked for
-        // it, and if it cannot give it the file is written at whatever the device
-        // does run at, which the status line then says.
-        if (auto* device = deviceManager.getCurrentAudioDevice())
-        {
-            if (std::abs (device->getCurrentSampleRate() - 48000.0) > 1.0)
-            {
-                auto setup = deviceManager.getAudioDeviceSetup();
-                setup.sampleRate = 48000.0;
-
-                if (deviceManager.setAudioDeviceSetup (setup, true).isEmpty())
-                    device = deviceManager.getCurrentAudioDevice();
-            }
-
-            deviceDescription = device->getName() + "  "
-                              + juce::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz  "
-                              + juce::String (device->getCurrentBufferSizeSamples()) + " frames";
-        }
-
-        setStatus (deviceDescription);
-    }
+    openAudioDevice ({});
+    refreshAudioDevices();
 
     setUpMidi();
 
@@ -2042,6 +2021,93 @@ juce::String MainComponent::captureState()
            + " progress=" + juce::String (engine.getTransitionProgress(), 2);
 }
 
+void MainComponent::openAudioDevice (const juce::String& preferredName)
+{
+    deviceManager.removeAudioCallback (&sourcePlayer);
+    sourcePlayer.setSource (nullptr);
+
+    // An empty name asks for whatever macOS is currently using, so a fresh machine
+    // and a machine whose headphones just unplugged both land somewhere real.
+    const auto error = deviceManager.initialise (0, 2, nullptr, true, preferredName);
+    auto* device = deviceManager.getCurrentAudioDevice();
+
+    if (error.isNotEmpty() || device == nullptr)
+    {
+        deviceOpen = false;
+        deviceDescription = {};
+        setStatus ("NO AUDIO OUTPUT: "
+                   + (error.isNotEmpty() ? error
+                                         : juce::String ("the system reports no output device")), true);
+        return;
+    }
+
+    deviceOpen = true;
+
+    if (engineSource == nullptr)
+        engineSource = std::make_unique<MixEngineSource> (engine);
+
+    sourcePlayer.setSource (engineSource.get());
+    deviceManager.addAudioCallback (&sourcePlayer);
+
+    // The engine and the recording both run at 48 kHz: the device is asked for it,
+    // and if it cannot give it the file is written at whatever the device does run
+    // at, which the status line then says.
+    if (std::abs (device->getCurrentSampleRate() - 48000.0) > 1.0)
+    {
+        auto setup = deviceManager.getAudioDeviceSetup();
+        setup.sampleRate = 48000.0;
+
+        if (deviceManager.setAudioDeviceSetup (setup, true).isEmpty())
+            device = deviceManager.getCurrentAudioDevice();
+    }
+
+    if (device == nullptr)
+    {
+        deviceOpen = false;
+        deviceDescription = {};
+        setStatus ("NO AUDIO OUTPUT: the device closed while it was being configured", true);
+        return;
+    }
+
+    deviceDescription = device->getName() + "  "
+                      + juce::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz  "
+                      + juce::String (device->getCurrentBufferSizeSamples()) + " frames";
+
+    setStatus (deviceDescription);
+}
+
+void MainComponent::refreshAudioDevices()
+{
+    audioDeviceBox.clear (juce::dontSendNotification);
+    audioDeviceBox.addItem ("SYSTEM DEFAULT OUTPUT", 1);
+
+    auto* current = deviceManager.getCurrentAudioDevice();
+    const auto currentName = current != nullptr ? current->getName() : juce::String();
+
+    int id = 2;
+    int selected = 1;
+
+    for (auto* type : deviceManager.getAvailableDeviceTypes())
+    {
+        if (type == nullptr)
+            continue;
+
+        type->scanForDevices();
+
+        for (const auto& name : type->getDeviceNames (false))
+        {
+            audioDeviceBox.addItem (name, id);
+
+            if (name == currentName)
+                selected = id;
+
+            ++id;
+        }
+    }
+
+    audioDeviceBox.setSelectedId (selected, juce::dontSendNotification);
+}
+
 void MainComponent::setStatus (const juce::String& message, bool isError)
 {
     statusLabel.setText (message, juce::dontSendNotification);
@@ -2253,6 +2319,10 @@ void MainComponent::resized()
 
     auto status = bounds.removeFromBottom (metrics::statusBar).reduced (metrics::space4, 0);
     limiterLabel.setBounds (status.removeFromRight (120));
+    status.removeFromRight (metrics::space3);
+    audioDeviceBox.setBounds (status.removeFromRight (juce::jmin (240, status.getWidth() / 2))
+                                    .withSizeKeepingCentre (juce::jmin (240, status.getWidth() / 2), 20));
+    status.removeFromRight (metrics::space3);
     statusLabel.setBounds (status);
 
     auto content = bounds.reduced (metrics::space4, metrics::space4);

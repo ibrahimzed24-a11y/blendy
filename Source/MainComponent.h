@@ -131,6 +131,11 @@ private:
     juce::var cueStore;
     juce::File cueFile;
     void setStatus (const juce::String& message, bool isError = false);
+
+    // Audio output: the device is opened through one path, so the selector, the
+    // status line and the play gate all read the same state.
+    void openAudioDevice (const juce::String& preferredName);
+    void refreshAudioDevices();
     void updateTransitionUi();
 
     class LoadJob;
@@ -212,6 +217,7 @@ private:
 
     juce::TextButton midiLearnButton { "MIDI LEARN" };
     juce::ComboBox midiTargetBox;
+    juce::ComboBox audioDeviceBox;
     MidiMapping midiMapping;
     juce::File midiFile;
     bool midiLearnArmed = false;

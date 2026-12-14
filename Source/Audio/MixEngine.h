@@ -210,6 +210,7 @@ private:
     TransitionState state = TransitionState::idle;
     int outgoing = -1;
     int armedWaitSamples = 0;
+    bool armedStallReported = false;
     int incoming = -1;
     juce::int64 renderedSamples = 0;
     int elapsedSamples = 0;

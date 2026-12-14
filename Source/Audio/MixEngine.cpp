@@ -434,6 +434,7 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
     {
         state = TransitionState::armed;
         armedWaitSamples = 0;
+        armedStallReported = false;
         stateAtomic.store (state, std::memory_order_relaxed);
     }
 
@@ -456,6 +457,26 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
 
             if (samplesToBeat <= 1.0 || waitedTooLong)
             {
+                // A stall here means the wait for the next beat never resolved. The
+                // transition starts anyway, and the numbers behind the stall are
+                // printed once so the cause can be found rather than covered up.
+                if (waitedTooLong && ! armedStallReported)
+                {
+                    armedStallReported = true;
+
+                    const int master = chooseMasterDeck();
+                    const auto& masterDeck = decks[static_cast<size_t> (master)];
+
+                    std::printf ("{\"armedStall\": {\"master\": %d, \"bpm\": %.2f, \"pos\": %.3f, "
+                                 "\"firstBeat\": %.3f, \"playing\": %s, \"crossfader\": %.3f, "
+                                 "\"samplesToBeat\": %.1f, \"waited\": %d}}\n",
+                                 master, masterDeck.getBpm(), masterDeck.getPositionSeconds(),
+                                 masterDeck.getFirstBeatSeconds(),
+                                 masterDeck.isPlaying() ? "true" : "false",
+                                 crossfader.load (std::memory_order_relaxed),
+                                 samplesToBeat, armedWaitSamples);
+                }
+
                 armedWaitSamples = 0;
                 beginTransition (renderedSamples);
             }

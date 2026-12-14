@@ -40,7 +40,10 @@ public:
     void itemDropped (const SourceDetails&) override;
 
     void setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::vector<float>> peaksMin,
-                       std::shared_ptr<const std::vector<float>> peaksMax);
+                       std::shared_ptr<const std::vector<float>> peaksMax,
+                       std::shared_ptr<const std::vector<float>> bandLow,
+                       std::shared_ptr<const std::vector<float>> bandMid,
+                       std::shared_ptr<const std::vector<float>> bandHigh);
     void setAnalysing (bool isAnalysing, float progress, const juce::String& message);
     void setError (const juce::String& message);
     void setPlayingState (bool isPlaying);

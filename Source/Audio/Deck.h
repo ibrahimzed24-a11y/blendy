@@ -33,6 +33,12 @@ public:
         TrackInfo info;
         std::vector<float> peaksMin;
         std::vector<float> peaksMax;
+
+        // The same buckets split into three bands, so the waveform can show where
+        // the energy actually is instead of one flat colour.
+        std::vector<float> bandLow;
+        std::vector<float> bandMid;
+        std::vector<float> bandHigh;
     };
 
     static constexpr int numEqBands = 3;   // 0 = low shelf, 1 = mid peak, 2 = high shelf

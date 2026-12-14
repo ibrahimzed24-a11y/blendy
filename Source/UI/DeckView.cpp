@@ -308,7 +308,10 @@ void DeckView::timerCallback()
 }
 
 void DeckView::setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::vector<float>> peaksMin,
-                             std::shared_ptr<const std::vector<float>> peaksMax)
+                             std::shared_ptr<const std::vector<float>> peaksMax,
+                             std::shared_ptr<const std::vector<float>> bandLow,
+                             std::shared_ptr<const std::vector<float>> bandMid,
+                             std::shared_ptr<const std::vector<float>> bandHigh)
 {
     titleLabel.setText (info.title.isNotEmpty() ? info.title : "NO TRACK", juce::dontSendNotification);
     bpmLabel.setText (info.bpmText(), juce::dontSendNotification);
@@ -316,7 +319,8 @@ void DeckView::setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::v
     stateLabel.setText ({}, juce::dontSendNotification);
     analysing = false;
 
-    waveform.setPeaks (std::move (peaksMin), std::move (peaksMax));
+    waveform.setPeaks (std::move (peaksMin), std::move (peaksMax),
+                       std::move (bandLow), std::move (bandMid), std::move (bandHigh));
     waveform.setTiming (info.bpm, info.firstBeatSeconds, info.durationSeconds);
     playButton.setEnabled (true);
     syncButton.setEnabled (info.bpm > 0.0);

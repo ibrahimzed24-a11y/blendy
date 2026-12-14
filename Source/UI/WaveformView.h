@@ -29,7 +29,10 @@ public:
     WaveformView();
 
     void setPeaks (std::shared_ptr<const std::vector<float>> minValues,
-                   std::shared_ptr<const std::vector<float>> maxValues);
+                   std::shared_ptr<const std::vector<float>> maxValues,
+                   std::shared_ptr<const std::vector<float>> lowValues = nullptr,
+                   std::shared_ptr<const std::vector<float>> midValues = nullptr,
+                   std::shared_ptr<const std::vector<float>> highValues = nullptr);
 
     void setTiming (double bpm, double firstBeatSeconds, double durationSeconds);
     void setPositionProvider (std::function<double()> provider);
@@ -64,6 +67,9 @@ private:
 
     std::shared_ptr<const std::vector<float>> peaksMin;
     std::shared_ptr<const std::vector<float>> peaksMax;
+    std::shared_ptr<const std::vector<float>> bandLow;
+    std::shared_ptr<const std::vector<float>> bandMid;
+    std::shared_ptr<const std::vector<float>> bandHigh;
     std::function<double()> positionProvider;
 
     std::array<double, numCueMarkers> cues {};

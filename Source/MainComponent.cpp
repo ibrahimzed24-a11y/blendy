@@ -1,5 +1,7 @@
 #include "MainComponent.h"
 
+#include <cmath>
+
 #if JUCE_MAC || JUCE_LINUX
  #include <sys/resource.h>
 #endif
@@ -115,6 +117,43 @@ public:
 
             loaded->peaksMin[static_cast<size_t> (bucket)] = lo;
             loaded->peaksMax[static_cast<size_t> (bucket)] = hi;
+        }
+
+        // The bands come from the decoded samples, not from a decoration: two
+        // one-pole splits at 200 Hz and 2 kHz give low, mid and high, and each
+        // bucket keeps the peak of its band.
+        loaded->bandLow.assign (Deck::numPeaks, 0.0f);
+        loaded->bandMid.assign (Deck::numPeaks, 0.0f);
+        loaded->bandHigh.assign (Deck::numPeaks, 0.0f);
+
+        {
+            const auto sr = static_cast<float> (sampleRate);
+            const float lowCoeff = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 200.0f / sr);
+            const float midCoeff = 1.0f - std::exp (-2.0f * juce::MathConstants<float>::pi * 2000.0f / sr);
+
+            for (int ch = 0; ch < loaded->audio->getNumChannels(); ++ch)
+            {
+                const auto* samples = loaded->audio->getReadPointer (ch);
+                float lowState = 0.0f;
+                float midState = 0.0f;
+
+                for (int i = 0; i < numSamples; ++i)
+                {
+                    const float x = samples[i];
+                    lowState += lowCoeff * (x - lowState);
+                    midState += midCoeff * (x - midState);
+
+                    const float low = lowState;
+                    const float mid = midState - lowState;
+                    const float high = x - midState;
+
+                    const auto bucket = static_cast<size_t> (juce::jmin (Deck::numPeaks - 1, i / samplesPerPeak));
+
+                    loaded->bandLow[bucket] = juce::jmax (loaded->bandLow[bucket], std::abs (low));
+                    loaded->bandMid[bucket] = juce::jmax (loaded->bandMid[bucket], std::abs (mid));
+                    loaded->bandHigh[bucket] = juce::jmax (loaded->bandHigh[bucket], std::abs (high));
+                }
+            }
         }
 
         if (threadShouldExit())
@@ -852,8 +891,11 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         auto& targetView = index == 0 ? *deckA : *deckB;
         auto peaksMin = std::make_shared<const std::vector<float>> (loaded->peaksMin);
         auto peaksMax = std::make_shared<const std::vector<float>> (loaded->peaksMax);
+        auto bandLow = std::make_shared<const std::vector<float>> (loaded->bandLow);
+        auto bandMid = std::make_shared<const std::vector<float>> (loaded->bandMid);
+        auto bandHigh = std::make_shared<const std::vector<float>> (loaded->bandHigh);
 
-        targetView.setTrackInfo (loaded->info, peaksMin, peaksMax);
+        targetView.setTrackInfo (loaded->info, peaksMin, peaksMax, bandLow, bandMid, bandHigh);
         targetView.setPlayingState (false);
         targetView.setCueState (cuesFor (loaded->info.filePath));
         targetView.setLoopState (false, 0);

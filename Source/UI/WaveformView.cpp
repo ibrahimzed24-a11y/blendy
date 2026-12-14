@@ -22,10 +22,16 @@ WaveformView::WaveformView()
 }
 
 void WaveformView::setPeaks (std::shared_ptr<const std::vector<float>> minValues,
-                             std::shared_ptr<const std::vector<float>> maxValues)
+                             std::shared_ptr<const std::vector<float>> maxValues,
+                             std::shared_ptr<const std::vector<float>> lowValues,
+                             std::shared_ptr<const std::vector<float>> midValues,
+                             std::shared_ptr<const std::vector<float>> highValues)
 {
     peaksMin = std::move (minValues);
     peaksMax = std::move (maxValues);
+    bandLow = std::move (lowValues);
+    bandMid = std::move (midValues);
+    bandHigh = std::move (highValues);
     repaint();
 }
 
@@ -161,6 +167,22 @@ void WaveformView::paint (juce::Graphics& g)
     const double start = windowStartFor (position);
     const double end = juce::jmin (duration, start + length);
 
+    struct Band
+    {
+        const std::vector<float>* values;
+        juce::Colour colour;
+    };
+
+    std::array<Band, 3> bandArray {{
+        { bandLow.get(),  juce::Colour (0xffe8552f) },   // low
+        { bandMid.get(),  juce::Colour (0xffe8b02f) },   // mid
+        { bandHigh.get(), juce::Colour (0xff5fc8e8) }    // high
+    }};
+
+    const bool haveBands = bandLow != nullptr && bandMid != nullptr && bandHigh != nullptr
+                           && bandLow->size() == bandMid->size() && bandLow->size() == bandHigh->size();
+    const std::array<Band, 3>* bands = haveBands ? &bandArray : nullptr;
+
     auto drawPeaks = [&] (juce::Rectangle<float> area, double from, double to)
     {
         const int columns = static_cast<int> (area.getWidth());
@@ -187,12 +209,37 @@ void WaveformView::paint (juce::Graphics& g)
                 hi = juce::jmax (hi, (*peaksMax)[static_cast<size_t> (b)]);
             }
 
-            g.setColour (t0 <= position ? colour::wavePlayed : colour::waveUnplayed);
+            const bool played = t0 <= position;
+            const float x0 = area.getX() + static_cast<float> (x);
+
+            g.setColour (played ? colour::wavePlayed.withAlpha (0.55f) : colour::waveUnplayed);
 
             const float top = midY - hi * halfHeight;
             const float bottom = midY - lo * halfHeight;
-            g.fillRect (juce::Rectangle<float> (area.getX() + static_cast<float> (x), top,
-                                                1.0f, juce::jmax (1.0f, bottom - top)));
+            g.fillRect (juce::Rectangle<float> (x0, top, 1.0f, juce::jmax (1.0f, bottom - top)));
+
+            // The bands are drawn on top of the envelope, widest first, so the shape
+            // reads as a frequency stack: bass at the centre, highs at the edge.
+            if (bands != nullptr)
+            {
+                const float alpha = played ? 1.0f : 0.35f;
+
+                for (const auto& band : *bands)
+                {
+                    float bandPeak = 0.0f;
+
+                    for (int b = b0; b <= b1; ++b)
+                        bandPeak = juce::jmax (bandPeak, (*band.values)[static_cast<size_t> (b)]);
+
+                    const float h = juce::jmin (hi, bandPeak) * halfHeight;
+
+                    if (h <= 0.5f)
+                        continue;
+
+                    g.setColour (band.colour.withAlpha (alpha));
+                    g.fillRect (juce::Rectangle<float> (x0, midY - h, 1.0f, h * 2.0f));
+                }
+            }
         }
     };
 
@@ -211,6 +258,10 @@ void WaveformView::paint (juce::Graphics& g)
             g.fillRect (juce::Rectangle<float> (x1, window.getY(), juce::jmax (1.0f, x2 - x1), window.getHeight()));
         }
 
+        drawPeaks (window, start, end);
+
+        // The grid goes on top of the waveform: drawn underneath it, the peaks cover
+        // it completely, which is why the beatgrid could not be seen.
         if (bpm > 0.0)
         {
             const double beatSeconds = 60.0 / bpm;
@@ -228,12 +279,10 @@ void WaveformView::paint (juce::Graphics& g)
 
                 const float x = window.getX() + window.getWidth() * static_cast<float> ((t - start) / (end - start));
                 const bool downbeat = (beat % 4) == 0;
-                g.setColour (downbeat ? colour::waveGridDownbeat : colour::waveGrid);
-                g.fillRect (juce::Rectangle<float> (x, window.getY(), 1.0f, window.getHeight()));
+                g.setColour (downbeat ? colour::waveGridDownbeat.withAlpha (0.7f) : colour::waveGrid.withAlpha (0.35f));
+                g.fillRect (juce::Rectangle<float> (x, window.getY(), downbeat ? 1.5f : 1.0f, window.getHeight()));
             }
         }
-
-        drawPeaks (window, start, end);
 
         for (int pad = 0; pad < numCueMarkers; ++pad)
         {

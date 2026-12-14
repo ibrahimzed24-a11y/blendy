@@ -100,6 +100,17 @@ public:
     /** One line for the capture log: what the app thinks it is showing. */
     juce::String captureState();
 
+    // Control proof: every call below is a press on the real control, and the
+    // state string is what the window shows after it. Public so the harness in
+    // Main.cpp can drive them; nothing in the app calls them.
+    void proofSetMode (int modeIndex);
+    void proofSetBeats (int beats);
+    void proofClickPlay (int deck);
+    void proofClickTransition();
+    void proofClickQueueStart();
+    void proofStartStoppedDeck();
+    juce::String proofState (int combo);
+
     // ---- MIDI -----------------------------------------------------------
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
 
@@ -109,8 +120,11 @@ private:
     void setUpMidi();
     void handleMidiOnMessageThread (const juce::MidiMessage& message);
 
+public:
     void startRecording();
     void stopRecording();
+
+private:
     juce::String recordingFolder() const;
     MidiTarget selectedMidiTarget() const;
     void populateMidiTargets();
@@ -137,15 +151,6 @@ private:
     void openAudioDevice (const juce::String& preferredName);
     void refreshAudioDevices();
 
-    // Control proof: every call below is a press on the real control, and the
-    // state string is what the window shows after it.
-    void proofSetMode (int modeIndex);
-    void proofSetBeats (int beats);
-    void proofClickPlay (int deck);
-    void proofClickTransition();
-    void proofClickQueueStart();
-    void proofStartStoppedDeck();
-    juce::String proofState (int combo);
     void updateTransitionUi();
 
     class LoadJob;

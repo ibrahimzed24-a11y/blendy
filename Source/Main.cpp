@@ -19,6 +19,7 @@ struct LaunchOptions
     int captureHeight = 0;
     juce::String captureTab;
     int soakMinutes = 0;
+    int proofSeconds = 0;
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -44,6 +45,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--soak" && i + 1 < tokens.size())
         {
             options.soakMinutes = tokens[++i].getIntValue();
+        }
+        else if (token == "--proof" && i + 1 < tokens.size())
+        {
+            options.proofSeconds = tokens[++i].getIntValue();
         }
         else if (token == "--tab" && i + 1 < tokens.size())
         {
@@ -79,7 +84,7 @@ public:
         lookAndFeel = std::make_unique<BlendyLookAndFeel>();
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
 
-        if (options.captureFile != juce::File() || options.soakMinutes > 0)
+        if (options.captureFile != juce::File() || options.soakMinutes > 0 || options.proofSeconds > 0)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -92,7 +97,9 @@ public:
                 captureComponent->importFolder (options.libraryFolder);
 
             captureComponent->loadFilesIntoDecks (options.files);
-            if (options.soakMinutes > 0)
+            if (options.proofSeconds > 0)
+                proof = std::make_unique<ProofRunner> (*this, *captureComponent, options.proofSeconds);
+            else if (options.soakMinutes > 0)
                 soak = std::make_unique<SoakRunner> (*this, *captureComponent, options.soakMinutes);
             else
                 capture = std::make_unique<CaptureRunner> (*this, *captureComponent, options.captureFile,
@@ -106,6 +113,7 @@ public:
 
     void shutdown() override
     {
+        proof = nullptr;
         soak = nullptr;
         capture = nullptr;
         captureComponent = nullptr;
@@ -124,6 +132,84 @@ public:
         same handlers the controls call, and prints what the session saw every thirty
         seconds.
     */
+    /**
+        Proves the controls by pressing them.
+
+        Every action here goes through the real widget: PLAY through the button's
+        own click, the transition through the transition button, the length through
+        the length buttons, the mode through the dropdown. Nothing sets engine state
+        behind the controls, because a harness that does that passes on a build whose
+        buttons are dead, which is exactly what happened.
+
+        One step a second, printed as JSON, so the recorded audio can be lined up
+        with what the app was doing.
+    */
+    class ProofRunner final : private juce::Timer
+    {
+    public:
+        ProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, int secondsToUse)
+            : owner (ownerToUse), component (componentToUse), seconds (secondsToUse)
+        {
+            // The master is recorded for the whole proof, so every claim about the
+            // transition can be checked against the sound itself.
+            component.startRecording();
+            startTimer (1000);
+        }
+
+        ~ProofRunner() override
+        {
+            stopTimer();
+            component.stopRecording();
+        }
+
+        void timerCallback() override
+        {
+            ++tick;
+
+            const int comboLength = 16;
+            const int combo = (tick - 1) / comboLength;
+            const int phase = (tick - 1) % comboLength;
+            const int mode = combo % 5;
+            const int beats = (combo / 5) % 2 == 0 ? 8 : 16;
+
+            if (phase == 0 && combo < 10)
+            {
+                component.proofSetMode (mode);
+                component.proofSetBeats (beats);
+                std::printf ("%s\n", component.proofState (combo).toRawUTF8());
+            }
+            else if (phase == 2 && combo < 10)
+            {
+                // Whatever deck holds a track and is stopped is started through its
+                // own PLAY button before the transition is fired.
+                component.proofStartStoppedDeck();
+                std::printf ("%s\n", component.proofState (combo).toRawUTF8());
+            }
+            else if (phase == 3 && combo < 10)
+            {
+                component.proofClickTransition();
+                std::printf ("%s\n", component.proofState (combo).toRawUTF8());
+            }
+            else if (phase >= 4)
+            {
+                std::printf ("%s\n", component.proofState (combo).toRawUTF8());
+            }
+
+            if (tick >= seconds)
+            {
+                component.stopRecording();
+                std::printf ("{\"proofDone\": true, \"ticks\": %d}\n", tick);
+                owner.systemRequestedQuit();
+            }
+        }
+
+    private:
+        BlendyApplication& owner;
+        MainComponent& component;
+        int seconds = 0;
+        int tick = 0;
+    };
+
     class SoakRunner final : private juce::Timer
     {
     public:
@@ -298,6 +384,7 @@ private:
     std::unique_ptr<MainWindow> mainWindow;
     std::unique_ptr<MainComponent> captureComponent;
     std::unique_ptr<SoakRunner> soak;
+    std::unique_ptr<ProofRunner> proof;
     std::unique_ptr<CaptureRunner> capture;
 };
 

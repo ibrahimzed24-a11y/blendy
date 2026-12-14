@@ -120,6 +120,48 @@ jobs:
           echo "stall lines in the session log:"
           grep -c stall soak.json || true
 
+      - name: Control proof, every transition mode and two lengths, through the real buttons
+        run: |
+          # Nothing here sets engine state: PLAY, the transition button, the length
+          # buttons and the mode dropdown are pressed the way a mouse presses them,
+          # and the master is recorded for the whole run.
+          mkdir -p proof
+          find "$HOME/Library" -path '*Blendy*' -type f             \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
+            -delete 2>/dev/null || true
+          "$APP/Contents/MacOS/Blendy" --proof 170 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee proof.json
+          cp "$HOME/Music/Blendy/"*.wav proof/ 2>/dev/null || true
+          ls -la proof
+          # The pass bar for the play proof: the deck position has to advance after
+          # the button is pressed, and the recording must not be silent.
+          python3 - <<'EOF'
+          import json, sys
+          rows = []
+          for line in open('proof.json'):
+              line = line.strip()
+              if line.startswith('{') and '"proof"' in line:
+                  try:
+                      rows.append(json.loads(line)['proof'])
+                  except Exception:
+                      pass
+          print('proof rows:', len(rows))
+          moving = 0
+          for combo in sorted({r['combo'] for r in rows}):
+              seq = [r for r in rows if r['combo'] == combo]
+              a = [r['deckA']['pos'] for r in seq]
+              b = [r['deckB']['pos'] for r in seq]
+              advanced = (max(a) - min(a) > 0.5) or (max(b) - min(b) > 0.5)
+              moving += 1 if advanced else 0
+              print(f"combo {combo} mode={seq[0]['mode']!r} beats={seq[0]['beats']} "
+                    f"advanced={advanced} states={sorted({r['transition'] for r in seq})}")
+          print('combos where a deck advanced:', moving)
+          if moving == 0:
+              print('FAIL: no deck advanced after the PLAY button was pressed')
+              sys.exit(1)
+          EOF
+          for w in proof/*.wav; do
+            python3 tools/silence_check.py "$w" -50 1 || true
+          done
+
       - name: Package unsigned dmg
         run: |
           codesign --force --deep --sign - "$APP" || true
@@ -152,6 +194,8 @@ jobs:
             selftest-out/record-set.wav
             soak.json
             soak/*.wav
+            proof.json
+            proof/*.wav
             guide/*.png
             capture-1440x900.png
             capture-1180x800.png

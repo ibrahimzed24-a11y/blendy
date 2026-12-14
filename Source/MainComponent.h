@@ -136,6 +136,16 @@ private:
     // status line and the play gate all read the same state.
     void openAudioDevice (const juce::String& preferredName);
     void refreshAudioDevices();
+
+    // Control proof: every call below is a press on the real control, and the
+    // state string is what the window shows after it.
+    void proofSetMode (int modeIndex);
+    void proofSetBeats (int beats);
+    void proofClickPlay (int deck);
+    void proofClickTransition();
+    void proofClickQueueStart();
+    void proofStartStoppedDeck();
+    juce::String proofState (int combo);
     void updateTransitionUi();
 
     class LoadJob;
@@ -233,6 +243,7 @@ private:
     std::unique_ptr<LoadJob> loadJobB;
 
     juce::String deviceDescription;
+    int currentTransitionBeats = 8;
     bool deviceOpen = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)

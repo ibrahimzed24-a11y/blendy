@@ -44,6 +44,10 @@ public:
     void setAnalysing (bool isAnalysing, float progress, const juce::String& message);
     void setError (const juce::String& message);
     void setPlayingState (bool isPlaying);
+
+    /** Presses PLAY the way a mouse does. A harness that sets the transport
+        directly never touches the button, which is how a dead button shipped. */
+    void clickPlay() { playButton.triggerClick(); }
     void setRate (double rate);
     void setSyncEnabled (bool canSync);
     void setCueState (const std::array<double, Deck::numCuePoints>& cues);

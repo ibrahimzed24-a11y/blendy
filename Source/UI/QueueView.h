@@ -36,6 +36,9 @@ public:
     /** Called whenever the rows change, so the panel can be rebuilt. */
     void setRunning (bool running);
 
+    /** Presses START the way a mouse does. */
+    void clickStart() { startButton.triggerClick(); }
+
     /** The queue's state line. It is drawn by the panel header, not by this tab, so
         it stays visible whichever tab is open. */
     juce::String headerText() const;

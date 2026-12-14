@@ -278,9 +278,9 @@ MainComponent::MainComponent()
     }
 
     beats8.setToggleState (true, juce::dontSendNotification);
-    beats4.onStateChange = [this] { if (beats4.getToggleState()) engine.setTransitionBeats (4); };
-    beats8.onStateChange = [this] { if (beats8.getToggleState()) engine.setTransitionBeats (8); };
-    beats16.onStateChange = [this] { if (beats16.getToggleState()) engine.setTransitionBeats (16); };
+    beats4.onStateChange = [this] { if (beats4.getToggleState()) { currentTransitionBeats = 4; engine.setTransitionBeats (4); } };
+    beats8.onStateChange = [this] { if (beats8.getToggleState()) { currentTransitionBeats = 8; engine.setTransitionBeats (8); } };
+    beats16.onStateChange = [this] { if (beats16.getToggleState()) { currentTransitionBeats = 16; engine.setTransitionBeats (16); } };
     engine.setTransitionBeats (8);
 
     modeBox.addItem ("FILTER WASH", 1);
@@ -2019,6 +2019,79 @@ juce::String MainComponent::captureState()
            + " scanning=" + juce::String (libraryScanner.isScanning() ? 1 : 0)
            + " transition=" + juce::String (static_cast<int> (engine.getTransitionState()))
            + " progress=" + juce::String (engine.getTransitionProgress(), 2);
+}
+
+void MainComponent::proofSetMode (int modeIndex)
+{
+    modeBox.setSelectedId (juce::jlimit (1, 5, modeIndex + 1), juce::sendNotificationSync);
+}
+
+void MainComponent::proofSetBeats (int beats)
+{
+    if (beats == 4)
+        beats4.triggerClick();
+    else if (beats == 16)
+        beats16.triggerClick();
+    else
+        beats8.triggerClick();
+}
+
+void MainComponent::proofClickPlay (int deck)
+{
+    (deck == 0 ? deckA : deckB)->clickPlay();
+}
+
+void MainComponent::proofClickTransition()
+{
+    transitionButton.triggerClick();
+}
+
+void MainComponent::proofStartStoppedDeck()
+{
+    for (int index = 0; index < 2; ++index)
+    {
+        auto& deck = engine.deck (index);
+
+        if (deck.getTrack() != nullptr && ! deck.isPlaying())
+        {
+            (index == 0 ? deckA : deckB)->clickPlay();
+            return;
+        }
+    }
+}
+
+void MainComponent::proofClickQueueStart()
+{
+    queueView->clickStart();
+}
+
+juce::String MainComponent::proofState (int combo)
+{
+    const auto deckJson = [] (const Deck& deck)
+    {
+        const auto track = deck.getTrack();
+        return juce::String ("{\"track\": \"")
+             + (track != nullptr ? juce::File (track->info.filePath).getFileName() : juce::String ("none"))
+             + "\", \"pos\": " + juce::String (deck.getPositionSeconds(), 3)
+             + ", \"dur\": " + juce::String (deck.getDurationSeconds(), 2)
+             + ", \"playing\": " + (deck.isPlaying() ? "true" : "false")
+             + ", \"peak\": " + juce::String (deck.getPeakLevel(), 4) + "}";
+    };
+
+    juce::String s;
+    s << "{\"proof\": {\"combo\": " << combo
+      << ", \"mode\": \"" << modeBox.getText() << "\""
+      << ", \"beats\": " << currentTransitionBeats
+      << ", \"transition\": " << static_cast<int> (engine.getTransitionState())
+      << ", \"progress\": " << juce::String (engine.getTransitionProgress(), 3)
+      << ", \"outgoing\": " << engine.getOutgoingDeck()
+      << ", \"deviceOpen\": " << (deviceOpen ? "true" : "false")
+      << ", \"device\": \"" << deviceDescription << "\""
+      << ", \"status\": \"" << statusLabel.getText() << "\""
+      << ", \"deckA\": " << deckJson (engine.deck (0))
+      << ", \"deckB\": " << deckJson (engine.deck (1))
+      << "}}";
+    return s;
 }
 
 void MainComponent::openAudioDevice (const juce::String& preferredName)

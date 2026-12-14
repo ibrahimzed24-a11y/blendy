@@ -1376,6 +1376,12 @@ void MainComponent::driveAutoMix()
         const int finishedDeck = 1 - incomingDeck;
         outgoingDeck = incomingDeck;
 
+        // The crossfader is often still on the deck that just ran out, which would
+        // leave the new first track silent until its own mix-out came round. Put it on
+        // the deck that is about to play, so the loop is heard from the first beat.
+        engine.setCrossfader (finishedDeck == 0 ? 0.0f : 1.0f);
+        (finishedDeck == 0 ? *deckA : *deckB).setPlayingState (false);
+
         if (queue.getNumTracks() > 0)
             loadIntoDeck (finishedDeck, juce::File (queue.getTrack (0).path));
 

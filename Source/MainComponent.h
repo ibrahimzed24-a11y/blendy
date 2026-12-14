@@ -81,6 +81,15 @@ public:
     /** The library tab: a remembered folder, a search, and a row's own load button. */
     void stageLibraryForCapture();
 
+    /** The FX tab with real values on it. */
+    void stageFxForCapture();
+
+    /** The MIDI learn list and a learned binding. */
+    void stageMidiForCapture();
+
+    /** A recording actually running, with its running length. */
+    void stageRecordForCapture();
+
     /** One second of a long session, driven through the same handlers the controls use. */
     void soakStep (int second);
 

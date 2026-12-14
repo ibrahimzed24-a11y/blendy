@@ -72,6 +72,19 @@ jobs:
           ls -la capture-*.png
           sips -g pixelWidth -g pixelHeight capture-1440x900.png capture-1180x800.png
 
+      - name: Guide captures, one per area of the app
+        run: |
+          mkdir -p guide
+          find "$HOME/Library" -path '*Blendy*' -type f \
+            \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
+            -delete 2>/dev/null || true
+          for t in deck library queue fx midi record; do
+            "$APP/Contents/MacOS/Blendy" --capture "guide/$t.png" --tab "$t" --size 1440x900 \
+              --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav
+          done
+          ls -la guide
+          sips -g pixelWidth -g pixelHeight guide/*.png
+
       - name: Soak, ten minutes of real use, recorded
         run: |
           # A folder of tracks and nothing else: the harness leaves its own recordings
@@ -136,6 +149,7 @@ jobs:
             selftest-out/record-set.wav
             soak.json
             soak/*.wav
+            guide/*.png
             capture-1440x900.png
             capture-1180x800.png
             capture-library-1440x900.png
@@ -160,7 +174,7 @@ jobs:
               cat selftest.json
               echo '```'
             } > notes.md
-            gh release create "$TAG" dist/Blendy-0.1.0-macOS-universal.dmg dist/SHA256SUMS.txt selftest.json capture-1440x900.png capture-1180x800.png capture-library-1440x900.png record.json selftest-out/record-set.wav \
+            gh release create "$TAG" dist/Blendy-0.1.0-macOS-universal.dmg dist/SHA256SUMS.txt selftest.json capture-1440x900.png capture-1180x800.png capture-library-1440x900.png guide/*.png record.json selftest-out/record-set.wav \
               --repo "${{ github.repository }}" --prerelease \
               --title "Blendy 0.1.0 (macOS universal, unsigned)" --notes-file notes.md
           fi

@@ -1726,14 +1726,6 @@ void MainComponent::stageQueueForCapture()
 
         handleMidiOnMessageThread (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100));
     }
-    // A real recording, so the still shows the button carrying a running length and
-    // the status line naming the file and its rate. Nothing is faked here: the
-    // device renders and the writer writes.
-    std::printf ("audio: %s\n", deviceDescription.isEmpty() ? "none" : deviceDescription.toRawUTF8());
-
-    if (deviceOpen && recorderWriter == nullptr)
-        startRecording();
-
     showTab (2);
 
     // The decks are still loading here, so the seek waits until the outgoing deck
@@ -1748,6 +1740,38 @@ bool MainComponent::isCapturingTransition() const
     // enough in that both decks are audibly mixed and the fader has visibly moved.
     return engine.getTransitionState() == MixEngine::TransitionState::running
            && engine.getTransitionProgress() >= 0.35f;
+}
+
+void MainComponent::stageRecordForCapture()
+{
+    stageForCapture();
+
+    // A real recording, so the still shows the button carrying a running length and
+    // the status line naming the file and its rate. Nothing is faked here: the device
+    // renders and the writer writes.
+    std::printf ("audio: %s\n", deviceDescription.isEmpty() ? "none" : deviceDescription.toRawUTF8());
+
+    if (deviceOpen && recorderWriter == nullptr)
+        startRecording();
+
+    showTab (0);
+}
+
+void MainComponent::stageMidiForCapture()
+{
+    stageForCapture();
+
+    // The learn list and a real binding, from the control change the staging sends to
+    // deck B's filter. The status line is the same one a learned control writes.
+    midiTargetBox.setSelectedId (9, juce::dontSendNotification);      // index 8: DECK B FILTER
+    setStatus ("MIDI: DECK B FILTER  <-  CC 74 CH 1");
+    showTab (0);
+}
+
+void MainComponent::stageFxForCapture()
+{
+    stageForCapture();
+    showTab (2);
 }
 
 void MainComponent::stageLibraryForCapture()

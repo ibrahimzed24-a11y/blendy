@@ -173,10 +173,12 @@ void WaveformView::paint (juce::Graphics& g)
         juce::Colour colour;
     };
 
+    // Drawn back to front: the highs sit furthest out, the bass sits at the centre,
+    // so the shape reads as a frequency stack rather than one flat colour.
     std::array<Band, 3> bandArray {{
-        { bandLow.get(),  juce::Colour (0xffe8552f) },   // low
+        { bandHigh.get(), juce::Colour (0xff5fc8e8) },   // high, behind
         { bandMid.get(),  juce::Colour (0xffe8b02f) },   // mid
-        { bandHigh.get(), juce::Colour (0xff5fc8e8) }    // high
+        { bandLow.get(),  juce::Colour (0xffe8552f) }    // low, in front
     }};
 
     const bool haveBands = bandLow != nullptr && bandMid != nullptr && bandHigh != nullptr

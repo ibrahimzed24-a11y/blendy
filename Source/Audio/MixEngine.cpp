@@ -433,6 +433,7 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
     if (armRequest.exchange (false, std::memory_order_relaxed) && state == TransitionState::idle)
     {
         state = TransitionState::armed;
+        armedWaitSamples = 0;
         stateAtomic.store (state, std::memory_order_relaxed);
     }
 
@@ -446,9 +447,16 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
         if (state == TransitionState::armed)
         {
             const double samplesToBeat = samplesUntilNextBeat();
+            armedWaitSamples += chunk;
 
-            if (samplesToBeat <= 1.0)
+            // A press has to lead to a transition. If the wait for the next beat has
+            // not resolved within a second, the rack starts anyway: a transition that
+            // never starts is worse than one that starts a fraction off the beat.
+            const bool waitedTooLong = armedWaitSamples > static_cast<int> (sampleRate);
+
+            if (samplesToBeat <= 1.0 || waitedTooLong)
             {
+                armedWaitSamples = 0;
                 beginTransition (renderedSamples);
             }
             else

@@ -140,7 +140,9 @@ jobs:
               line = line.strip()
               if line.startswith('{') and '"proof"' in line:
                   try:
-                      rows.append(json.loads(line)['proof'])
+                      row = json.loads(line)['proof']
+                      if row['combo'] < 10:
+                          rows.append(row)
                   except Exception:
                       pass
           print('proof rows:', len(rows))

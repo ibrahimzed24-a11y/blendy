@@ -364,8 +364,8 @@ MainComponent::MainComponent()
     deckA->onFileDropped = [this] (const juce::File& file) { loadIntoDeck (0, file); };
     deckB->onFileDropped = [this] (const juce::File& file) { loadIntoDeck (1, file); };
 
-    deckA->onPlayPause = [this] (bool play) { engine.deck (0).setPlaying (play); };
-    deckB->onPlayPause = [this] (bool play) { engine.deck (1).setPlaying (play); };
+    deckA->onPlayPause = [this] (bool play) { startDeck (0, play); };
+    deckB->onPlayPause = [this] (bool play) { startDeck (1, play); };
 
     deckA->onSync = [this]
     {
@@ -822,6 +822,36 @@ void MainComponent::loadFilesIntoDecks (const juce::StringArray& paths)
         loadIntoDeck (0, juce::File (paths[0]));
     if (paths.size() > 1)
         loadIntoDeck (1, juce::File (paths[1]));
+}
+
+void MainComponent::startDeck (int deckIndex, bool play)
+{
+    auto& deck = engine.deck (deckIndex);
+    const juce::String name = deckIndex == 0 ? "DECK A" : "DECK B";
+
+    if (play)
+    {
+        if (! deviceOpen || deviceManager.getCurrentAudioDevice() == nullptr)
+        {
+            setStatus ("NO AUDIO OUTPUT, SO " + name + " CANNOT PLAY", true);
+            (deckIndex == 0 ? *deckA : *deckB).setPlayingState (false);
+            return;
+        }
+
+        if (! deck.hasTrack())
+        {
+            setStatus ("LOAD A TRACK ON " + name + " FIRST", true);
+            (deckIndex == 0 ? *deckA : *deckB).setPlayingState (false);
+            return;
+        }
+    }
+
+    deck.setPlaying (play);
+    (deckIndex == 0 ? *deckA : *deckB).setPlayingState (play);
+
+    if (play)
+        setStatus (name + " PLAYING  " + (deviceDescription.isNotEmpty() ? deviceDescription.toUpperCase()
+                                                                        : juce::String ("NO AUDIO DEVICE")));
 }
 
 void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
@@ -2101,6 +2131,12 @@ void MainComponent::timerCallback()
 
     if (autoMixRunning)
         panelState = (autoMixLooping ? "AUTO-MIX LOOP  " : "AUTO-MIX  ") + panelState;
+
+    // A closed audio device is the one state a performer must never have to guess at,
+    // so it sits on the line that is rebuilt every tick rather than in a message that
+    // the next action overwrites.
+    if (! deviceOpen || deviceManager.getCurrentAudioDevice() == nullptr)
+        panelState = "NO AUDIO OUTPUT  " + panelState;
 
     panelStatusLabel.setText (panelState, juce::dontSendNotification);
 

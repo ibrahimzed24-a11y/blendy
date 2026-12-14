@@ -65,7 +65,11 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     };
 
     loadButton.onClick = [this] { if (onLoad != nullptr) onLoad(); };
-    playButton.onClick = [this] { if (onPlayPause != nullptr) onPlayPause (! playButton.getToggleState()); };
+    // A toggling button flips its state before onClick runs, so the state read here is
+    // the one the click asked for. Negating it stopped the deck on every press, which
+    // is why PLAY did nothing on a real machine while every harness path, which sets
+    // the transport directly, played fine.
+    playButton.onClick = [this] { if (onPlayPause != nullptr) onPlayPause (playButton.getToggleState()); };
     syncButton.onClick = [this] { if (onSync != nullptr) onSync(); };
 
     playButton.setClickingTogglesState (true);

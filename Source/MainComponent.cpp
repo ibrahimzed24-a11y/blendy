@@ -278,9 +278,9 @@ MainComponent::MainComponent()
     }
 
     beats8.setToggleState (true, juce::dontSendNotification);
-    beats4.onClick = [this] { engine.setTransitionBeats (4); };
-    beats8.onClick = [this] { engine.setTransitionBeats (8); };
-    beats16.onClick = [this] { engine.setTransitionBeats (16); };
+    beats4.onStateChange = [this] { if (beats4.getToggleState()) engine.setTransitionBeats (4); };
+    beats8.onStateChange = [this] { if (beats8.getToggleState()) engine.setTransitionBeats (8); };
+    beats16.onStateChange = [this] { if (beats16.getToggleState()) engine.setTransitionBeats (16); };
     engine.setTransitionBeats (8);
 
     modeBox.addItem ("FILTER WASH", 1);
@@ -315,7 +315,7 @@ MainComponent::MainComponent()
     splitButton.setToggleState (true, juce::dontSendNotification);
     splitButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     splitButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
-    splitButton.onClick = [this]
+    splitButton.onStateChange = [this]
     {
         engine.setSplitOutput (splitButton.getToggleState());
         setStatus (splitButton.getToggleState() ? "SPLIT: MASTER LEFT, CUE RIGHT"
@@ -420,7 +420,7 @@ MainComponent::MainComponent()
     recordButton.setClickingTogglesState (true);
     recordButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     recordButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
-    recordButton.onClick = [this]
+    recordButton.onStateChange = [this]
     {
         if (recordButton.getToggleState())
             startRecording();
@@ -431,7 +431,7 @@ MainComponent::MainComponent()
 
     midiLearnButton.setClickingTogglesState (true);
     midiLearnButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-    midiLearnButton.onClick = [this]
+    midiLearnButton.onStateChange = [this]
     {
         midiLearnArmed = midiLearnButton.getToggleState();
 
@@ -542,9 +542,9 @@ MainComponent::MainComponent()
     }
 
     libraryTab.setToggleState (true, juce::dontSendNotification);
-    libraryTab.onClick = [this] { showTab (0); };
-    queueTab.onClick = [this] { showTab (1); };
-    fxTab.onClick = [this] { showTab (2); };
+    libraryTab.onStateChange = [this] { if (libraryTab.getToggleState()) showTab (0); };
+    queueTab.onStateChange = [this] { if (queueTab.getToggleState()) showTab (1); };
+    fxTab.onStateChange = [this] { if (fxTab.getToggleState()) showTab (2); };
 
     queueView->onAdd = [this] { addSelectedToQueue(); };
     queueView->onStart = [this] { startAutoMix(); };

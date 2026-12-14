@@ -258,6 +258,30 @@ void MixEngine::beginTransition (juce::int64 sampleIndex) noexcept
     outgoing = master;
     incoming = (master == 0) ? 1 : 0;
 
+    // The rack starts the incoming deck itself. Fading the outgoing deck out and
+    // expecting the other one to be running already is what made the transition
+    // sound like a fade to silence: on a fresh session the other deck is loaded
+    // and stopped, and nothing ever started it.
+    {
+        auto& incomingDeck = decks[static_cast<size_t> (incoming)];
+        auto& outgoingDeck = decks[static_cast<size_t> (outgoing)];
+
+        if (incomingDeck.hasTrack() && ! incomingDeck.isPlaying())
+        {
+            if (incomingDeck.getPositionSeconds() >= incomingDeck.getDurationSeconds() - 0.05)
+                incomingDeck.seekSeconds (0.0);
+
+            incomingDeck.setPlaying (true);
+        }
+
+        // And it is tempo matched, so the handover is in time rather than a drift.
+        const double outBpm = outgoingDeck.getBpm();
+        const double inBpm = incomingDeck.getBpm();
+
+        if (outBpm > 0.0 && inBpm > 0.0 && std::abs (outBpm - inBpm) > 0.01)
+            incomingDeck.setRate (outBpm / inBpm);
+    }
+
     const double bpm = decks[static_cast<size_t> (master)].getBpm();
     transitionBpm = bpm > 0.0 ? bpm : 120.0;
 

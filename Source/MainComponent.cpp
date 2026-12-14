@@ -2094,11 +2094,17 @@ void MainComponent::proofStartStoppedDeck()
     {
         auto& deck = engine.deck (index);
 
-        if (deck.getTrack() != nullptr && ! deck.isPlaying())
-        {
-            (index == 0 ? deckA : deckB)->clickPlay();
-            return;
-        }
+        if (deck.getTrack() == nullptr || deck.isPlaying())
+            continue;
+
+        // The harness tracks are 24 seconds long, so a deck that ran out is put
+        // back to its start before the button is pressed: otherwise half the run
+        // proves nothing but that a finished track stays finished.
+        if (deck.getPositionSeconds() >= deck.getDurationSeconds() - 0.2)
+            deck.seekSeconds (0.0);
+
+        (index == 0 ? deckA : deckB)->clickPlay();
+        return;
     }
 }
 

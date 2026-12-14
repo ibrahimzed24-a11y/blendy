@@ -154,8 +154,15 @@ jobs:
               print(f"combo {combo} mode={seq[0]['mode']!r} beats={seq[0]['beats']} "
                     f"advanced={advanced} states={sorted({r['transition'] for r in seq})}")
           print('combos where a deck advanced:', moving)
+          # The pass bar is every combo: a deck has to advance, and the transition
+          # has to actually run. One working mode out of five is a failure.
+          ran = {c: (2 in {r['transition'] for r in rows if r['combo'] == c}) for c in sorted({r['combo'] for r in rows})}
+          print('combos where the transition ran:', [c for c, v in ran.items() if v])
           if moving == 0:
               print('FAIL: no deck advanced after the PLAY button was pressed')
+              sys.exit(1)
+          if not all(ran.values()):
+              print('FAIL: a combo never ran a transition:', [c for c, v in ran.items() if not v])
               sys.exit(1)
           EOF
           for w in proof/*.wav; do

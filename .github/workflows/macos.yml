@@ -74,13 +74,16 @@ jobs:
 
       - name: Guide captures, one per area of the app
         run: |
-          mkdir -p guide
-          find "$HOME/Library" -path '*Blendy*' -type f \
-            \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
-            -delete 2>/dev/null || true
+          mkdir -p guide guide-music
+          cp selftest-out/synthetic-*.wav guide-music/
+          cp selftest-out/library-test/*.wav guide-music/ 2>/dev/null || true
+          ls -la guide-music
           for t in deck library queue fx midi record; do
+            find "$HOME/Library" -path '*Blendy*' -type f \
+              \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
+              -delete 2>/dev/null || true
             "$APP/Contents/MacOS/Blendy" --capture "guide/$t.png" --tab "$t" --size 1440x900 \
-              --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav
+              --library guide-music guide-music/synthetic-a.wav guide-music/synthetic-b.wav
           done
           ls -la guide
           sips -g pixelWidth -g pixelHeight guide/*.png

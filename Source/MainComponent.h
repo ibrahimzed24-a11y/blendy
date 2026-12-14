@@ -248,6 +248,7 @@ private:
     std::unique_ptr<LoadJob> loadJobB;
 
     juce::String deviceDescription;
+    juce::String deviceFormat;
     int currentTransitionBeats = 8;
     bool deviceOpen = false;
 

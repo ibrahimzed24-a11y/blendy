@@ -2150,6 +2150,7 @@ void MainComponent::openAudioDevice (const juce::String& preferredName)
     {
         deviceOpen = false;
         deviceDescription = {};
+        deviceFormat = {};
         setStatus ("NO AUDIO OUTPUT: "
                    + (error.isNotEmpty() ? error
                                          : juce::String ("the system reports no output device")), true);
@@ -2180,13 +2181,15 @@ void MainComponent::openAudioDevice (const juce::String& preferredName)
     {
         deviceOpen = false;
         deviceDescription = {};
+        deviceFormat = {};
         setStatus ("NO AUDIO OUTPUT: the device closed while it was being configured", true);
         return;
     }
 
-    deviceDescription = device->getName() + "  "
-                      + juce::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz  "
-                      + juce::String (device->getCurrentBufferSizeSamples()) + " frames";
+    deviceFormat = juce::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz  "
+                 + juce::String (device->getCurrentBufferSizeSamples()) + " frames";
+
+    deviceDescription = device->getName() + "  " + deviceFormat;
 
     setStatus (deviceDescription);
 }
@@ -2225,7 +2228,14 @@ void MainComponent::refreshAudioDevices()
 
 void MainComponent::setStatus (const juce::String& message, bool isError)
 {
-    statusLabel.setText (message, juce::dontSendNotification);
+    // The device format rides on every status line, so the audio state is visible
+    // whatever the app is busy saying: an empty line means nothing else is wrong.
+    auto text = message;
+
+    if (! isError && deviceFormat.isNotEmpty() && ! message.contains (deviceFormat))
+        text = message.isNotEmpty() ? message + "   " + deviceFormat : deviceFormat;
+
+    statusLabel.setText (text, juce::dontSendNotification);
     statusLabel.setColour (juce::Label::textColourId, isError ? colour::stateError : colour::textTertiary);
 }
 

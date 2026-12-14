@@ -45,6 +45,8 @@ set(BLENDY_ENGINE_SOURCES
     Source/Audio/MixEngine.cpp
     Source/Audio/MasterLimiter.cpp
     Source/Library/LibraryModel.cpp
+    Source/Library/FolderWatch.cpp
+    Source/Library/Crates.cpp
     Source/Midi/MidiMapping.cpp
     Source/Queue/AutoMixQueue.cpp
 )
@@ -183,5 +185,60 @@ if(BLENDY_PLAIN_ENGINE_TARGET)
 
     if(UNIX AND NOT APPLE)
         target_link_libraries(blendy_selftest PRIVATE pthread dl m)
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# Library proof: the same sources as the app, driven by a scripted run that
+# imports a real folder, adds and deletes files behind the app's back, presses
+# the real chips and rows, and writes the captures plus the measured numbers.
+# Not packaged and not shipped; CI runs it on macOS.
+# ---------------------------------------------------------------------------
+if(BLENDY_BUILD_APP)
+    juce_add_gui_app(blendy_library_proof
+        PRODUCT_NAME "blendy_library_proof"
+        COMPANY_NAME "Ibrahim Zid"
+        BUNDLE_ID "com.ibrahimzid.blendy.libraryproof"
+        VERSION ${PROJECT_VERSION}
+    )
+
+    target_sources(blendy_library_proof PRIVATE
+        Tests/LibraryProofMain.cpp
+        Source/MainComponent.cpp
+        Source/UI/BlendyLookAndFeel.cpp
+        Source/UI/DeckView.cpp
+        Source/UI/FxView.cpp
+        Source/UI/JogWheel.cpp
+        Source/UI/LibraryView.cpp
+        Source/UI/LevelMeter.cpp
+        Source/UI/QueueView.cpp
+        Source/UI/WaveformView.cpp
+        ${BLENDY_ENGINE_SOURCES}
+    )
+
+    target_include_directories(blendy_library_proof PRIVATE ${BLENDY_ENGINE_INCLUDES})
+
+    target_compile_definitions(blendy_library_proof PRIVATE
+        ${BLENDY_COMMON_DEFINITIONS}
+        JUCE_STANDALONE_APPLICATION=1
+    )
+
+    target_link_libraries(blendy_library_proof PRIVATE
+        juce::juce_audio_utils
+        juce::juce_audio_devices
+        juce::juce_audio_formats
+        juce::juce_dsp
+        juce::juce_gui_extra
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+    )
+
+    if(APPLE)
+        set_target_properties(blendy_library_proof PROPERTIES
+            XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY ""
+            XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED "NO"
+            XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO"
+        )
     endif()
 endif()

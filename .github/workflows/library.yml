@@ -1,0 +1,77 @@
+name: library
+
+# The library branch: the folder watch, crates and the order/filter strip are
+# proven by a binary built from the same sources as the app. This workflow is
+# its own file so it never edits the macOS release workflow.
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [feat/library]
+  workflow_dispatch:
+
+jobs:
+  library-proof:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          cmake --version
+          sw_vers
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build the app and the library proof
+        run: |
+          set -o pipefail
+          cmake --build build --config Release -j 4 2>&1 | tail -80
+
+      - name: Locate the binaries
+        run: |
+          APP=$(find build -type d -name Blendy.app | head -1)
+          PROOF=$(find build -type d -name blendy_library_proof.app | head -1)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          echo "PROOF=$PROOF" >> "$GITHUB_ENV"
+          echo "app: $APP"
+          echo "proof: $PROOF"
+          test -n "$APP" && test -n "$PROOF"
+
+      - name: Run the library proof
+        run: |
+          rm -rf library-proof-out
+          "$PROOF/Contents/MacOS/blendy_library_proof" --out library-proof-out 2>&1 | tee proof.log
+          echo "---- exit ${PIPESTATUS[0]} ----"
+
+      - name: Report the checks
+        if: always()
+        run: |
+          test -f library-proof-out/library-proof.json || { echo "no proof JSON"; exit 1; }
+          jq -r '.checks[] | (if .pass then "PASS " else "FAIL " end) + .name + "  " + .detail' library-proof-out/library-proof.json
+          jq -r '.captures[]' library-proof-out/library-proof.json
+          jq -e '.pass == true' library-proof-out/library-proof.json > /dev/null
+
+      - name: Report the captures
+        if: always()
+        run: |
+          for png in library-proof-out/*.png; do
+            test -f "$png" || continue
+            sips -g pixelWidth -g pixelHeight "$png"
+          done
+          ls -la library-proof-out
+
+      - name: Upload the proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: library-proof
+          path: |
+            library-proof-out/library-proof.json
+            library-proof-out/*.png
+            proof.log
+          if-no-files-found: warn

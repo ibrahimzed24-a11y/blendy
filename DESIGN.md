@@ -354,3 +354,48 @@ Rules that keep it readable at 1180 wide:
 - The button keeps its 88 px slot and its toggle colour, so the top bar does not reflow when a recording starts. `STOP 0:12` is the longest text it ever holds and it fits that slot at the label size.
 - The status line underneath carries the file name, the rate and the bit depth while recording, then the saved name, the length and the size when it stops.
 - The file is always the master, after the limiter and before the headphone routing, so the recording is what the room heard.
+
+## 19. The library strip: crates, order and filters
+
+The library keeps its header row and gains a second one of the same `size.libraryheader`
+height directly under it, inside the same `space.3` padding, so the panel reads as
+one header block and the rows start below both.
+
+- **Left of the strip:** `ALL`, then one chip per crate, then `+ CRATE` pinned to
+  the right end of the chip run at `size.librarynewcrate` (74 px). A chip is as
+  wide as its label plus `space.5`, clamped to 44-160, so `ALL` stays small and a
+  long name is still readable. Chips that do not fit are hidden rather than
+  scrolled, and nothing overflows the panel at `size.window.min`.
+- **Right of the strip, right to left:** the BPM filter at `size.librarycombowide`
+  (104 px), the key filter at `size.librarycombo` (96 px), `ASC`/`DESC` at 46 px,
+  then the four order chips `ADDED`, `TITLE`, `BPM`, `KEY` at `size.librarychip`
+  (52 px) each. Every control on the strip is 22 px tall, the same as `IMPORT
+  FOLDER` and the search field above it.
+- **State:** the chip in force takes `color.accent.dim` with `color.text.primary`,
+  the same treatment as the bottom panel tabs. A second press on the chip in force
+  turns the order round, and `ASC`/`DESC` does the same thing, so the direction is
+  always visible as a word rather than an arrow the eye has to find.
+- **Crate chips:** the selected crate takes `color.accent.dim`; `ALL` is lit when
+  no crate is selected. A second press on the selected crate's chip opens its name
+  in a `type.body` field over the chip itself, at `elevation.well`, `radius.sm`;
+  return or clicking away commits, escape leaves it as it was, and an empty name
+  is refused rather than deleting the crate.
+- **The row** gains one button, `size.librarycratechip` (26 px) wide, left of `A`
+  and `B`, in the same treatment as the load buttons: `+` adds the track to the
+  crate in force and `-` takes it out. The crate in force is the last one picked or
+  made, and it stays in force while `ALL` is showing, so an empty crate can be
+  filled from the full list without a second click. With no crate at all the button
+  is disabled and drawn at `color.text.tertiary` instead of pretending to work.
+- **Empty states, all one line at `color.text.tertiary`:** no tracks at all keeps
+  its existing sentence; an empty crate says `THIS CRATE IS EMPTY. PICK ALL, THEN
+  PRESS + ON A TRACK.`; a search and filter that match nothing says `NOTHING
+  MATCHES THAT SEARCH AND FILTER.` No empty box, in any of the three.
+- **The count** says `12 TRACKS`, `5 OF 12 TRACKS` when a search or a filter is
+  narrowing it, and `5 IN WARM UP` when a crate is showing.
+- **Crate chips carry their count**: `WARM UP 2`, `PEAK 0`. A crate never has to be
+  opened to know whether it holds two tracks or none.
+- **The filter readout** sits immediately left of `ADDED` and appears only while a
+  key or BPM filter is on, as `FILTERED  D MIN 7A  120-129` at `type.label` in
+  `color.text.tertiary`. A narrowed list can never be mistaken for a short
+  library: the count says `3 OF 12 TRACKS` and the strip says which two filters
+  made it three.

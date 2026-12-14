@@ -293,6 +293,201 @@ juce::Array<int> LibraryModel::search (const juce::String& query) const
 }
 
 // ---------------------------------------------------------------------------
+// Query: search, crate, key and BPM filters, then order
+// ---------------------------------------------------------------------------
+namespace
+{
+/** 1A, 1B, 2A, 2B ... 12B: the order the Camelot wheel is read in. */
+int camelotOrder (const KeySignature& key)
+{
+    if (! key.isValid())
+        return -1;
+
+    const auto code = key.camelot();
+    const int number = code.getIntValue();
+    const bool minor = code.endsWithChar ('A');
+    return number * 2 + (minor ? 0 : 1);
+}
+
+bool matchesQuery (const LibraryEntry& entry, const LibraryQuery& request)
+{
+    if (request.cratePaths != nullptr && ! request.cratePaths->contains (entry.path))
+        return false;
+
+    const auto text = request.text.trim();
+
+    if (text.isNotEmpty()
+        && ! entry.title.containsIgnoreCase (text)
+        && ! entry.folder.containsIgnoreCase (text)
+        && ! entry.path.containsIgnoreCase (text))
+        return false;
+
+    if (request.hasKeyFilter)
+    {
+        if (! entry.key.isValid()
+            || entry.key.root != request.keyRoot
+            || entry.key.isMinor != request.keyMinor)
+            return false;
+    }
+
+    if (request.bpmLow > 0)
+    {
+        // A track with no tempo yet cannot be said to be in the band, so the
+        // filter says so rather than putting it at 0 BPM.
+        if (entry.bpm <= 0.0 || entry.bpm < request.bpmLow || entry.bpm >= request.bpmHigh)
+            return false;
+    }
+
+    return true;
+}
+} // namespace
+
+juce::Array<int> LibraryModel::query (const LibraryQuery& request) const
+{
+    struct Row
+    {
+        int index = 0;
+        double bpm = 0.0;
+        int keyOrder = -1;
+        juce::String title;
+    };
+
+    std::vector<Row> rows;
+
+    {
+        const juce::ScopedLock scopedLock (lock);
+        rows.reserve (entries.size());
+
+        for (int i = 0; i < static_cast<int> (entries.size()); ++i)
+        {
+            const auto& entry = entries[static_cast<size_t> (i)];
+
+            if (matchesQuery (entry, request))
+                rows.push_back ({ i, entry.bpm, camelotOrder (entry.key), entry.title });
+        }
+    }
+
+    const bool ascending = request.ascending;
+
+    std::stable_sort (rows.begin(), rows.end(), [&] (const Row& a, const Row& b)
+    {
+        auto less = [ascending] (auto lhs, auto rhs) { return ascending ? lhs < rhs : rhs < lhs; };
+
+        switch (request.sort)
+        {
+            case LibrarySort::bpm:
+                if (a.bpm != b.bpm)
+                {
+                    const bool aKnown = a.bpm > 0.0;
+                    const bool bKnown = b.bpm > 0.0;
+
+                    if (aKnown != bKnown)
+                        return aKnown;
+
+                    return less (a.bpm, b.bpm);
+                }
+                break;
+
+            case LibrarySort::key:
+                if (a.keyOrder != b.keyOrder)
+                {
+                    const bool aKnown = a.keyOrder >= 0;
+                    const bool bKnown = b.keyOrder >= 0;
+
+                    if (aKnown != bKnown)
+                        return aKnown;
+
+                    return less (a.keyOrder, b.keyOrder);
+                }
+                break;
+
+            case LibrarySort::title:
+            {
+                const int byTitle = a.title.compareIgnoreCase (b.title);
+
+                if (byTitle != 0)
+                    return ascending ? byTitle < 0 : byTitle > 0;
+
+                break;
+            }
+
+            case LibrarySort::added:
+            default:
+                return ascending ? a.index < b.index : a.index > b.index;
+        }
+
+        // A tie keeps import order, so two tracks at 128 BPM never swap places
+        // between two rebuilds of the list.
+        return a.index < b.index;
+    });
+
+    juce::Array<int> results;
+    results.ensureStorageAllocated (static_cast<int> (rows.size()));
+
+    for (const auto& row : rows)
+        results.add (row.index);
+
+    return results;
+}
+
+juce::Array<int> LibraryModel::getUnanalysedIndices() const
+{
+    juce::Array<int> results;
+    const juce::ScopedLock scopedLock (lock);
+
+    for (int i = 0; i < static_cast<int> (entries.size()); ++i)
+        if (! entries[static_cast<size_t> (i)].analysed)
+            results.add (i);
+
+    return results;
+}
+
+juce::StringArray LibraryModel::getPaths() const
+{
+    juce::StringArray paths;
+    const juce::ScopedLock scopedLock (lock);
+
+    for (const auto& entry : entries)
+        paths.add (entry.path);
+
+    return paths;
+}
+
+int LibraryModel::indexOfPath (const juce::String& path) const
+{
+    const juce::ScopedLock scopedLock (lock);
+    return indexByPath.contains (path) ? indexByPath[path] : -1;
+}
+
+int LibraryModel::removePaths (const juce::StringArray& paths)
+{
+    if (paths.isEmpty())
+        return 0;
+
+    const juce::ScopedLock scopedLock (lock);
+
+    std::vector<LibraryEntry> kept;
+    kept.reserve (entries.size());
+
+    for (auto& entry : entries)
+        if (! paths.contains (entry.path))
+            kept.push_back (std::move (entry));
+
+    const int removed = static_cast<int> (entries.size() - kept.size());
+
+    if (removed == 0)
+        return 0;
+
+    entries = std::move (kept);
+    indexByPath.clear();
+
+    for (int i = 0; i < static_cast<int> (entries.size()); ++i)
+        indexByPath.set (entries[static_cast<size_t> (i)].path, i);
+
+    return removed;
+}
+
+// ---------------------------------------------------------------------------
 // Cache
 // ---------------------------------------------------------------------------
 juce::String LibraryModel::defaultCachePath()
@@ -300,6 +495,14 @@ juce::String LibraryModel::defaultCachePath()
     return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
                .getChildFile ("Blendy")
                .getChildFile ("library.json")
+               .getFullPathName();
+}
+
+juce::String LibraryModel::defaultFolderPath()
+{
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+               .getChildFile ("Blendy")
+               .getChildFile ("library-folder.txt")
                .getFullPathName();
 }
 

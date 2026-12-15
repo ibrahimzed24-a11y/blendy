@@ -207,7 +207,7 @@ public:
 
             // Near the end, press DISPLAY: the panel has to open from the real
             // button, and the proof reports whether it did.
-            if (tick == seconds - 5)
+            if (tick == seconds - 3)
             {
                 component.proofClickDisplayButton();
                 std::printf ("%s\n", component.proofState (99).toRawUTF8());

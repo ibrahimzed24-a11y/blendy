@@ -20,6 +20,7 @@ struct LaunchOptions
     juce::String captureTab;
     int soakMinutes = 0;
     int proofSeconds = 0;
+    int cueProofSeconds = 0;
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -49,6 +50,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--proof" && i + 1 < tokens.size())
         {
             options.proofSeconds = tokens[++i].getIntValue();
+        }
+        else if (token == "--cueproof" && i + 1 < tokens.size())
+        {
+            options.cueProofSeconds = tokens[++i].getIntValue();
         }
         else if (token == "--tab" && i + 1 < tokens.size())
         {
@@ -84,7 +89,8 @@ public:
         lookAndFeel = std::make_unique<BlendyLookAndFeel>();
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
 
-        if (options.captureFile != juce::File() || options.soakMinutes > 0 || options.proofSeconds > 0)
+        if (options.captureFile != juce::File() || options.soakMinutes > 0 || options.proofSeconds > 0
+            || options.cueProofSeconds > 0)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -99,6 +105,8 @@ public:
             captureComponent->loadFilesIntoDecks (options.files);
             if (options.proofSeconds > 0)
                 proof = std::make_unique<ProofRunner> (*this, *captureComponent, options.proofSeconds);
+            else if (options.cueProofSeconds > 0)
+                cueProof = std::make_unique<CueProofRunner> (*this, *captureComponent, options.cueProofSeconds);
             else if (options.soakMinutes > 0)
                 soak = std::make_unique<SoakRunner> (*this, *captureComponent, options.soakMinutes);
             else
@@ -132,6 +140,67 @@ public:
         same handlers the controls call, and prints what the session saw every thirty
         seconds.
     */
+    /**
+        Cue path proof. The master and the headphone bus are recorded side by side,
+        and every state is entered through the control a person would touch: PFL on
+        the deck, the CUE MIX knob, the PHONES knob, the SPLIT button. One step every
+        few seconds, so each stretch of the recording carries exactly one state.
+    */
+    class CueProofRunner final : private juce::Timer
+    {
+    public:
+        CueProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, int secondsToUse)
+            : owner (ownerToUse), component (componentToUse), seconds (secondsToUse)
+        {
+            component.startRecording();
+            component.startPhonesRecording();
+            component.proofCueSetup();
+            std::printf ("%s\n", component.proofCueState().toRawUTF8());
+            startTimer (1000);
+        }
+
+        ~CueProofRunner() override
+        {
+            stopTimer();
+            component.stopRecording();
+        }
+
+        void timerCallback() override
+        {
+            ++tick;
+
+            switch (tick)
+            {
+                case 3:  component.proofCueStep (0); break;   // PFL on deck A
+                case 6:  component.proofCueStep (1); break;   // CUE MIX to cue only
+                case 10: component.proofCueStep (2); break;   // CUE MIX to master only
+                case 14: component.proofCueStep (1); break;   // back to cue only
+                case 15: component.proofCueStep (3); break;   // PHONES to -12 dB
+                case 19: component.proofCueStep (4); break;   // PHONES back to 0 dB
+                case 20: component.proofCueStep (5); break;   // SPLIT on
+                case 26: component.proofCueStep (6); break;   // SPLIT off
+                case 27: component.proofCueStep (2); break;   // master only again
+                case 31: component.proofCueStep (7); break;   // PFL off
+                default: break;
+            }
+
+            std::printf ("%s\n", component.proofCueState().toRawUTF8());
+
+            if (tick >= seconds)
+            {
+                component.stopRecording();
+                std::printf ("{\"cueProofDone\": true, \"ticks\": %d}\n", tick);
+                owner.systemRequestedQuit();
+            }
+        }
+
+    private:
+        BlendyApplication& owner;
+        MainComponent& component;
+        int seconds = 36;
+        int tick = 0;
+    };
+
     /**
         Proves the controls by pressing them.
 
@@ -425,6 +494,7 @@ private:
     std::unique_ptr<MainComponent> captureComponent;
     std::unique_ptr<SoakRunner> soak;
     std::unique_ptr<ProofRunner> proof;
+    std::unique_ptr<CueProofRunner> cueProof;
     std::unique_ptr<CaptureRunner> capture;
 };
 

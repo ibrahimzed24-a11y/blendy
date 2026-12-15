@@ -190,6 +190,21 @@ jobs:
           newest=$(ls -t proof/*.wav | head -1)
           python3 tools/tempo_check.py "$newest" 4.5:7.5 8.5:11.5
 
+      - name: Cue path proof, PFL, CUE MIX, PHONES and SPLIT through the real controls
+        run: |
+          # A clean recordings folder, so the check cannot read an older file.
+          rm -rf "$HOME/Music/Blendy" cueproof
+          mkdir -p cueproof
+          find "$HOME/Library" -path '*Blendy*' -type f \
+            \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
+            -delete 2>/dev/null || true
+          "$APP/Contents/MacOS/Blendy" --cueproof 36 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee cue.json
+          cp "$HOME/Music/Blendy/"*.wav cueproof/ 2>/dev/null || true
+          ls -la cueproof
+          # The master must carry deck B and only deck B; the phones must follow the
+          # cue controls, one state per window.
+          python3 tools/cue_check.py cueproof
+
       - name: Package unsigned dmg
         run: |
           codesign --force --deep --sign - "$APP" || true

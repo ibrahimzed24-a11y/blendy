@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""Measure the cue path in a pair of recordings, master and headphone bus.
+
+Usage: cue_check.py <directory>
+
+The directory must hold the master WAV and the PHONES WAV the cue proof wrote.
+Deck A is the cued deck and deck B is the master, and the two synthetic tracks
+carry different chords: A minor puts its root at 220 Hz, B major puts its fifth
+at 196 Hz, so which deck a window of audio contains is a measurement rather than
+an opinion.
+
+Pure standard library: the tone is measured with a Goertzel filter at the two
+frequencies, over windows chosen to fall inside one state of the proof.
+"""
+import glob
+import math
+import os
+import struct
+import sys
+
+
+def read_wav(path):
+    data = open(path, "rb").read()
+
+    if data[:4] != b"RIFF" or data[8:12] != b"WAVE":
+        raise SystemExit(f"{path}: not a WAV file")
+
+    pos, fmt, payload = 12, None, None
+
+    while pos + 8 <= len(data):
+        chunk = data[pos:pos + 4]
+        size = struct.unpack("<I", data[pos + 4:pos + 8])[0]
+        body = data[pos + 8:pos + 8 + size]
+
+        if chunk == b"fmt ":
+            fmt = struct.unpack("<HHIIHH", body[:16])
+        elif chunk == b"data":
+            payload = body
+            break
+
+        pos += 8 + size + (size & 1)
+
+    if fmt is None or payload is None:
+        raise SystemExit(f"{path}: no fmt or data chunk")
+
+    channels, rate, bits = fmt[1], fmt[2], fmt[5]
+    return channels, rate, bits, payload
+
+
+def frame(payload, index, channels, width):
+    """One interleaved frame as a tuple of floats in -1..1."""
+    base = index * channels * width
+    out = []
+
+    for ch in range(channels):
+        i = base + ch * width
+        if width == 3:
+            value = int.from_bytes(payload[i:i + 3], "little", signed=True) / 8388608.0
+        elif width == 2:
+            value = struct.unpack("<h", payload[i:i + 2])[0] / 32768.0
+        else:
+            value = struct.unpack("<i", payload[i:i + 4])[0] / 2147483648.0
+        out.append(value)
+
+    return out
+
+
+def window_samples(payload, channels, width, rate, start, end, channel):
+    first = int(start * rate)
+    last = min(int(end * rate), len(payload) // (channels * width))
+    return [frame(payload, i, channels, width)[channel] for i in range(first, last)]
+
+
+def goertzel(samples, rate, freq):
+    """Amplitude of one frequency in a window, normalised by window length."""
+    if not samples:
+        return 0.0
+
+    w = 2.0 * math.pi * freq / rate
+    coeff = 2.0 * math.cos(w)
+    s1 = s2 = 0.0
+
+    for x in samples:
+        s0 = x + coeff * s1 - s2
+        s2 = s1
+        s1 = s0
+
+    power = s1 * s1 + s2 * s2 - coeff * s1 * s2
+    return math.sqrt(max(power, 0.0)) / (len(samples) / 2.0)
+
+
+def rms(samples):
+    if not samples:
+        return 0.0
+    return math.sqrt(sum(x * x for x in samples) / len(samples))
+
+
+def db(value):
+    return 20.0 * math.log10(max(value, 1e-9))
+
+
+A_TONE = 220.0     # A minor root, deck A
+B_TONE = 196.0     # B major fifth, deck B
+
+WINDOWS = [
+    ("master only, nothing cued", 1.5, 2.5),
+    ("PFL on A, mix at master", 4.5, 5.5),
+    ("PFL on A, mix at cue", 7.5, 9.5),
+    ("mix back at master", 11.5, 13.5),
+    ("cue, PHONES -12 dB", 16.5, 18.5),
+    ("SPLIT on", 21.5, 25.5),
+    ("SPLIT off, mix at master", 28.5, 30.5),
+    ("PFL off, mix at master", 32.5, 35.0),
+]
+
+
+def find_files(directory):
+    phones = sorted(glob.glob(os.path.join(directory, "*PHONES.wav")), key=os.path.getmtime)
+    masters = [p for p in sorted(glob.glob(os.path.join(directory, "*.wav")), key=os.path.getmtime)
+               if not p.endswith("PHONES.wav")]
+
+    if not phones:
+        raise SystemExit(f"{directory}: no PHONES wav found")
+    if not masters:
+        raise SystemExit(f"{directory}: no master wav found")
+
+    return masters[-1], phones[-1]
+
+
+def measure(path, windows):
+    channels, rate, bits, payload = read_wav(path)
+    width = bits // 8
+    rows = []
+
+    for label, start, end in windows:
+        left = window_samples(payload, channels, width, rate, start, end, 0)
+        right = window_samples(payload, channels, width, rate, start, end, min(1, channels - 1))
+        rows.append({
+            "label": label,
+            "leftA": db(goertzel(left, rate, A_TONE)),
+            "leftB": db(goertzel(left, rate, B_TONE)),
+            "rightA": db(goertzel(right, rate, A_TONE)),
+            "rightB": db(goertzel(right, rate, B_TONE)),
+            "rmsL": db(rms(left)),
+        })
+
+    return rows
+
+
+def main():
+    directory = sys.argv[1] if len(sys.argv) > 1 else "cueproof"
+    master_path, phones_path = find_files(directory)
+
+    print(f"master: {os.path.basename(master_path)}")
+    print(f"phones: {os.path.basename(phones_path)}")
+
+    master = measure(master_path, WINDOWS)
+    phones = measure(phones_path, WINDOWS)
+
+    failures = []
+
+    def check(condition, message):
+        print(("PASS  " if condition else "FAIL  ") + message)
+        if not condition:
+            failures.append(message)
+
+    def separation(row, tone_key, other_key, wanted, label, channel_name):
+        got = row[tone_key]
+        other = row[other_key]
+        check(got - other >= 12.0,
+              f"{label}: {channel_name} carries {wanted} by {got - other:+.1f} dB over the other deck")
+
+    for index, (label, _, _) in enumerate(WINDOWS):
+        m = master[index]
+        p = phones[index]
+        print(f"\n[{label}]  master A {m['leftA']:6.1f} dB  B {m['leftB']:6.1f} dB   "
+              f"phones L A {p['leftA']:6.1f}  B {p['leftB']:6.1f}   "
+              f"phones R A {p['rightA']:6.1f}  B {p['rightB']:6.1f}")
+
+        # The room hears deck B and only deck B, whatever the cue path is doing.
+        separation(m, "leftB", "leftA", "deck B", label, "L")
+
+    # The headphone bus, one state at a time.
+    separation(phones[0], "leftB", "leftA", "deck B", WINDOWS[0][0], "L")
+    separation(phones[1], "leftB", "leftA", "deck B", WINDOWS[1][0], "L")
+    separation(phones[2], "leftA", "leftB", "deck A", WINDOWS[2][0], "L")
+    separation(phones[3], "leftB", "leftA", "deck B", WINDOWS[3][0], "L")
+    separation(phones[4], "leftA", "leftB", "deck A", WINDOWS[4][0], "L")
+    separation(phones[5], "leftB", "leftA", "deck B", WINDOWS[5][0], "L")
+    separation(phones[5], "rightA", "rightB", "deck A", WINDOWS[5][0], "R")
+    separation(phones[6], "leftB", "leftA", "deck B", WINDOWS[6][0], "L")
+    separation(phones[7], "leftB", "leftA", "deck B", WINDOWS[7][0], "L")
+
+    # PHONES -12 dB moves the headphone bus and leaves the master alone.
+    cue_drop = phones[4]["leftA"] - phones[2]["leftA"]
+    master_move = master[4]["rmsL"] - master[2]["rmsL"]
+    check(-16.0 <= cue_drop <= -8.0,
+          f"PHONES -12 dB moved the cue {cue_drop:+.1f} dB (want -12 +/- 4)")
+    check(abs(master_move) <= 1.0,
+          f"the master did not move when PHONES moved ({master_move:+.1f} dB)")
+
+    # CUE MIX at master must not leak the cued deck into the headphones.
+    leak = phones[1]["leftA"] - phones[1]["leftB"]
+    check(leak <= -12.0,
+          f"with the mix at master the cued deck stays out of the phones ({leak:+.1f} dB)")
+
+    print(f"\nwindows checked: {len(WINDOWS)}")
+    print("PASS: the cue path behaves as the checklist says" if not failures
+          else f"FAIL: {len(failures)} checks failed")
+    return 0 if not failures else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

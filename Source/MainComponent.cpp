@@ -351,6 +351,19 @@ void MixEngineSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
     MixEngine::routePhones (buffer, cue, phones, engine.getCueMix(), phonesGain,
                             engine.isSplitOutput(), engine.isAnyDeckCued(), info.numSamples);
 
+    // The headphone bus is recorded as its own file: the cue path is proved by the
+    // sound a pair of headphones would get, not by the engine's own flags.
+    {
+        const juce::SpinLock::ScopedTryLockType lock (writerLock);
+        if (lock.isLocked() && phonesWriter != nullptr)
+        {
+            if (phonesWriter->write (phones.getArrayOfReadPointers(), info.numSamples))
+                phonesSamplesWritten.fetch_add (info.numSamples, std::memory_order_relaxed);
+            else
+                phonesDroppedBlocks.fetch_add (1, std::memory_order_relaxed);
+        }
+    }
+
     // Four or more outputs: the master keeps 1/2 and the headphones take 3/4.
     // Two outputs: the master goes out, unless split is on, in which case the
     // master takes the left channel and the cue mix the right.
@@ -1187,6 +1200,47 @@ void MainComponent::startRecording()
                + juce::String (sampleRate / 1000.0, 1) + " KHZ  24 BIT");
 }
 
+void MainComponent::startPhonesRecording()
+{
+    if (phonesWriter != nullptr || engineSource == nullptr)
+        return;
+
+    auto* device = deviceManager.getCurrentAudioDevice();
+
+    if (device == nullptr)
+        return;
+
+    const double sampleRate = device->getCurrentSampleRate();
+    const juce::File folder (recordingFolder());
+    folder.createDirectory();
+
+    const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S");
+    phonesRecordingFile = folder.getChildFile ("Blendy " + stamp + " PHONES.wav");
+
+    std::unique_ptr<juce::FileOutputStream> stream (phonesRecordingFile.createOutputStream());
+
+    if (stream == nullptr)
+        return;
+
+    juce::WavAudioFormat format;
+    auto* writer = format.createWriterFor (stream.get(), sampleRate, 2, 24, {}, 0);
+
+    if (writer == nullptr)
+        return;
+
+    stream.release();
+
+    phonesThread.startThread();
+    phonesWriter = std::make_unique<juce::AudioFormatWriter::ThreadedWriter> (writer, phonesThread,
+                                                                             static_cast<int> (sampleRate * 4.0));
+    engineSource->phonesSamplesWritten.store (0, std::memory_order_relaxed);
+    engineSource->phonesDroppedBlocks.store (0, std::memory_order_relaxed);
+    {
+        const juce::SpinLock::ScopedLockType lock (engineSource->writerLock);
+        engineSource->phonesWriter = phonesWriter.get();
+    }
+}
+
 void MainComponent::stopRecording()
 {
     if (engineSource == nullptr || recorderWriter == nullptr)
@@ -1195,8 +1249,15 @@ void MainComponent::stopRecording()
     {
         const juce::SpinLock::ScopedLockType lock (engineSource->writerLock);
         engineSource->writer = nullptr;
+        engineSource->phonesWriter = nullptr;
     }
     recorderWriter.reset();     // flushes and closes the file
+
+    if (phonesWriter != nullptr)
+    {
+        phonesWriter.reset();
+        phonesThread.stopThread (2000);
+    }
 
     recordButton.setToggleState (false, juce::dontSendNotification);
     recordButton.setButtonText ("RECORD");
@@ -2236,6 +2297,58 @@ void MainComponent::proofPrepareCombo()
         deck.setPlaying (false);
         deck.seekSeconds (0.0);
     }
+}
+
+void MainComponent::proofCueSetup()
+{
+    // Master on B and the cued deck on A, so the headphones and the room can be
+    // told apart by the sound alone, not by the engine's own flags.
+    crossfader.setValue (1.0, juce::sendNotificationSync);
+
+    if (! engine.deck (0).isPlaying())
+        deckA->clickPlay();
+
+    if (! engine.deck (1).isPlaying())
+        deckB->clickPlay();
+
+    cueMixSlider.setValue (1.0, juce::sendNotificationSync);   // master only
+    phonesSlider.setValue (0.0, juce::sendNotificationSync);
+}
+
+void MainComponent::proofCueStep (int step)
+{
+    // Every step is the control a person would touch, not the engine behind it.
+    switch (step)
+    {
+        case 0: deckA->clickPfl(); break;                                      // cue A on
+        case 1: cueMixSlider.setValue (0.0, juce::sendNotificationSync); break; // cue only
+        case 2: cueMixSlider.setValue (1.0, juce::sendNotificationSync); break; // master only
+        case 3: phonesSlider.setValue (-12.0, juce::sendNotificationSync); break;
+        case 4: phonesSlider.setValue (0.0, juce::sendNotificationSync); break;
+        case 5: splitButton.triggerClick(); break;                             // split on
+        case 6: splitButton.triggerClick(); break;                             // split off
+        case 7: deckA->clickPfl(); break;                                      // cue A off
+        default: break;
+    }
+}
+
+juce::String MainComponent::proofCueState()
+{
+    return "{\"cue\": {\"crossfader\": " + juce::String (engine.getCrossfader(), 2)
+           + ", \"anyCued\": " + juce::String (engine.isAnyDeckCued() ? "true" : "false")
+           + ", \"cueMix\": " + juce::String (engine.getCueMix(), 2)
+           + ", \"phonesDb\": " + juce::String (engine.getPhonesLevelDb(), 1)
+           + ", \"split\": " + juce::String (engine.isSplitOutput() ? "true" : "false")
+           + ", \"deckAPlaying\": " + juce::String (engine.deck (0).isPlaying() ? "true" : "false")
+           + ", \"deckBPlaying\": " + juce::String (engine.deck (1).isPlaying() ? "true" : "false")
+           + ", \"deckAPos\": " + juce::String (engine.deck (0).getPositionSeconds(), 2)
+           + ", \"deckBPos\": " + juce::String (engine.deck (1).getPositionSeconds(), 2)
+           + ", \"phonesFile\": \"" + phonesRecordingFile.getFileName() + "\""
+           + ", \"phonesSamples\": " + juce::String (engineSource != nullptr
+                                                       ? engineSource->phonesSamplesWritten.load (std::memory_order_relaxed) : 0)
+           + ", \"masterSamples\": " + juce::String (engineSource != nullptr
+                                                       ? engineSource->samplesWritten.load (std::memory_order_relaxed) : 0)
+           + "}}";
 }
 
 void MainComponent::proofDeckControl (int step)

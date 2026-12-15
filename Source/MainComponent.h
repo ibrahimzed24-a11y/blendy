@@ -30,9 +30,13 @@ public:
     /** The recorder taps the same buffer the device is playing. */
     juce::SpinLock writerLock;
     juce::AudioFormatWriter::ThreadedWriter* writer = nullptr;
+    /** The headphone bus, recorded so the cue path can be measured. */
+    juce::AudioFormatWriter::ThreadedWriter* phonesWriter = nullptr;
     std::atomic<int> droppedBlocks { 0 };
+    std::atomic<int> phonesDroppedBlocks { 0 };
     /** Samples actually handed to the file, so the running length matches it. */
     std::atomic<juce::int64> samplesWritten { 0 };
+    std::atomic<juce::int64> phonesSamplesWritten { 0 };
 
     void prepareToPlay (int samplesPerBlockExpected, double sampleRate) override;
     void releaseResources() override;
@@ -132,6 +136,13 @@ public:
     void startRecording();
     void stopRecording();
 
+    /** Records the headphone bus as well as the master, so the cue path can be
+        checked against the sound rather than against the engine's own flags. */
+    void startPhonesRecording();
+    void proofCueSetup();
+    void proofCueStep (int step);
+    juce::String proofCueState();
+
 private:
     juce::String recordingFolder() const;
     MidiTarget selectedMidiTarget() const;
@@ -226,6 +237,9 @@ private:
     juce::TextButton recordButton { "RECORD" };
     juce::TimeSliceThread recorderThread { "blendy-recorder" };
     std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> recorderWriter;
+    juce::TimeSliceThread phonesThread { "blendy-phones" };
+    std::unique_ptr<juce::AudioFormatWriter::ThreadedWriter> phonesWriter;
+    juce::File phonesRecordingFile;
     juce::File recordingFile;
     juce::int64 recordingStartMs = 0;
     double recordingRate = 48000.0;

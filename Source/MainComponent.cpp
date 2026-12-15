@@ -2351,6 +2351,18 @@ juce::String MainComponent::proofCueState()
            + "}}";
 }
 
+void MainComponent::proofModeSetup (int mode, int beats)
+{
+    // One clean case: the outgoing deck alone and playing, the incoming deck stopped
+    // at its beginning, the crossfader on the outgoing side and no tempo match, so
+    // the mode's own effect is the only thing that changes the sound.
+    proofPrepareCombo();
+    proofSetMode (mode);
+    proofSetBeats (beats);
+    crossfader.setValue (0.0, juce::sendNotificationSync);
+    deckA->clickPlay();
+}
+
 void MainComponent::proofDeckControl (int step)
 {
     // One deck control per call, pressed the way a person presses it: the button's
@@ -2452,6 +2464,7 @@ juce::String MainComponent::proofState (int combo)
       << ", \"mode\": \"" << modeBox.getText() << "\""
       << ", \"beats\": " << currentTransitionBeats
       << ", \"transition\": " << static_cast<int> (engine.getTransitionState())
+      << ", \"startSample\": " << engine.getTransitionStartSample()
       << ", \"progress\": " << juce::String (engine.getTransitionProgress(), 3)
       << ", \"outgoing\": " << engine.getOutgoingDeck()
       << ", \"displayPanelOpen\": " << (isDisplayPanelOpen() ? "true" : "false")

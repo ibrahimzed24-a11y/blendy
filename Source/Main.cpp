@@ -21,6 +21,7 @@ struct LaunchOptions
     int soakMinutes = 0;
     int proofSeconds = 0;
     int cueProofSeconds = 0;
+    int modeProofSeconds = 0;
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -54,6 +55,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--cueproof" && i + 1 < tokens.size())
         {
             options.cueProofSeconds = tokens[++i].getIntValue();
+        }
+        else if (token == "--modeproof" && i + 1 < tokens.size())
+        {
+            options.modeProofSeconds = tokens[++i].getIntValue();
         }
         else if (token == "--tab" && i + 1 < tokens.size())
         {
@@ -90,7 +95,7 @@ public:
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
 
         if (options.captureFile != juce::File() || options.soakMinutes > 0 || options.proofSeconds > 0
-            || options.cueProofSeconds > 0)
+            || options.cueProofSeconds > 0 || options.modeProofSeconds > 0)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -107,6 +112,8 @@ public:
                 proof = std::make_unique<ProofRunner> (*this, *captureComponent, options.proofSeconds);
             else if (options.cueProofSeconds > 0)
                 cueProof = std::make_unique<CueProofRunner> (*this, *captureComponent, options.cueProofSeconds);
+            else if (options.modeProofSeconds > 0)
+                modeProof = std::make_unique<ModeProofRunner> (*this, *captureComponent, options.modeProofSeconds);
             else if (options.soakMinutes > 0)
                 soak = std::make_unique<SoakRunner> (*this, *captureComponent, options.soakMinutes);
             else
@@ -140,6 +147,70 @@ public:
         same handlers the controls call, and prints what the session saw every thirty
         seconds.
     */
+    /**
+        One transition per mode and length, each from a clean start: the outgoing
+        deck alone and playing, the incoming deck stopped, no tempo match. The mode
+        is the only thing that changes the sound, so the recording can be measured
+        against what that mode is supposed to do.
+    */
+    class ModeProofRunner final : private juce::Timer
+    {
+    public:
+        ModeProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, int secondsToUse)
+            : owner (ownerToUse), component (componentToUse), seconds (secondsToUse)
+        {
+            component.startRecording();
+            startTimer (1000);
+        }
+
+        ~ModeProofRunner() override
+        {
+            stopTimer();
+            component.stopRecording();
+        }
+
+        void timerCallback() override
+        {
+            ++tick;
+
+            const int caseLength = 16;
+            const int index = (tick - 1) / caseLength;
+            const int phase = (tick - 1) % caseLength;
+
+            if (index < 10)
+            {
+                const int mode = index % 5;
+                const int beats = index < 5 ? 8 : 16;
+
+                if (phase == 0)
+                {
+                    component.proofModeSetup (mode, beats);
+                    std::printf ("{\"modeCase\": {\"index\": %d, \"mode\": %d, \"beats\": %d}}\n",
+                                 index, mode, beats);
+                }
+                else if (phase == 3)
+                {
+                    component.proofClickTransition();
+                }
+            }
+
+            std::printf ("%s\n", component.proofState (400 + tick).toRawUTF8());
+
+            if (tick >= seconds)
+            {
+                component.stopRecording();
+                std::printf ("{\"modeProofDone\": true, \"ticks\": %d}\n", tick);
+                owner.systemRequestedQuit();
+            }
+        }
+
+    private:
+        BlendyApplication& owner;
+        MainComponent& component;
+        int seconds = 170;
+        int tick = 0;
+    };
+
     /**
         Cue path proof. The master and the headphone bus are recorded side by side,
         and every state is entered through the control a person would touch: PFL on
@@ -495,6 +566,7 @@ private:
     std::unique_ptr<SoakRunner> soak;
     std::unique_ptr<ProofRunner> proof;
     std::unique_ptr<CueProofRunner> cueProof;
+    std::unique_ptr<ModeProofRunner> modeProof;
     std::unique_ptr<CaptureRunner> capture;
 };
 

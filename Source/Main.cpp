@@ -196,6 +196,15 @@ public:
                 std::printf ("%s\n", component.proofState (combo).toRawUTF8());
             }
 
+            // After the ten transition combinations, one deck control per second, so
+            // the deck rows of the checklist get the same treatment.
+            if (tick >= 162 && tick <= 176)
+            {
+                const int step = tick - 162;
+                component.proofDeckControl (step);
+                std::printf ("%s\n", component.proofState (200 + step).toRawUTF8());
+            }
+
             // Near the end, press DISPLAY: the panel has to open from the real
             // button, and the proof reports whether it did.
             if (tick == seconds - 5)

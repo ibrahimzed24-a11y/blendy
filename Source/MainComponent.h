@@ -112,6 +112,7 @@ public:
     void proofPrepareCombo();
     juce::String proofState (int combo);
     void proofClickDisplayButton() { displayButton.triggerClick(); }
+    void proofDeckControl (int step);
 
     // ---- MIDI -----------------------------------------------------------
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;

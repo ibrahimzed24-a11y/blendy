@@ -51,6 +51,28 @@ public:
     /** Presses PLAY the way a mouse does. A harness that sets the transport
         directly never touches the button, which is how a dead button shipped. */
     void clickPlay() { playButton.triggerClick(); }
+    void clickSync() { syncButton.triggerClick(); }
+    void clickPfl() { pflButton.triggerClick(); }
+    void clickLoop() { loopToggle.triggerClick(); }
+    void clickCue (int pad) { if (juce::isPositiveAndBelow (pad, Deck::numCuePoints)) cuePads[(size_t) pad].triggerClick(); }
+
+    /** The loop length buttons, pressed the way a mouse presses them. */
+    void clickLoopLength (int beats)
+    {
+        if (beats == 1) loop1.triggerClick();
+        else if (beats == 2) loop2.triggerClick();
+        else if (beats == 8) loop8.triggerClick();
+        else loop4.triggerClick();
+    }
+
+    /** A knob turned to a value: the slider moves, and its own handler runs. */
+    void turnGain (double db) { gainTrim.setValue (db, juce::sendNotificationSync); }
+    void turnEq (int band, double db)
+    {
+        auto& slider = band == 0 ? eqLow : (band == 1 ? eqMid : eqHigh);
+        slider.setValue (db, juce::sendNotificationSync);
+    }
+    void turnFilter (double amount) { filterKnob.setValue (amount, juce::sendNotificationSync); }
 
     // Display settings, applied to this deck's waveform.
     void setWaveformStyle (int style) { waveform.setWaveformStyle (style); }

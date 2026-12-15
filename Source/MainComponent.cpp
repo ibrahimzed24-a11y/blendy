@@ -2206,6 +2206,31 @@ void MainComponent::proofPrepareCombo()
     }
 }
 
+void MainComponent::proofDeckControl (int step)
+{
+    // One deck control per call, pressed the way a person presses it: the button's
+    // own click, or the knob's slider moved to a value so its handler runs.
+    auto& deckView = *deckA;
+
+    switch (step)
+    {
+        case 0:  deckView.clickSync(); break;
+        case 1:  deckView.clickPfl(); break;
+        case 2:  deckView.clickLoop(); break;
+        case 3:  deckView.clickLoopLength (8); break;
+        case 4:  deckView.clickLoop(); break;
+        case 5:  deckView.turnGain (-6.0); break;
+        case 6:  deckView.turnGain (0.0); break;
+        case 7:  deckView.turnEq (0, -18.0); break;
+        case 8:  deckView.turnEq (0, 0.0); break;
+        case 9:  deckView.turnFilter (-0.8); break;
+        case 10: deckView.turnFilter (0.0); break;
+        case 11: deckView.clickCue (0); break;
+        case 12: deckView.clickCue (0); break;
+        default: break;
+    }
+}
+
 void MainComponent::proofStartStoppedDeck()
 {
     for (int index = 0; index < 2; ++index)
@@ -2256,6 +2281,12 @@ juce::String MainComponent::proofState (int combo)
       << ", \"displayScheme\": " << displayScheme
       << ", \"displayZoom\": " << displayZoom
       << ", \"displayGrid\": " << (displayGrid ? "true" : "false")
+      << ", \"deckAControls\": {\"rate\": " << juce::String (engine.deck (0).getRate(), 4)
+      << ", \"gainDb\": " << juce::String (engine.deck (0).getGainDb(), 2)
+      << ", \"lowDb\": " << juce::String (engine.deck (0).getEqDb (0), 2)
+      << ", \"filter\": " << juce::String (engine.deck (0).getFilterAmount(), 3)
+      << ", \"loopStart\": " << juce::String (engine.deck (0).getLoopStart(), 3)
+      << ", \"loopEnd\": " << juce::String (engine.deck (0).getLoopEnd(), 3) << "}"
       << ", \"deviceOpen\": " << (deviceOpen ? "true" : "false")
       << ", \"device\": \"" << deviceDescription << "\""
       << ", \"status\": \"" << statusLabel.getText() << "\""

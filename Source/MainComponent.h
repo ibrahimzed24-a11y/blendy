@@ -111,6 +111,7 @@ public:
     void proofStartStoppedDeck();
     void proofPrepareCombo();
     juce::String proofState (int combo);
+    void proofClickDisplayButton() { displayButton.triggerClick(); }
 
     // ---- MIDI -----------------------------------------------------------
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
@@ -154,7 +155,6 @@ private:
 
     void showDisplaySettings();
     bool isDisplayPanelOpen() const;
-    void proofClickDisplayButton() { displayButton.triggerClick(); }
     void applyDisplaySettings();
     void loadDisplaySettings();
     void saveDisplaySettings();

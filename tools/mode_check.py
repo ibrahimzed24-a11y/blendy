@@ -189,7 +189,10 @@ def main():
             print(f"case {case['index']}: no transition")
             continue
 
-        t0 = starts[0]["startSample"] / audio.rate
+        # The recording starts at the engine's rendered sample recordStart, so the
+        # transition's own sample index has to be shifted by that to land on the file.
+        record_start = starts[0].get("recordStart", 0)
+        t0 = max(0.0, (starts[0]["startSample"] - record_start) / audio.rate)
         bpm = 124.0
         length = case["beats"] * 60.0 / bpm
         mode = MODE_NAMES[case["mode"]]

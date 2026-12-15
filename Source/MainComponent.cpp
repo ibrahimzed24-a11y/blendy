@@ -1191,6 +1191,7 @@ void MainComponent::startRecording()
     }
 
     recordingStartMs = juce::Time::currentTimeMillis();
+    recordStartRendered = engine.getRenderedSamples();
     // A start from code leaves a toggling button out of step with the recorder, and
     // then the first press does nothing: the state follows the recorder, not the click.
     recordButton.setToggleState (true, juce::dontSendNotification);
@@ -2465,6 +2466,7 @@ juce::String MainComponent::proofState (int combo)
       << ", \"beats\": " << currentTransitionBeats
       << ", \"transition\": " << static_cast<int> (engine.getTransitionState())
       << ", \"startSample\": " << engine.getTransitionStartSample()
+      << ", \"recordStart\": " << recordStartRendered
       << ", \"progress\": " << juce::String (engine.getTransitionProgress(), 3)
       << ", \"outgoing\": " << engine.getOutgoingDeck()
       << ", \"displayPanelOpen\": " << (isDisplayPanelOpen() ? "true" : "false")

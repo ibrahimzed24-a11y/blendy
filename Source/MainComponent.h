@@ -243,6 +243,7 @@ private:
     juce::File phonesRecordingFile;
     juce::File recordingFile;
     juce::int64 recordingStartMs = 0;
+    juce::int64 recordStartRendered = 0;
     double recordingRate = 48000.0;
     juce::int64 recordingStatusUntilMs = 0;
     juce::File libraryFolderFile;

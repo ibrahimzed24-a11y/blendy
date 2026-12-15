@@ -383,6 +383,10 @@ void MixEngine::renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer
         deckBus.clear();
 
         auto& d = decks[static_cast<size_t> (index)];
+
+        // Every deck renders, even one the crossfader has faded out: skipping the
+        // render freezes that deck's position, so its playhead stops, its beat grid
+        // lies, and a transition waiting for its next beat waits forever.
         d.render (deckBus, numSamples);
 
         // PFL: the cued deck reaches the headphones post-EQ and post-trim, before
@@ -483,11 +487,12 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
                     const auto& masterDeck = decks[static_cast<size_t> (master)];
 
                     std::printf ("{\"armedStall\": {\"master\": %d, \"bpm\": %.2f, \"pos\": %.3f, "
-                                 "\"firstBeat\": %.3f, \"playing\": %s, \"crossfader\": %.3f, "
+                                 "\"firstBeat\": %.3f, \"playing\": %s, \"rate\": %.3f, \"crossfader\": %.3f, "
                                  "\"samplesToBeat\": %.1f, \"waited\": %d}}\n",
                                  master, masterDeck.getBpm(), masterDeck.getPositionSeconds(),
                                  masterDeck.getFirstBeatSeconds(),
                                  masterDeck.isPlaying() ? "true" : "false",
+                                 masterDeck.getRate(),
                                  crossfader.load (std::memory_order_relaxed),
                                  samplesToBeat, armedWaitSamples);
                 }

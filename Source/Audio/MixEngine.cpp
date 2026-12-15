@@ -216,17 +216,18 @@ int MixEngine::chooseMasterDeck() const noexcept
 {
     const float xf = crossfader.load (std::memory_order_relaxed);
 
-    int candidate = xf > 0.5f ? 1 : 0;
+    const int candidate = xf > 0.5f ? 1 : 0;
+    const int other = 1 - candidate;
 
-    if (! decks[static_cast<size_t> (candidate)].isPlaying() && decks[static_cast<size_t> (candidate)].hasTrack())
+    // The master is the deck the mixer is actually listening to, which is the one
+    // that is playing. A loaded but stopped deck on the crossfader side is not the
+    // master: choosing it made the transition fade out of a silent deck and into
+    // the one that was playing, so half of every transition was silence.
+    if (decks[static_cast<size_t> (candidate)].isPlaying())
         return candidate;
 
-    if (! decks[static_cast<size_t> (candidate)].isPlaying())
-    {
-        const int other = 1 - candidate;
-        if (decks[static_cast<size_t> (other)].isPlaying())
-            return other;
-    }
+    if (decks[static_cast<size_t> (other)].isPlaying())
+        return other;
 
     return candidate;
 }
@@ -254,7 +255,14 @@ void MixEngine::beginTransition (juce::int64 sampleIndex) noexcept
     // guesses from the crossfader, and when the crossfader has been left on a deck
     // that has already run out it mixes silence in for the whole transition.
     const int requested = requestedOutgoing.exchange (-1, std::memory_order_relaxed);
-    const int master = requested >= 0 ? requested : chooseMasterDeck();
+    int master = requested >= 0 ? requested : chooseMasterDeck();
+
+    // A transition fades out of the deck that is playing. If the named deck is not
+    // playing and the other one is, the other one is the outgoing deck, whatever
+    // the crossfader or the caller said.
+    if (! decks[static_cast<size_t> (master)].isPlaying()
+        && decks[static_cast<size_t> (1 - master)].isPlaying())
+        master = 1 - master;
 
     outgoing = master;
     incoming = (master == 0) ? 1 : 0;

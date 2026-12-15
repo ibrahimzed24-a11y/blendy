@@ -170,6 +170,11 @@ jobs:
           for w in proof/*.wav; do
             python3 tools/silence_check.py "$w" -50 1 || true
           done
+          # Tempo match across the first handover: the outgoing track is 124 BPM and
+          # the incoming one is 128, so if the rack matches them the beat period on
+          # both sides of the handover is the same.
+          newest=$(ls -t proof/*.wav | head -1)
+          python3 tools/tempo_check.py "$newest" 4.5:7.5 8.5:11.5
 
       - name: Package unsigned dmg
         run: |

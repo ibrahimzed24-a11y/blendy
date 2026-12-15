@@ -86,6 +86,7 @@ public:
 
     /** The MIDI learn list and a learned binding. */
     void stageMidiForCapture();
+    void stageDisplayForCapture();
 
     /** A recording actually running, with its running length. */
     void stageRecordForCapture();

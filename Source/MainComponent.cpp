@@ -1938,6 +1938,15 @@ void MainComponent::stageRecordForCapture()
     showTab (0);
 }
 
+void MainComponent::stageDisplayForCapture()
+{
+    stageForCapture();
+
+    // The panel open on the real window, so the still shows what he will see when he
+    // presses DISPLAY, and the waveform behind it carrying the settings.
+    showDisplaySettings();
+}
+
 void MainComponent::stageMidiForCapture()
 {
     stageForCapture();

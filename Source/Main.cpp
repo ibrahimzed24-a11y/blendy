@@ -320,6 +320,8 @@ public:
                     component.stageFxForCapture();
                 else if (tab == "midi")
                     component.stageMidiForCapture();
+                else if (tab == "display")
+                    component.stageDisplayForCapture();
                 else if (tab == "record")
                     component.stageRecordForCapture();
                 else if (tab == "queue")

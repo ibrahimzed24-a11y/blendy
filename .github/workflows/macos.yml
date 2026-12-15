@@ -78,7 +78,7 @@ jobs:
           cp selftest-out/synthetic-*.wav guide-music/
           cp selftest-out/library-test/*.wav guide-music/ 2>/dev/null || true
           ls -la guide-music
-          for t in deck library queue fx midi record; do
+          for t in deck library queue fx midi record display; do
             find "$HOME/Library" -path '*Blendy*' -type f \
               \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
               -delete 2>/dev/null || true

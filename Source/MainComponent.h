@@ -112,6 +112,7 @@ public:
     void proofPrepareCombo();
     juce::String proofState (int combo);
     void proofClickDisplayButton() { displayButton.triggerClick(); }
+    void proofClickDisplayCloseButton();
     void proofDeckControl (int step);
 
     // ---- MIDI -----------------------------------------------------------
@@ -243,7 +244,9 @@ private:
     juce::ComboBox midiTargetBox;
     juce::ComboBox audioDeviceBox;
     juce::TextButton displayButton { "DISPLAY" };
-    juce::Component::SafePointer<juce::Component> displayPanel;
+    // Owned as a plain Component because the panel class lives in the .cpp; the
+    // only place that knows its type is the code that creates it.
+    std::unique_ptr<juce::Component> displayPanel;
     MidiMapping midiMapping;
     juce::File midiFile;
     bool midiLearnArmed = false;

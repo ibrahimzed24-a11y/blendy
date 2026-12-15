@@ -24,21 +24,19 @@ namespace
 class DisplayPanel final : public juce::Component
 {
 public:
-    DisplayPanel (int style, int scheme, double zoomSeconds, bool gridVisible,
-                  std::function<void (int, int, double, bool)> onChanged)
-        : onChange (std::move (onChanged))
+    DisplayPanel (std::function<void (int, int, double, bool)> onChanged,
+                  std::function<void()> onClose)
+        : onChange (std::move (onChanged)), onCloseRequested (std::move (onClose))
     {
         addAndMakeVisible (styleBox);
         styleBox.addItem ("FREQUENCY BANDS", 1);
         styleBox.addItem ("SINGLE OUTLINE", 2);
-        styleBox.setSelectedId (style + 1, juce::dontSendNotification);
         styleBox.onChange = [this] { push(); };
 
         addAndMakeVisible (schemeBox);
         schemeBox.addItem ("EMBER", 1);
         schemeBox.addItem ("ICE", 2);
         schemeBox.addItem ("MONO", 3);
-        schemeBox.setSelectedId (scheme + 1, juce::dontSendNotification);
         schemeBox.onChange = [this] { push(); };
 
         addAndMakeVisible (zoomBox);
@@ -47,34 +45,54 @@ public:
         zoomBox.addItem ("8 SECONDS", 3);
         zoomBox.addItem ("16 SECONDS", 4);
         zoomBox.addItem ("30 SECONDS", 5);
-        zoomBox.setSelectedId (zoomToId (zoomSeconds), juce::dontSendNotification);
         zoomBox.onChange = [this] { push(); };
 
         addAndMakeVisible (gridToggle);
         gridToggle.setButtonText ("BEAT GRID");
-        gridToggle.setToggleState (gridVisible, juce::dontSendNotification);
         gridToggle.onClick = [this] { push(); };
 
-        setSize (300, 190);
+        addAndMakeVisible (closeButton);
+        closeButton.onClick = [this] { if (onCloseRequested != nullptr) onCloseRequested(); };
+
+        setSize (320, 226);
+    }
+
+    /** Presses CLOSE the way a mouse does. */
+    void closeForProof() { closeButton.triggerClick(); }
+
+    /** Shows the current values without firing their handlers. */
+    void setValues (int style, int scheme, double zoomSeconds, bool gridVisible)
+    {
+        styleBox.setSelectedId (style + 1, juce::dontSendNotification);
+        schemeBox.setSelectedId (scheme + 1, juce::dontSendNotification);
+        zoomBox.setSelectedId (zoomToId (zoomSeconds), juce::dontSendNotification);
+        gridToggle.setToggleState (gridVisible, juce::dontSendNotification);
     }
 
     void paint (juce::Graphics& g) override
     {
-        g.fillAll (juce::Colour (0xff111316));
+        g.setColour (juce::Colour (0xff171a1e));
+        g.fillRoundedRectangle (getLocalBounds().toFloat(), 6.0f);
+        g.setColour (juce::Colour (0xff2a2e34));
+        g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 6.0f, 1.0f);
+
+        g.setColour (juce::Colour (0xff9ba2ab));
+        g.setFont (juce::Font (juce::FontOptions (11.0f)));
+        g.drawText ("DISPLAY", 16, 10, 160, 16, juce::Justification::centredLeft);
 
         g.setColour (juce::Colour (0xff646b74));
-        g.setFont (juce::Font (juce::FontOptions (11.0f)));
-        g.drawText ("WAVEFORM", 16, 10, 120, 14, juce::Justification::centredLeft);
-        g.drawText ("COLOURS", 16, 52, 120, 14, juce::Justification::centredLeft);
-        g.drawText ("ZOOM", 16, 94, 120, 14, juce::Justification::centredLeft);
+        g.drawText ("WAVEFORM", 16, 46, 120, 14, juce::Justification::centredLeft);
+        g.drawText ("COLOURS", 16, 84, 120, 14, juce::Justification::centredLeft);
+        g.drawText ("ZOOM", 16, 122, 120, 14, juce::Justification::centredLeft);
     }
 
     void resized() override
     {
-        styleBox.setBounds (120, 8, 164, 22);
-        schemeBox.setBounds (120, 50, 164, 22);
-        zoomBox.setBounds (120, 92, 164, 22);
-        gridToggle.setBounds (120, 130, 164, 22);
+        closeButton.setBounds (getWidth() - 78, 8, 62, 20);
+        styleBox.setBounds (120, 42, getWidth() - 136, 22);
+        schemeBox.setBounds (120, 80, getWidth() - 136, 22);
+        zoomBox.setBounds (120, 118, getWidth() - 136, 22);
+        gridToggle.setBounds (120, 152, getWidth() - 136, 22);
     }
 
 private:
@@ -108,7 +126,9 @@ private:
 
     juce::ComboBox styleBox, schemeBox, zoomBox;
     juce::ToggleButton gridToggle;
+    juce::TextButton closeButton { "CLOSE" };
     std::function<void (int, int, double, bool)> onChange;
+    std::function<void()> onCloseRequested;
 };
 } // namespace
 
@@ -2395,22 +2415,45 @@ void MainComponent::refreshAudioDevices()
 
 void MainComponent::showDisplaySettings()
 {
-    auto panel = std::make_unique<DisplayPanel> (displayStyle, displayScheme, displayZoom, displayGrid,
-                                                 [this] (int style, int scheme, double zoom, bool grid)
-                                                 {
-                                                     displayStyle = style;
-                                                     displayScheme = scheme;
-                                                     displayZoom = zoom;
-                                                     displayGrid = grid;
-                                                     applyDisplaySettings();
-                                                     saveDisplaySettings();
-                                                 });
+    if (displayPanel == nullptr)
+    {
+        // The panel is a child of the window, not a popup: a popup is invisible to a
+        // capture and unprovable, and this panel has to be provable like everything
+        // else.
+        displayPanel = std::make_unique<DisplayPanel> (
+            [this] (int style, int scheme, double zoom, bool grid)
+            {
+                displayStyle = style;
+                displayScheme = scheme;
+                displayZoom = zoom;
+                displayGrid = grid;
+                applyDisplaySettings();
+                saveDisplaySettings();
+            },
+            [this]
+            {
+                if (displayPanel != nullptr)
+                    displayPanel->setVisible (false);
+            });
 
-    auto* raw = panel.get();
-    displayPanel = raw;
+        addChildComponent (*displayPanel);
+    }
 
-    juce::CallOutBox::launchAsynchronously (std::move (panel),
-                                            displayButton.getScreenBounds(), nullptr);
+    if (auto* panel = static_cast<DisplayPanel*> (displayPanel.get()))
+        panel->setValues (displayStyle, displayScheme, displayZoom, displayGrid);
+
+    displayPanel->setVisible (true);
+    displayPanel->toFront (false);
+
+    resized();
+
+    setStatus (isDisplayPanelOpen() ? "DISPLAY SETTINGS OPEN" : "DISPLAY SETTINGS");
+}
+
+void MainComponent::proofClickDisplayCloseButton()
+{
+    if (auto* panel = static_cast<DisplayPanel*> (displayPanel.get()))
+        panel->closeForProof();
 }
 
 bool MainComponent::isDisplayPanelOpen() const
@@ -2682,6 +2725,15 @@ void MainComponent::resized()
     displayButton.setBounds (top.removeFromLeft (juce::jmin (92, top.getWidth())).withSizeKeepingCentre (
                                  juce::jmin (92, top.getWidth()), 22));
     masterBpmLabel.setBounds (top.removeFromRight (120).withSizeKeepingCentre (120, 28));
+
+    if (displayPanel != nullptr)
+    {
+        const int width = juce::jmin (320, bounds.getWidth() - metrics::space5 * 2);
+        displayPanel->setBounds (bounds.getCentreX() - width / 2,
+                                 bounds.getY() + metrics::space5,
+                                 width, 226);
+        displayPanel->toFront (false);
+    }
 
     auto status = bounds.removeFromBottom (metrics::statusBar).reduced (metrics::space4, 0);
     limiterLabel.setBounds (status.removeFromRight (120));

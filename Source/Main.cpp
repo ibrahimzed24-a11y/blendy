@@ -207,10 +207,16 @@ public:
 
             // Near the end, press DISPLAY: the panel has to open from the real
             // button, and the proof reports whether it did.
-            if (tick == seconds - 3)
+            if (tick == seconds - 4)
             {
                 component.proofClickDisplayButton();
                 std::printf ("%s\n", component.proofState (99).toRawUTF8());
+            }
+
+            if (tick == seconds - 2)
+            {
+                component.proofClickDisplayCloseButton();
+                std::printf ("%s\n", component.proofState (98).toRawUTF8());
             }
 
             if (tick >= seconds)

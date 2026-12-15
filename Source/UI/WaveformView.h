@@ -44,6 +44,12 @@ public:
         handover is visible without the queue panel. */
     void setMixOut (bool active, double seconds);
     void setZoomSeconds (double seconds);
+
+    /** 0 = frequency bands, 1 = a single outline. */
+    void setWaveformStyle (int style);
+    /** Colour presets, so the waveform can be read on any screen. */
+    void setColourScheme (int scheme);
+    void setGridVisible (bool visible);
     double getZoomSeconds() const noexcept { return zoomSeconds; }
 
     void setEmptyMessage (const juce::String& message);
@@ -84,6 +90,9 @@ private:
     double firstBeat = 0.0;
     double duration = 0.0;
     double zoomSeconds = 8.0;
+    int waveformStyle = 0;
+    int colourScheme = 0;
+    bool gridVisible = true;
 
     juce::String emptyMessage { "DROP A TRACK OR PRESS LOAD" };
     juce::String errorMessage;

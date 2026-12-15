@@ -14,6 +14,105 @@
 namespace blendy
 {
 
+namespace
+{
+/** The display settings popup: waveform style, colour scheme, zoom and grid.
+
+    Every control applies the moment it changes, so the deck behind the popup shows
+    the result while it is still open, which is the only way to choose a look.
+*/
+class DisplayPanel final : public juce::Component
+{
+public:
+    DisplayPanel (int style, int scheme, double zoomSeconds, bool gridVisible,
+                  std::function<void (int, int, double, bool)> onChanged)
+        : onChange (std::move (onChanged))
+    {
+        addAndMakeVisible (styleBox);
+        styleBox.addItem ("FREQUENCY BANDS", 1);
+        styleBox.addItem ("SINGLE OUTLINE", 2);
+        styleBox.setSelectedId (style + 1, juce::dontSendNotification);
+        styleBox.onChange = [this] { push(); };
+
+        addAndMakeVisible (schemeBox);
+        schemeBox.addItem ("EMBER", 1);
+        schemeBox.addItem ("ICE", 2);
+        schemeBox.addItem ("MONO", 3);
+        schemeBox.setSelectedId (scheme + 1, juce::dontSendNotification);
+        schemeBox.onChange = [this] { push(); };
+
+        addAndMakeVisible (zoomBox);
+        zoomBox.addItem ("2 SECONDS", 1);
+        zoomBox.addItem ("4 SECONDS", 2);
+        zoomBox.addItem ("8 SECONDS", 3);
+        zoomBox.addItem ("16 SECONDS", 4);
+        zoomBox.addItem ("30 SECONDS", 5);
+        zoomBox.setSelectedId (zoomToId (zoomSeconds), juce::dontSendNotification);
+        zoomBox.onChange = [this] { push(); };
+
+        addAndMakeVisible (gridToggle);
+        gridToggle.setButtonText ("BEAT GRID");
+        gridToggle.setToggleState (gridVisible, juce::dontSendNotification);
+        gridToggle.onClick = [this] { push(); };
+
+        setSize (300, 190);
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.fillAll (juce::Colour (0xff111316));
+
+        g.setColour (juce::Colour (0xff646b74));
+        g.setFont (juce::Font (juce::FontOptions (11.0f)));
+        g.drawText ("WAVEFORM", 16, 10, 120, 14, juce::Justification::centredLeft);
+        g.drawText ("COLOURS", 16, 52, 120, 14, juce::Justification::centredLeft);
+        g.drawText ("ZOOM", 16, 94, 120, 14, juce::Justification::centredLeft);
+    }
+
+    void resized() override
+    {
+        styleBox.setBounds (120, 8, 164, 22);
+        schemeBox.setBounds (120, 50, 164, 22);
+        zoomBox.setBounds (120, 92, 164, 22);
+        gridToggle.setBounds (120, 130, 164, 22);
+    }
+
+private:
+    static int zoomToId (double seconds)
+    {
+        if (seconds <= 2.0) return 1;
+        if (seconds <= 4.0) return 2;
+        if (seconds <= 8.0) return 3;
+        if (seconds <= 16.0) return 4;
+        return 5;
+    }
+
+    static double idToZoom (int id)
+    {
+        switch (id)
+        {
+            case 1: return 2.0;
+            case 2: return 4.0;
+            case 4: return 16.0;
+            case 5: return 30.0;
+            default: return 8.0;
+        }
+    }
+
+    void push()
+    {
+        if (onChange != nullptr)
+            onChange (styleBox.getSelectedId() - 1, schemeBox.getSelectedId() - 1,
+                      idToZoom (zoomBox.getSelectedId()), gridToggle.getToggleState());
+    }
+
+    juce::ComboBox styleBox, schemeBox, zoomBox;
+    juce::ToggleButton gridToggle;
+    std::function<void (int, int, double, bool)> onChange;
+};
+} // namespace
+
+
 using namespace tokens;
 
 namespace
@@ -260,6 +359,9 @@ MainComponent::MainComponent()
 {
     deckA = std::make_unique<DeckView> (0, "DECK A");
     deckB = std::make_unique<DeckView> (1, "DECK B");
+
+    loadDisplaySettings();
+    applyDisplaySettings();
     deckA->deck = &engine.deck (0);
     deckB->deck = &engine.deck (1);
     addAndMakeVisible (*deckA);
@@ -467,6 +569,10 @@ MainComponent::MainComponent()
             stopRecording();
     };
     addAndMakeVisible (recordButton);
+
+    displayButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+    displayButton.onClick = [this] { showDisplaySettings(); };
+    addAndMakeVisible (displayButton);
 
     midiLearnButton.setClickingTogglesState (true);
     midiLearnButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
@@ -2244,6 +2350,69 @@ void MainComponent::refreshAudioDevices()
     audioDeviceBox.setSelectedId (selected, juce::dontSendNotification);
 }
 
+void MainComponent::showDisplaySettings()
+{
+    auto panel = std::make_unique<DisplayPanel> (displayStyle, displayScheme, displayZoom, displayGrid,
+                                                 [this] (int style, int scheme, double zoom, bool grid)
+                                                 {
+                                                     displayStyle = style;
+                                                     displayScheme = scheme;
+                                                     displayZoom = zoom;
+                                                     displayGrid = grid;
+                                                     applyDisplaySettings();
+                                                     saveDisplaySettings();
+                                                 });
+
+    juce::CallOutBox::launchAsynchronously (std::move (panel),
+                                            displayButton.getScreenBounds(), nullptr);
+}
+
+void MainComponent::applyDisplaySettings()
+{
+    for (auto* deck : { deckA.get(), deckB.get() })
+    {
+        deck->setWaveformStyle (displayStyle);
+        deck->setWaveformScheme (displayScheme);
+        deck->setGridVisible (displayGrid);
+        deck->setWaveformZoom (displayZoom);
+    }
+}
+
+void MainComponent::loadDisplaySettings()
+{
+    const auto file = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                          .getChildFile ("Blendy").getChildFile ("display.json");
+
+    if (! file.existsAsFile())
+        return;
+
+    const auto parsed = juce::JSON::parse (file.loadFileAsString());
+    auto* object = parsed.getDynamicObject();
+
+    if (object == nullptr)
+        return;
+
+    displayStyle = juce::jlimit (0, 1, static_cast<int> (object->getProperty ("style")));
+    displayScheme = juce::jlimit (0, 2, static_cast<int> (object->getProperty ("scheme")));
+    displayZoom = juce::jlimit (2.0, 30.0, static_cast<double> (object->getProperty ("zoom")));
+    displayGrid = static_cast<bool> (object->getProperty ("grid"));
+}
+
+void MainComponent::saveDisplaySettings()
+{
+    const auto folder = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                            .getChildFile ("Blendy");
+    folder.createDirectory();
+
+    auto* object = new juce::DynamicObject();
+    object->setProperty ("style", displayStyle);
+    object->setProperty ("scheme", displayScheme);
+    object->setProperty ("zoom", displayZoom);
+    object->setProperty ("grid", displayGrid);
+
+    folder.getChildFile ("display.json").replaceWithText (juce::JSON::toString (juce::var (object), true));
+}
+
 void MainComponent::setStatus (const juce::String& message, bool isError)
 {
     // The device format rides on every status line, so the audio state is visible
@@ -2458,6 +2627,9 @@ void MainComponent::resized()
     top.removeFromLeft (metrics::space2);
     midiTargetBox.setBounds (top.removeFromLeft (juce::jmin (196, top.getWidth())).withSizeKeepingCentre (
                                  juce::jmin (196, top.getWidth()), 22));
+    top.removeFromLeft (metrics::space2);
+    displayButton.setBounds (top.removeFromLeft (juce::jmin (92, top.getWidth())).withSizeKeepingCentre (
+                                 juce::jmin (92, top.getWidth()), 22));
     masterBpmLabel.setBounds (top.removeFromRight (120).withSizeKeepingCentre (120, 28));
 
     auto status = bounds.removeFromBottom (metrics::statusBar).reduced (metrics::space4, 0);

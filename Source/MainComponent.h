@@ -152,6 +152,11 @@ private:
     void openAudioDevice (const juce::String& preferredName);
     void refreshAudioDevices();
 
+    void showDisplaySettings();
+    void applyDisplaySettings();
+    void loadDisplaySettings();
+    void saveDisplaySettings();
+
     void updateTransitionUi();
 
     class LoadJob;
@@ -234,6 +239,7 @@ private:
     juce::TextButton midiLearnButton { "MIDI LEARN" };
     juce::ComboBox midiTargetBox;
     juce::ComboBox audioDeviceBox;
+    juce::TextButton displayButton { "DISPLAY" };
     MidiMapping midiMapping;
     juce::File midiFile;
     bool midiLearnArmed = false;
@@ -249,6 +255,13 @@ private:
     std::unique_ptr<LoadJob> loadJobB;
 
     juce::String deviceDescription;
+
+    // Display settings: what the waveform looks like. Persisted with the app data,
+    // so a DJ's choice survives a restart.
+    int displayStyle = 0;
+    int displayScheme = 0;
+    double displayZoom = 8.0;
+    bool displayGrid = true;
     juce::String deviceFormat;
     int currentTransitionBeats = 8;
     bool deviceOpen = false;

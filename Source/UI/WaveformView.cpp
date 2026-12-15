@@ -76,6 +76,24 @@ void WaveformView::setZoomSeconds (double seconds)
     repaint();
 }
 
+void WaveformView::setWaveformStyle (int style)
+{
+    waveformStyle = juce::jlimit (0, 1, style);
+    repaint();
+}
+
+void WaveformView::setColourScheme (int scheme)
+{
+    colourScheme = juce::jlimit (0, 2, scheme);
+    repaint();
+}
+
+void WaveformView::setGridVisible (bool visible)
+{
+    gridVisible = visible;
+    repaint();
+}
+
 void WaveformView::setEmptyMessage (const juce::String& message)
 {
     emptyMessage = message;
@@ -173,15 +191,31 @@ void WaveformView::paint (juce::Graphics& g)
         juce::Colour colour;
     };
 
+    // Three presets, each with a low, mid and high colour. The first is the default
+    // ember: bass warm, highs cold, which reads at a glance on a dark faceplate.
+    struct Scheme
+    {
+        juce::Colour low, mid, high;
+    };
+
+    static const Scheme schemes[3] = {
+        { juce::Colour (0xffe8552f), juce::Colour (0xffe8b02f), juce::Colour (0xff5fc8e8) },
+        { juce::Colour (0xff3f7bff), juce::Colour (0xff41d6c3), juce::Colour (0xffd9f2ff) },
+        { juce::Colour (0xffe8ebef), juce::Colour (0xffa9b1bb), juce::Colour (0xff6f7782) }
+    };
+
+    const auto& scheme = schemes[juce::jlimit (0, 2, colourScheme)];
+
     // Drawn back to front: the highs sit furthest out, the bass sits at the centre,
     // so the shape reads as a frequency stack rather than one flat colour.
     std::array<Band, 3> bandArray {{
-        { bandHigh.get(), juce::Colour (0xff5fc8e8) },   // high, behind
-        { bandMid.get(),  juce::Colour (0xffe8b02f) },   // mid
-        { bandLow.get(),  juce::Colour (0xffe8552f) }    // low, in front
+        { bandHigh.get(), scheme.high },   // high, behind
+        { bandMid.get(),  scheme.mid },    // mid
+        { bandLow.get(),  scheme.low }     // low, in front
     }};
 
-    const bool haveBands = bandLow != nullptr && bandMid != nullptr && bandHigh != nullptr
+    const bool haveBands = waveformStyle == 0
+                           && bandLow != nullptr && bandMid != nullptr && bandHigh != nullptr
                            && bandLow->size() == bandMid->size() && bandLow->size() == bandHigh->size();
     const std::array<Band, 3>* bands = haveBands ? &bandArray : nullptr;
 
@@ -264,7 +298,7 @@ void WaveformView::paint (juce::Graphics& g)
 
         // The grid goes on top of the waveform: drawn underneath it, the peaks cover
         // it completely, which is why the beatgrid could not be seen.
-        if (bpm > 0.0)
+        if (bpm > 0.0 && gridVisible)
         {
             const double beatSeconds = 60.0 / bpm;
             const int firstIndex = static_cast<int> (std::floor ((start - firstBeat) / beatSeconds));

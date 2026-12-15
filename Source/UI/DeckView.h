@@ -51,6 +51,12 @@ public:
     /** Presses PLAY the way a mouse does. A harness that sets the transport
         directly never touches the button, which is how a dead button shipped. */
     void clickPlay() { playButton.triggerClick(); }
+
+    // Display settings, applied to this deck's waveform.
+    void setWaveformStyle (int style) { waveform.setWaveformStyle (style); }
+    void setWaveformScheme (int scheme) { waveform.setColourScheme (scheme); }
+    void setGridVisible (bool visible) { waveform.setGridVisible (visible); }
+    void setWaveformZoom (double seconds) { waveform.setZoomSeconds (seconds); }
     void setRate (double rate);
     void setSyncEnabled (bool canSync);
     void setCueState (const std::array<double, Deck::numCuePoints>& cues);

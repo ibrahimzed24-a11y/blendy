@@ -281,8 +281,31 @@ void WaveformView::paint (juce::Graphics& g)
 
                 const float x = window.getX() + window.getWidth() * static_cast<float> ((t - start) / (end - start));
                 const bool downbeat = (beat % 4) == 0;
-                g.setColour (downbeat ? colour::waveGridDownbeat.withAlpha (0.7f) : colour::waveGrid.withAlpha (0.35f));
-                g.fillRect (juce::Rectangle<float> (x, window.getY(), downbeat ? 1.5f : 1.0f, window.getHeight()));
+
+                // Bars are what a DJ counts in, so they carry the weight: a solid
+                // line, with the beats between them faint enough to read the groove
+                // through. Every other bar is shaded, so four bars are countable at a
+                // glance without counting lines.
+                if (downbeat)
+                {
+                    const int bar = beat / 4;
+
+                    if ((bar % 2) != 0)
+                    {
+                        const float barWidth = window.getWidth()
+                                               * static_cast<float> ((4.0 * beatSeconds) / (end - start));
+                        g.setColour (colour::textPrimary.withAlpha (0.025f));
+                        g.fillRect (juce::Rectangle<float> (x, window.getY(), barWidth, window.getHeight()));
+                    }
+
+                    g.setColour (colour::waveGridDownbeat.withAlpha (0.85f));
+                    g.fillRect (juce::Rectangle<float> (x, window.getY(), 1.5f, window.getHeight()));
+                }
+                else
+                {
+                    g.setColour (colour::waveGrid.withAlpha (0.22f));
+                    g.fillRect (juce::Rectangle<float> (x, window.getY(), 1.0f, window.getHeight()));
+                }
             }
         }
 

@@ -520,7 +520,7 @@ int main (int argc, char** argv)
             const int maxBlocks = static_cast<int> (2.5 * engineRate / blockSize);
             int blocks = 0;
 
-            while (blocks < maxBlocks && engineToUse.getTransitionState() == TransitionState::idle)
+            while (blocks < maxBlocks && engineToUse.getTransitionState() == MixEngine::TransitionState::idle)
             {
                 engineToUse.render (master, cue, blockSize);
                 ++blocks;
@@ -528,7 +528,7 @@ int main (int argc, char** argv)
 
             const double actual = static_cast<double> (engineToUse.getTransitionStartSample());
             const double errorSamples = actual - expected;
-            const bool started = engineToUse.getTransitionState() != TransitionState::idle;
+            const bool started = engineToUse.getTransitionState() != MixEngine::TransitionState::idle;
 
             // How far the deck's own position has drifted from wall-clock x rate by
             // the time the press lands. Zero is what a locked grid needs.

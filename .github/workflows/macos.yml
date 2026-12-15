@@ -59,6 +59,12 @@ jobs:
           "$SELFTEST" --reverb | tee reverb.json
           "$SELFTEST" --tap | tee tap.json
 
+      - name: Armed timing (target beat latched, rate 1.000 and tempo-matched)
+        run: |
+          # The test is the gate: every case must start within 128 samples of the
+          # beat it armed for, at rate 1.000 and at the two rates SYNC produces.
+          "$SELFTEST" --armed | tee armed.json
+
       - name: Report the binary's architectures
         run: |
           lipo -info "$APP/Contents/MacOS/Blendy"

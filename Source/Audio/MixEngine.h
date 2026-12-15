@@ -156,7 +156,8 @@ private:
     void beginTransition (juce::int64 sampleIndex) noexcept;
     void finishTransition() noexcept;
     int chooseMasterDeck() const noexcept;
-    double samplesUntilNextBeat() const noexcept;
+    double nextBeatFor (int deckIndex) const noexcept;
+    double samplesUntilBeat (int deckIndex, double targetBeat) const noexcept;
     void renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer<float>* cue,
                       int offset, int numSamples) noexcept;
 
@@ -211,6 +212,8 @@ private:
     int outgoing = -1;
     int armedWaitSamples = 0;
     bool armedStallReported = false;
+    int armedMaster = -1;
+    double armedTargetBeat = 0.0;
     int incoming = -1;
     juce::int64 renderedSamples = 0;
     int elapsedSamples = 0;

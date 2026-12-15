@@ -232,21 +232,39 @@ int MixEngine::chooseMasterDeck() const noexcept
     return candidate;
 }
 
-double MixEngine::samplesUntilNextBeat() const noexcept
+double MixEngine::nextBeatFor (int deckIndex) const noexcept
 {
-    const int master = chooseMasterDeck();
-    const auto& deckRef = decks[static_cast<size_t> (master)];
+    const auto& deckRef = decks[static_cast<size_t> (deckIndex)];
 
     const double bpm = deckRef.getBpm();
-    if (bpm <= 0.0 || ! deckRef.isPlaying())
+
+    if (bpm <= 0.0 || ! deckRef.hasTrack())
         return 0.0;
 
     const double beatSeconds = 60.0 / bpm;
     const double beat = (deckRef.getPositionSeconds() - deckRef.getFirstBeatSeconds()) / beatSeconds;
-    const double nextBeat = std::floor (beat) + 1.0;
-    const double deltaBeats = std::max (0.0, nextBeat - beat);
 
-    return deltaBeats * beatSeconds * sampleRate;
+    return std::floor (beat) + 1.0;
+}
+
+double MixEngine::samplesUntilBeat (int deckIndex, double targetBeat) const noexcept
+{
+    const auto& deckRef = decks[static_cast<size_t> (deckIndex)];
+
+    const double bpm = deckRef.getBpm();
+
+    if (bpm <= 0.0 || ! deckRef.hasTrack())
+        return 0.0;
+
+    const double beatSeconds = 60.0 / bpm;
+    const double beat = (deckRef.getPositionSeconds() - deckRef.getFirstBeatSeconds()) / beatSeconds;
+    const double rate = deckRef.getRate() > 0.0 ? deckRef.getRate() : 1.0;
+
+    // The read position advances by rate x the output samples, so the samples left
+    // before the target beat are the beat time divided by the rate. Without that
+    // division a stretched deck steps over the beat in a single chunk and the wait
+    // never resolves, which is what made the armed transition start on a timeout.
+    return (targetBeat - beat) * beatSeconds * sampleRate / rate;
 }
 
 void MixEngine::beginTransition (juce::int64 sampleIndex) noexcept
@@ -454,6 +472,8 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
         state = TransitionState::armed;
         armedWaitSamples = 0;
         armedStallReported = false;
+        armedMaster = -1;
+        armedTargetBeat = 0.0;
         stateAtomic.store (state, std::memory_order_relaxed);
     }
 
@@ -466,44 +486,69 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
 
         if (state == TransitionState::armed)
         {
-            const double samplesToBeat = samplesUntilNextBeat();
+            // The target beat is latched once, when the press arms the rack, and the
+            // wait is measured against that fixed target. A target recomputed every
+            // block recedes as the deck steps past it, so the crossing never happens
+            // and the rack starts on the one-second timeout instead of on a beat.
+            const int master = chooseMasterDeck();
+
+            if (master != armedMaster)
+            {
+                armedMaster = master;
+                armedTargetBeat = nextBeatFor (master);
+            }
+
+            const double samplesToBeat = samplesUntilBeat (armedMaster, armedTargetBeat);
+
+            const auto& masterDeck = decks[static_cast<size_t> (armedMaster)];
+            const double masterRate = masterDeck.getRate() > 0.0 ? masterDeck.getRate() : 1.0;
+            const double beatSamples = masterDeck.getBpm() > 0.0
+                                           ? 60.0 / masterDeck.getBpm() * sampleRate / masterRate
+                                           : static_cast<double> (sampleRate);
+
+            // The wait has to allow at least two beats, or a slow track times out
+            // before its own beat arrives and the fallback becomes the normal path.
+            const int waitLimit = static_cast<int> (std::max (static_cast<double> (sampleRate),
+                                                              2.0 * beatSamples));
+
+            chunk = juce::jlimit (1, remaining, static_cast<int> (std::floor (samplesToBeat)));
             armedWaitSamples += chunk;
 
-            // A press has to lead to a transition. If the wait for the next beat has
-            // not resolved within a second, the rack starts anyway: a transition that
-            // never starts is worse than one that starts a fraction off the beat.
-            const bool waitedTooLong = armedWaitSamples > static_cast<int> (sampleRate);
+            // A press has to lead to a transition. If the wait for the target beat
+            // has not resolved within the limit, the rack starts anyway: a transition
+            // that never starts is worse than one that starts a fraction off the beat.
+            const bool waitedTooLong = armedWaitSamples > waitLimit;
 
             if (samplesToBeat <= 1.0 || waitedTooLong)
             {
-                // A stall here means the wait for the next beat never resolved. The
+                // A stall here means the wait for the target beat never resolved. The
                 // transition starts anyway, and the numbers behind the stall are
                 // printed once so the cause can be found rather than covered up.
                 if (waitedTooLong && ! armedStallReported)
                 {
                     armedStallReported = true;
 
-                    const int master = chooseMasterDeck();
-                    const auto& masterDeck = decks[static_cast<size_t> (master)];
+                    const double stallBeatSeconds = masterDeck.getBpm() > 0.0
+                                                        ? 60.0 / masterDeck.getBpm() : 0.0;
+                    const double stallBeat = stallBeatSeconds > 0.0
+                                                 ? (masterDeck.getPositionSeconds()
+                                                    - masterDeck.getFirstBeatSeconds()) / stallBeatSeconds
+                                                 : 0.0;
 
                     std::printf ("{\"armedStall\": {\"master\": %d, \"bpm\": %.2f, \"pos\": %.3f, "
                                  "\"firstBeat\": %.3f, \"playing\": %s, \"rate\": %.3f, \"crossfader\": %.3f, "
-                                 "\"samplesToBeat\": %.1f, \"waited\": %d}}\n",
-                                 master, masterDeck.getBpm(), masterDeck.getPositionSeconds(),
+                                 "\"beat\": %.3f, \"targetBeat\": %.3f, \"samplesToBeat\": %.1f, \"waited\": %d}}\n",
+                                 armedMaster, masterDeck.getBpm(), masterDeck.getPositionSeconds(),
                                  masterDeck.getFirstBeatSeconds(),
                                  masterDeck.isPlaying() ? "true" : "false",
                                  masterDeck.getRate(),
                                  crossfader.load (std::memory_order_relaxed),
-                                 samplesToBeat, armedWaitSamples);
+                                 stallBeat, armedTargetBeat, samplesToBeat, armedWaitSamples);
                 }
 
                 armedWaitSamples = 0;
+                armedMaster = -1;
                 beginTransition (renderedSamples);
-            }
-            else
-            {
-                chunk = static_cast<int> (juce::jmin (static_cast<double> (remaining), std::floor (samplesToBeat)));
-                chunk = std::max (1, chunk);
             }
         }
 

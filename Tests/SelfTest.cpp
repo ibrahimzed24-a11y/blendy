@@ -50,6 +50,7 @@ struct Options
     bool echo = false;
     bool reverb = false;
     bool tap = false;
+    bool armed = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -86,6 +87,8 @@ Options parseOptions (int argc, char** argv)
             options.reverb = true;
         else if (arg == "--tap")
             options.tap = true;
+        else if (arg == "--armed")
+            options.armed = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -448,6 +451,108 @@ int main (int argc, char** argv)
                      passed ? "true" : "false");
 
         return passed ? 0 : 1;
+    }
+
+    // Armed timing: a transition must start on the beat it armed for, with a
+    // stretched deck as well as an unstretched one. The rack latches the target
+    // beat when the press arms it; this measures the sample it actually started
+    // on against that beat, so a start on the one-second timeout cannot pass.
+    if (options.armed)
+    {
+        auto materialA = makeSyntheticTrack (124.0, 9, true, 24.0, engineRate);
+        auto materialB = makeSyntheticTrack (128.0, 0, false, 24.0, engineRate);
+
+        struct ArmedCase { double rate; double armAtSeconds; };
+
+        // Two arm points and three rates: unity, and the two the sync button
+        // produces for a 124/128 pair. 4.72 s is just before a beat boundary.
+        const ArmedCase cases[] = { { 1.0000, 3.10 }, { 1.0322, 3.10 }, { 0.9690, 3.10 },
+                                    { 1.0322, 4.72 }, { 1.0000, 4.72 } };
+
+        const int numCases = static_cast<int> (sizeof (cases) / sizeof (cases[0]));
+        bool allPassed = true;
+
+        for (const auto& testCase : cases)
+        {
+            MixEngine engineToUse;
+            engineToUse.prepare (engineRate, blockSize);
+
+            auto loadInto = [&] (int index, juce::AudioBuffer<float>& material, double bpm)
+            {
+                auto loaded = std::make_shared<Deck::LoadedTrack>();
+                loaded->audio = std::make_shared<juce::AudioBuffer<float>> (material);
+                loaded->info.bpm = bpm;
+                loaded->info.sampleRate = engineRate;
+                loaded->info.durationSeconds = 24.0;
+                loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+                loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+                engineToUse.deck (index).setTrack (loaded);
+            };
+
+            loadInto (0, materialA, 124.0);
+            loadInto (1, materialB, 128.0);
+
+            engineToUse.setCrossfader (0.0f);
+            engineToUse.deck (0).setRate (testCase.rate);
+            engineToUse.deck (0).setPlaying (true);
+
+            juce::AudioBuffer<float> master (2, blockSize);
+            juce::AudioBuffer<float> cue (2, blockSize);
+
+            const int blocksToArm = static_cast<int> (testCase.armAtSeconds * engineRate / blockSize);
+
+            for (int i = 0; i < blocksToArm; ++i)
+                engineToUse.render (master, cue, blockSize);
+
+            const double bpm = engineToUse.deck (0).getBpm();
+            const double beatSeconds = bpm > 0.0 ? 60.0 / bpm : 0.0;
+            const double armPosition = engineToUse.deck (0).getPositionSeconds();
+            const double armBeat = beatSeconds > 0.0
+                                       ? (armPosition - engineToUse.deck (0).getFirstBeatSeconds()) / beatSeconds
+                                       : 0.0;
+            const double targetBeat = std::floor (armBeat) + 1.0;
+            const juce::int64 armSample = engineToUse.getRenderedSamples();
+            const double expected = static_cast<double> (armSample)
+                                    + (targetBeat - armBeat) * beatSeconds * engineRate / testCase.rate;
+
+            engineToUse.startTransition();
+
+            const int maxBlocks = static_cast<int> (2.5 * engineRate / blockSize);
+            int blocks = 0;
+
+            while (blocks < maxBlocks && engineToUse.getTransitionState() == TransitionState::idle)
+            {
+                engineToUse.render (master, cue, blockSize);
+                ++blocks;
+            }
+
+            const double actual = static_cast<double> (engineToUse.getTransitionStartSample());
+            const double errorSamples = actual - expected;
+            const bool started = engineToUse.getTransitionState() != TransitionState::idle;
+
+            // How far the deck's own position has drifted from wall-clock x rate by
+            // the time the press lands. Zero is what a locked grid needs.
+            const double positionDrift = armPosition - testCase.armAtSeconds * testCase.rate;
+
+            // 128 samples is 2.7 ms at 48 kHz, about 1/175 of a beat. The timeout
+            // fallback is 48000 samples late, so it cannot pass this.
+            const bool passed = started && std::abs (errorSamples) <= 128.0;
+
+            allPassed = allPassed && passed;
+
+            std::printf ("{\"armed\": {\"rate\": %.4f, \"armSeconds\": %.2f, \"armBeat\": %.3f, "
+                         "\"targetBeat\": %.0f, \"expectedSample\": %.0f, \"actualSample\": %.0f, "
+                         "\"errorSamples\": %.1f, \"positionDriftSeconds\": %.4f, "
+                         "\"started\": %s, \"passed\": %s}}\n",
+                         testCase.rate, testCase.armAtSeconds, armBeat, targetBeat,
+                         expected, actual, errorSamples, positionDrift,
+                         started ? "true" : "false", passed ? "true" : "false");
+        }
+
+        std::printf ("{\"armedSummary\": {\"cases\": %d, \"passed\": %s}}\n",
+                     numCases, allPassed ? "true" : "false");
+
+        return allPassed ? 0 : 1;
     }
 
     // Tap tempo: the number a person taps out has to come back as a tempo, and one

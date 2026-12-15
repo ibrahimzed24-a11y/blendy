@@ -24,6 +24,14 @@ namespace blendy
 class TrackAnalyzer
 {
 public:
+    /** A labelled stretch of the track, in bars from the first downbeat. */
+    struct Section
+    {
+        juce::String name;
+        int startBar = 0;
+        int barCount = 0;
+    };
+
     struct Result
     {
         double bpm = 0.0;
@@ -32,6 +40,13 @@ public:
         KeySignature key;
         double analysisSeconds = 0.0;
         int framesAnalysed = 0;
+
+        /** Which beat of the bar carries the downbeat, 0-3. Bar 1 starts at
+            firstBeatSeconds + barPhaseBeats x one beat. */
+        int barPhaseBeats = 0;
+
+        /** Labelled sections in bar order. Empty when the track is too short. */
+        std::vector<Section> sections;
     };
 
     /** Analyses a decoded track. Safe to call off the message thread. */

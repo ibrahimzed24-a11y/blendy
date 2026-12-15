@@ -399,6 +399,64 @@ KeySignature detectKey (const std::vector<float>& chroma)
 
 } // namespace
 
+
+namespace
+{
+
+/** What one beat looks like: its low band (kick and bass), its level, and its top
+    end. The bar phase and the section labels are both read off these. */
+struct BeatFeature
+{
+    double low = 0.0;
+    double rms = 0.0;
+    double high = 0.0;
+};
+
+std::vector<BeatFeature> beatFeatures (const juce::AudioBuffer<float>& audio, double sampleRate,
+                                       double firstBeatSeconds, double beatSeconds, int numBeats)
+{
+    std::vector<BeatFeature> out (static_cast<size_t> (juce::jmax (0, numBeats)));
+
+    const int numSamples = audio.getNumSamples();
+    const int window = juce::jmax (1, static_cast<int> (0.06 * sampleRate));
+    const double lowCoeff = std::exp (-2.0 * juce::MathConstants<double>::pi * 120.0 / sampleRate);
+
+    const float* left = audio.getReadPointer (0);
+    const float* right = audio.getNumChannels() > 1 ? audio.getReadPointer (1) : left;
+
+    for (int beat = 0; beat < numBeats; ++beat)
+    {
+        const int start = static_cast<int> ((firstBeatSeconds + beat * beatSeconds) * sampleRate);
+
+        if (start < 0 || start >= numSamples)
+            continue;
+
+        const int end = juce::jmin (numSamples, start + window);
+
+        double lowState = 0.0, lowSum = 0.0, sum = 0.0, highSum = 0.0;
+        float previous = 0.0f;
+
+        for (int i = start; i < end; ++i)
+        {
+            const float x = 0.5f * (left[i] + right[i]);
+            lowState = lowCoeff * lowState + (1.0 - lowCoeff) * x;
+            const double high = x - previous;
+            previous = x;
+
+            lowSum += lowState * lowState;
+            highSum += high * high;
+            sum += static_cast<double> (x) * x;
+        }
+
+        const double count = juce::jmax (1, end - start);
+        out[static_cast<size_t> (beat)] = { lowSum / count, std::sqrt (sum / count), highSum / count };
+    }
+
+    return out;
+}
+
+} // namespace
+
 TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& audio, double sampleRate)
 {
     const double started = juce::Time::getMillisecondCounterHiRes() / 1000.0;
@@ -492,6 +550,100 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
     result.bpm = refinedBpm;
     result.bpmConfidence = juce::jlimit (0.0, 1.0, bestAcf);
     result.firstBeatSeconds = (bestPhase * hopSize) / sampleRate;
+
+    // Bars and sections. Everything the interface draws on the waveform comes from
+    // this: the bar phase decides where bar 1 is, and the sections are four-bar
+    // blocks labelled by how loud they are relative to the rest of the track.
+    const double beatSeconds = 60.0 / refinedBpm;
+    const double durationSeconds = static_cast<double> (audio.getNumSamples()) / sampleRate;
+    const int numBeats = static_cast<int> (std::floor ((durationSeconds - result.firstBeatSeconds) / beatSeconds));
+
+    if (numBeats >= 16)
+    {
+        const auto features = beatFeatures (audio, sampleRate, result.firstBeatSeconds, beatSeconds, numBeats);
+
+        double phaseScore[4] = { 0.0, 0.0, 0.0, 0.0 };
+
+        for (int beat = 0; beat < numBeats; ++beat)
+            phaseScore[beat % 4] += features[static_cast<size_t> (beat)].low;
+
+        int phase = 0;
+
+        for (int candidate = 1; candidate < 4; ++candidate)
+            if (phaseScore[candidate] > phaseScore[phase])
+                phase = candidate;
+
+        result.barPhaseBeats = phase;
+
+        const int barsPerBlock = 4;
+        const int blockBeats = barsPerBlock * 4;
+        std::vector<double> energy;
+
+        for (int beat = phase; beat + blockBeats <= numBeats; beat += blockBeats)
+        {
+            double sum = 0.0;
+
+            for (int i = 0; i < blockBeats; ++i)
+                sum += features[static_cast<size_t> (beat + i)].rms;
+
+            energy.push_back (sum / blockBeats);
+        }
+
+        if (energy.size() >= 4)
+        {
+            std::vector<double> sorted = energy;
+            std::sort (sorted.begin(), sorted.end());
+            const double median = sorted[sorted.size() / 2];
+
+            size_t peakIndex = 0;
+            double peak = -1.0;
+
+            for (size_t i = 0; i < energy.size(); ++i)
+                if (energy[i] > peak)
+                {
+                    peak = energy[i];
+                    peakIndex = i;
+                }
+
+            std::vector<juce::String> labels (energy.size());
+
+            for (size_t i = 0; i < energy.size(); ++i)
+            {
+                const bool quiet = energy[i] < median * 0.85;
+                const bool loud = energy[i] > median * 1.15;
+                const bool rising = i > 0 && energy[i] > energy[i - 1];
+
+                if (i == peakIndex)
+                    labels[i] = "Drop";
+                else if (i < peakIndex && rising && energy[i] > median)
+                    labels[i] = "Build";
+                else if (quiet && i < peakIndex)
+                    labels[i] = "Intro";
+                else if (quiet && i > peakIndex)
+                    labels[i] = "Outro";
+                else if (quiet)
+                    labels[i] = "Break";
+                else if (loud)
+                    labels[i] = "Groove";
+                else
+                    labels[i] = "Groove";
+            }
+
+            for (size_t i = 0; i < labels.size(); )
+            {
+                size_t j = i;
+
+                while (j + 1 < labels.size() && labels[j + 1] == labels[i])
+                    ++j;
+
+                result.sections.push_back ({ labels[i],
+                                             static_cast<int> (i) * barsPerBlock,
+                                             static_cast<int> (j - i + 1) * barsPerBlock });
+                i = j + 1;
+            }
+        }
+    }
+
     result.analysisSeconds = juce::Time::getMillisecondCounterHiRes() / 1000.0 - started;
 
     return result;

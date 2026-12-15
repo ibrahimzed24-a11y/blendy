@@ -43,6 +43,18 @@ void WaveformView::setTiming (double newBpm, double firstBeatSeconds, double dur
     repaint();
 }
 
+void WaveformView::setBarPhase (int beats)
+{
+    barPhase = juce::jlimit (0, 3, beats);
+    repaint();
+}
+
+void WaveformView::setSections (std::shared_ptr<const std::vector<SectionMark>> newSections)
+{
+    sections = std::move (newSections);
+    repaint();
+}
+
 void WaveformView::setPositionProvider (std::function<double()> provider)
 {
     positionProvider = std::move (provider);
@@ -314,7 +326,8 @@ void WaveformView::paint (juce::Graphics& g)
                     continue;
 
                 const float x = window.getX() + window.getWidth() * static_cast<float> ((t - start) / (end - start));
-                const bool downbeat = (beat % 4) == 0;
+                const int beatInBar = ((beat - barPhase) % 4 + 4) % 4;
+                const bool downbeat = beatInBar == 0;
 
                 // Bars are what a DJ counts in, so they carry the weight: a solid
                 // line, with the beats between them faint enough to read the groove
@@ -322,7 +335,7 @@ void WaveformView::paint (juce::Graphics& g)
                 // glance without counting lines.
                 if (downbeat)
                 {
-                    const int bar = beat / 4;
+                    const int bar = (beat - barPhase) / 4;
 
                     if ((bar % 2) != 0)
                     {
@@ -336,6 +349,17 @@ void WaveformView::paint (juce::Graphics& g)
                     // playhead stays the brightest mark in the well.
                     g.setColour (colour::waveGridDownbeat.withAlpha (0.45f));
                     g.fillRect (juce::Rectangle<float> (x, window.getY(), 1.0f, window.getHeight()));
+
+                    // The bar number, the way a DJ counts: printed at the bar line,
+                    // small enough not to fight the waveform.
+                    if (window.getWidth() > 120.0f)
+                    {
+                        g.setColour (colour::textSecondary.withAlpha (0.85f));
+                        g.setFont (juce::Font (juce::FontOptions (9.0f)));
+                        g.drawText (juce::String (bar + 1),
+                                    juce::Rectangle<float> (x + 2.0f, window.getY() + 1.0f, 26.0f, 11.0f),
+                                    juce::Justification::centredLeft, false);
+                    }
                 }
                 else
                 {
@@ -373,6 +397,48 @@ void WaveformView::paint (juce::Graphics& g)
         g.fillRect (juce::Rectangle<float> (inner.getX(), strip.getY() - stripGap * 0.5f, inner.getWidth(), 1.0f));
 
         drawPeaks (strip, 0.0, duration);
+
+        // Named, coloured section bands across the whole track: where the intro
+        // ends, where the drop lands, and how many bars each stretch runs for.
+        if (sections != nullptr && bpm > 0.0 && duration > 0.0 && strip.getWidth() > 120.0f)
+        {
+            const double beatSeconds = 60.0 / bpm;
+            const double barSeconds = 4.0 * beatSeconds;
+
+            for (const auto& section : *sections)
+            {
+                const double from = firstBeat + (barPhase + section.startBar * 4) * beatSeconds;
+                const double to = from + section.barCount * barSeconds;
+
+                if (to <= 0.0 || from >= duration)
+                    continue;
+
+                const float x1 = strip.getX() + strip.getWidth() * static_cast<float> (juce::jmax (0.0, from) / duration);
+                const float x2 = strip.getX() + strip.getWidth() * static_cast<float> (juce::jmin (duration, to) / duration);
+                const float width = juce::jmax (1.0f, x2 - x1);
+
+                juce::Colour band (0xff3a6ea5);
+
+                if (section.name == "Intro")       band = juce::Colour (0xff2f6f9f);
+                else if (section.name == "Build")  band = juce::Colour (0xffb06a2c);
+                else if (section.name == "Groove") band = juce::Colour (0xff2f8f7a);
+                else if (section.name == "Drop")   band = juce::Colour (0xff8a4fb0);
+                else if (section.name == "Break")  band = juce::Colour (0xff4a5568);
+                else if (section.name == "Outro")  band = juce::Colour (0xff3f5f7f);
+
+                g.setColour (band.withAlpha (0.55f));
+                g.fillRect (juce::Rectangle<float> (x1, strip.getY(), width, 4.0f));
+
+                if (width > 46.0f)
+                {
+                    g.setColour (colour::textPrimary.withAlpha (0.9f));
+                    g.setFont (juce::Font (juce::FontOptions (9.0f)));
+                    g.drawText (section.name + " " + juce::String (section.barCount),
+                                juce::Rectangle<float> (x1 + 3.0f, strip.getY() + 4.0f, width - 4.0f, strip.getHeight() - 4.0f),
+                                juce::Justification::centredLeft, false);
+                }
+            }
+        }
 
         if (loopActive && loopEnd > loopStart)
         {

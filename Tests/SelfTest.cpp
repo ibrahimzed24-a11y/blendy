@@ -51,6 +51,7 @@ struct Options
     bool reverb = false;
     bool tap = false;
     bool armed = false;
+    bool structure = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -89,6 +90,8 @@ Options parseOptions (int argc, char** argv)
             options.tap = true;
         else if (arg == "--armed")
             options.armed = true;
+        else if (arg == "--structure")
+            options.structure = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -449,6 +452,94 @@ int main (int argc, char** argv)
                      reordered ? "true" : "false", removed ? "true" : "false",
                      markerUsed ? "true" : "false", markerByPath ? "true" : "false",
                      passed ? "true" : "false");
+
+        return passed ? 0 : 1;
+    }
+
+    // Bars and sections: the bar phase has to be found from the low band, not
+    // assumed to be the first beat, and the section labels have to follow the level.
+    if (options.structure)
+    {
+        const double structureBpm = 124.0;
+        const double structureSeconds = 100.0;
+        const auto base = makeSyntheticTrack (structureBpm, 9, true, structureSeconds, engineRate);
+
+        auto addThump = [] (juce::AudioBuffer<float>& buffer, double bpm, int phase, double seconds)
+        {
+            const double beatSeconds = 60.0 / bpm;
+            const int numBeats = static_cast<int> (seconds / beatSeconds);
+
+            for (int beat = phase; beat < numBeats; beat += 4)
+            {
+                const int start = static_cast<int> (beat * beatSeconds * engineRate);
+                const int length = static_cast<int> (0.12 * engineRate);
+
+                for (int i = 0; i < length && start + i < buffer.getNumSamples(); ++i)
+                {
+                    const double t = i / engineRate;
+                    const float sample = static_cast<float> (0.5 * std::exp (-t * 18.0)
+                                                             * std::sin (2.0 * juce::MathConstants<double>::pi * 55.0 * t));
+                    buffer.addSample (0, start + i, sample);
+                    buffer.addSample (1, start + i, sample);
+                }
+            }
+        };
+
+        bool passed = true;
+
+        for (int expectedPhase = 0; expectedPhase < 2; ++expectedPhase)
+        {
+            auto material = base;
+            addThump (material, structureBpm, expectedPhase, structureSeconds);
+
+            const auto analysis = TrackAnalyzer::analyse (material, engineRate);
+            const bool bpmOk = std::abs (analysis.bpm - structureBpm) < 1.0;
+            const bool phaseOk = analysis.barPhaseBeats == expectedPhase;
+            passed = passed && bpmOk && phaseOk;
+
+            std::printf ("{\"structure\": {\"case\": \"thump on beat %d\", \"bpm\": %.2f, "
+                         "\"barPhase\": %d, \"expectedPhase\": %d, \"sections\": %d, \"passed\": %s}}\n",
+                         expectedPhase, analysis.bpm, analysis.barPhaseBeats, expectedPhase,
+                         static_cast<int> (analysis.sections.size()),
+                         (bpmOk && phaseOk) ? "true" : "false");
+        }
+
+        // A quiet intro and outro with a loud body: the labels have to follow.
+        auto shaped = base;
+        const int shapedSamples = shaped.getNumSamples();
+
+        for (int ch = 0; ch < shaped.getNumChannels(); ++ch)
+        {
+            auto* data = shaped.getWritePointer (ch);
+
+            for (int i = 0; i < shapedSamples; ++i)
+            {
+                const double t = i / engineRate;
+                const double gain = (t < 20.0 || t > 80.0) ? 0.25 : 1.0;
+                data[i] = static_cast<float> (data[i] * gain);
+            }
+        }
+
+        const auto shapedAnalysis = TrackAnalyzer::analyse (shaped, engineRate);
+
+        juce::String names;
+        bool hasDrop = false, hasIntro = false;
+
+        for (const auto& section : shapedAnalysis.sections)
+        {
+            names << section.name << " " << juce::String (section.barCount) << " | ";
+            hasDrop = hasDrop || section.name == "Drop";
+            hasIntro = hasIntro || section.name == "Intro";
+        }
+
+        std::printf ("{\"structure\": {\"case\": \"labels\", \"sections\": \"%s\", "
+                     "\"hasDrop\": %s, \"hasIntro\": %s, \"passed\": %s}}\n",
+                     names.toRawUTF8(), hasDrop ? "true" : "false", hasIntro ? "true" : "false",
+                     (hasDrop && hasIntro) ? "true" : "false");
+
+        passed = passed && hasDrop && hasIntro;
+
+        std::printf ("{\"structureSummary\": {\"passed\": %s}}\n", passed ? "true" : "false");
 
         return passed ? 0 : 1;
     }
@@ -1756,6 +1847,7 @@ int main (int argc, char** argv)
 
                     juce::AudioBuffer<float> setBlockBuffer (2, setBlock);
                     bool armed = false;
+    bool structure = false;
                     int written = 0;
 
                     while (written < setSamples)
@@ -2532,6 +2624,7 @@ int main (int argc, char** argv)
 
     int written = 0;
     bool armed = false;
+    bool structure = false;
     juce::int64 armPositionSamples = 0;
 
     while (written < totalSamples)

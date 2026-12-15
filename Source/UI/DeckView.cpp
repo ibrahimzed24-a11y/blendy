@@ -320,6 +320,8 @@ void DeckView::setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::v
     waveform.setPeaks (std::move (peaksMin), std::move (peaksMax),
                        std::move (bandLow), std::move (bandMid), std::move (bandHigh));
     waveform.setTiming (info.bpm, info.firstBeatSeconds, info.durationSeconds);
+    waveform.setBarPhase (info.barPhaseBeats);
+    waveform.setSections (std::make_shared<const std::vector<SectionMark>> (info.sections));
     playButton.setEnabled (true);
     syncButton.setEnabled (info.bpm > 0.0);
 

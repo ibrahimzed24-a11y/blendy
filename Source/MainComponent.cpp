@@ -206,6 +206,11 @@ public:
         info.bpm = analysis.bpm;
         info.bpmConfidence = analysis.bpmConfidence;
         info.firstBeatSeconds = analysis.firstBeatSeconds;
+        info.barPhaseBeats = analysis.barPhaseBeats;
+
+        for (const auto& section : analysis.sections)
+            info.sections.push_back ({ section.name, section.startBar, section.barCount });
+
         info.key = analysis.key;
         info.durationSeconds = static_cast<double> (lengthSamples) / sampleRate;
         info.sampleRate = sampleRate;

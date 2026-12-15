@@ -65,6 +65,13 @@ jobs:
           # beat it armed for, at rate 1.000 and at the two rates SYNC produces.
           "$SELFTEST" --armed | tee armed.json
 
+      - name: Bars and sections (bar phase and labels)
+        run: |
+          # The bar phase has to be measured from the low band, and the section
+          # labels have to follow the level, so the waveform bands and bar numbers
+          # are drawn from something real.
+          "$SELFTEST" --structure | tee structure.json
+
       - name: Report the binary's architectures
         run: |
           lipo -info "$APP/Contents/MacOS/Blendy"
@@ -75,6 +82,9 @@ jobs:
           "$APP/Contents/MacOS/Blendy" --capture capture-1440x900.png --size 1440x900 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           "$APP/Contents/MacOS/Blendy" --capture capture-1180x800.png --size 1180x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           "$APP/Contents/MacOS/Blendy" --capture capture-library-1440x900.png --tab library --size 1440x900 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
+          # The two sizes the reference is compared at: a laptop window and a phone.
+          "$APP/Contents/MacOS/Blendy" --capture capture-1280x800.png --size 1280x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
+          "$APP/Contents/MacOS/Blendy" --capture capture-390x844.png --size 390x844 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           ls -la capture-*.png
           sips -g pixelWidth -g pixelHeight capture-1440x900.png capture-1180x800.png
 

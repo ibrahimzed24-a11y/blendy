@@ -2,6 +2,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "Model/TrackInfo.h"
+
 #include <array>
 #include <functional>
 #include <memory>
@@ -35,6 +37,12 @@ public:
                    std::shared_ptr<const std::vector<float>> highValues = nullptr);
 
     void setTiming (double bpm, double firstBeatSeconds, double durationSeconds);
+
+    /** Which beat of the bar is the downbeat, and the labelled sections. Bar 1
+        starts at firstBeatSeconds + barPhaseBeats x one beat, and every bar number
+        and section band on screen comes from that. */
+    void setBarPhase (int beats);
+    void setSections (std::shared_ptr<const std::vector<SectionMark>> newSections);
     void setPositionProvider (std::function<double()> provider);
 
     void setCues (const std::array<double, numCueMarkers>& cueSeconds);
@@ -71,6 +79,7 @@ private:
     double windowLength() const;
     void seekFromPoint (juce::Point<float> point);
 
+    std::shared_ptr<const std::vector<SectionMark>> sections;
     std::shared_ptr<const std::vector<float>> peaksMin;
     std::shared_ptr<const std::vector<float>> peaksMax;
     std::shared_ptr<const std::vector<float>> bandLow;
@@ -88,6 +97,7 @@ private:
 
     double bpm = 0.0;
     double firstBeat = 0.0;
+    int barPhase = 0;
     double duration = 0.0;
     double zoomSeconds = 8.0;
     int waveformStyle = 0;

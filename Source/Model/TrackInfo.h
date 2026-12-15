@@ -2,6 +2,8 @@
 
 #include <juce_core/juce_core.h>
 
+#include <vector>
+
 namespace blendy
 {
 
@@ -79,6 +81,14 @@ struct KeySignature
     }
 };
 
+/** One labelled stretch of a track, in bars from the first downbeat. */
+struct SectionMark
+{
+    juce::String name;
+    int startBar = 0;
+    int barCount = 0;
+};
+
 /** Everything Blendy knows about a loaded track. */
 struct TrackInfo
 {
@@ -87,6 +97,8 @@ struct TrackInfo
     double bpm = 0.0;
     double bpmConfidence = 0.0;
     double firstBeatSeconds = 0.0;   // time of the first detected beat
+    int barPhaseBeats = 0;           // which beat of the bar is the downbeat, 0-3
+    std::vector<SectionMark> sections;
     KeySignature key;
     double durationSeconds = 0.0;
     double sampleRate = 0.0;

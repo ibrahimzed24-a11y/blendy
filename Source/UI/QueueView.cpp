@@ -160,7 +160,7 @@ QueueView::QueueView (AutoMixQueue& queueToUse) : queue (queueToUse)
     startButton.setClickingTogglesState (true);
     startButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     startButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
-    startButton.onStateChange = [this]
+    startButton.onClick = [this]
     {
         const bool shouldRun = startButton.getToggleState();
 
@@ -178,7 +178,7 @@ QueueView::QueueView (AutoMixQueue& queueToUse) : queue (queueToUse)
         button->setClickingTogglesState (true);
         button->setRadioGroupId (9100);
         button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-        button->onStateChange = [this, thisBars, button]
+        button->onClick = [this, thisBars, button]
         {
             if (! button->getToggleState())
                 return;

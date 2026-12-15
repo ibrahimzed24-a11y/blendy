@@ -65,11 +65,9 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     };
 
     loadButton.onClick = [this] { if (onLoad != nullptr) onLoad(); };
-    // A button that toggles does not run onClick when its state changes: JUCE flips the
-    // toggle and stops there, so the handler has to hang off the state. Every control
-    // that toggles in this app was wired to onClick, which is why PLAY did nothing on a
-    // real machine while every harness path, setting the transport directly, played fine.
-    playButton.onStateChange = [this] { if (onPlayPause != nullptr) onPlayPause (playButton.getToggleState()); };
+    // JUCE updates the toggle before sending the click notification. Read the
+    // new state here. onStateChange also fires for hover and button-down changes.
+    playButton.onClick = [this] { if (onPlayPause != nullptr) onPlayPause (playButton.getToggleState()); };
     syncButton.onClick = [this] { if (onSync != nullptr) onSync(); };
 
     playButton.setClickingTogglesState (true);
@@ -77,7 +75,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     pflButton.setClickingTogglesState (true);
     pflButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     pflButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
-    pflButton.onStateChange = [this]
+    pflButton.onClick = [this]
     {
         if (onPflToggled != nullptr)
             onPflToggled (pflButton.getToggleState());
@@ -105,7 +103,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         button->setClickingTogglesState (true);
         button->setRadioGroupId (8100 + index);
         button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-        button->onStateChange = [this, thisBeats, button]
+        button->onClick = [this, thisBeats, button]
         {
             if (button->getToggleState() && onLoopSet != nullptr)
                 onLoopSet (thisBeats);
@@ -116,7 +114,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
 
     loopToggle.setClickingTogglesState (true);
     loopToggle.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-    loopToggle.onStateChange = [this]
+    loopToggle.onClick = [this]
     {
         if (loopToggle.getToggleState())
         {

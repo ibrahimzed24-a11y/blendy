@@ -119,7 +119,7 @@ FxView::FxView()
     cueFxButton.setClickingTogglesState (true);
     cueFxButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     cueFxButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
-    cueFxButton.onStateChange = [this]
+    cueFxButton.onClick = [this]
     {
         const bool on = cueFxButton.getToggleState();
         setCueFx (on);

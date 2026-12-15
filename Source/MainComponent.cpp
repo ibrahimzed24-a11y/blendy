@@ -439,9 +439,9 @@ MainComponent::MainComponent()
     }
 
     beats8.setToggleState (true, juce::dontSendNotification);
-    beats4.onStateChange = [this] { if (beats4.getToggleState()) { currentTransitionBeats = 4; engine.setTransitionBeats (4); } };
-    beats8.onStateChange = [this] { if (beats8.getToggleState()) { currentTransitionBeats = 8; engine.setTransitionBeats (8); } };
-    beats16.onStateChange = [this] { if (beats16.getToggleState()) { currentTransitionBeats = 16; engine.setTransitionBeats (16); } };
+    beats4.onClick = [this] { if (beats4.getToggleState()) { currentTransitionBeats = 4; engine.setTransitionBeats (4); } };
+    beats8.onClick = [this] { if (beats8.getToggleState()) { currentTransitionBeats = 8; engine.setTransitionBeats (8); } };
+    beats16.onClick = [this] { if (beats16.getToggleState()) { currentTransitionBeats = 16; engine.setTransitionBeats (16); } };
     engine.setTransitionBeats (8);
 
     modeBox.addItem ("FILTER WASH", 1);
@@ -476,7 +476,7 @@ MainComponent::MainComponent()
     splitButton.setToggleState (true, juce::dontSendNotification);
     splitButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     splitButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
-    splitButton.onStateChange = [this]
+    splitButton.onClick = [this]
     {
         engine.setSplitOutput (splitButton.getToggleState());
         setStatus (splitButton.getToggleState() ? "SPLIT: MASTER LEFT, CUE RIGHT"
@@ -581,7 +581,7 @@ MainComponent::MainComponent()
     recordButton.setClickingTogglesState (true);
     recordButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     recordButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
-    recordButton.onStateChange = [this]
+    recordButton.onClick = [this]
     {
         if (recordButton.getToggleState())
             startRecording();
@@ -596,7 +596,7 @@ MainComponent::MainComponent()
 
     midiLearnButton.setClickingTogglesState (true);
     midiLearnButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-    midiLearnButton.onStateChange = [this]
+    midiLearnButton.onClick = [this]
     {
         midiLearnArmed = midiLearnButton.getToggleState();
 
@@ -707,9 +707,9 @@ MainComponent::MainComponent()
     }
 
     libraryTab.setToggleState (true, juce::dontSendNotification);
-    libraryTab.onStateChange = [this] { if (libraryTab.getToggleState()) showTab (0); };
-    queueTab.onStateChange = [this] { if (queueTab.getToggleState()) showTab (1); };
-    fxTab.onStateChange = [this] { if (fxTab.getToggleState()) showTab (2); };
+    libraryTab.onClick = [this] { if (libraryTab.getToggleState()) showTab (0); };
+    queueTab.onClick = [this] { if (queueTab.getToggleState()) showTab (1); };
+    fxTab.onClick = [this] { if (fxTab.getToggleState()) showTab (2); };
 
     queueView->onAdd = [this] { addSelectedToQueue(); };
     queueView->onStart = [this] { startAutoMix(); };
@@ -2288,6 +2288,30 @@ void MainComponent::proofStartStoppedDeck()
     }
 }
 
+void MainComponent::proofPrepareQueue()
+{
+    // Stage two decoded fixtures; only the queue widgets may start the queue or
+    // select its bars. Use fresh playback positions for an isolated queue test.
+    proofPrepareCombo();
+    crossfader.setValue (0.0, juce::sendNotificationSync);
+    queue.clear();
+
+    for (int index = 0; index < 2; ++index)
+    {
+        const auto track = engine.deck (index).getTrack();
+        if (track == nullptr)
+            continue;
+
+        const auto& info = track->info;
+        queue.addTrack ({ info.filePath, info.title, info.bpm, info.firstBeatSeconds,
+                          info.durationSeconds, info.key });
+    }
+
+    queue.setCurrentIndex (0);
+    showTab (1);
+    queueView->refresh();
+}
+
 void MainComponent::proofClickQueueStart()
 {
     queueView->clickStart();
@@ -2308,6 +2332,10 @@ juce::String MainComponent::proofState (int combo)
 
     juce::String s;
     s << "{\"proof\": {\"combo\": " << combo
+      << ", \"queueBars\": " << queue.getBars()
+      << ", \"queueIndex\": " << queue.getCurrentIndex()
+      << ", \"queueStartSeconds\": " << juce::String (queue.planFor (0).startSeconds, 3)
+      << ", \"queueRunning\": " << (autoMixRunning ? "true" : "false")
       << ", \"mode\": \"" << modeBox.getText() << "\""
       << ", \"beats\": " << currentTransitionBeats
       << ", \"transition\": " << static_cast<int> (engine.getTransitionState())

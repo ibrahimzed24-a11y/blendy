@@ -38,6 +38,10 @@ public:
 
     /** Presses START the way a mouse does. */
     void clickStart() { startButton.triggerClick(); }
+    void clickBars (int bars)
+    {
+        (bars == 4 ? bars4 : (bars == 16 ? bars16 : bars8)).triggerClick();
+    }
 
     /** The queue's state line. It is drawn by the panel header, not by this tab, so
         it stays visible whichever tab is open. */

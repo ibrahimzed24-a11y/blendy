@@ -109,6 +109,8 @@ public:
     void proofClickPlay (int deck);
     void proofClickTransition();
     void proofClickQueueStart();
+    void proofPrepareQueue();
+    void proofClickQueueBars (int bars) { queueView->clickBars (bars); }
     void proofStartStoppedDeck();
     void proofPrepareCombo();
     juce::String proofState (int combo);

@@ -2251,6 +2251,11 @@ juce::String MainComponent::proofState (int combo)
       << ", \"transition\": " << static_cast<int> (engine.getTransitionState())
       << ", \"progress\": " << juce::String (engine.getTransitionProgress(), 3)
       << ", \"outgoing\": " << engine.getOutgoingDeck()
+      << ", \"displayPanelOpen\": " << (isDisplayPanelOpen() ? "true" : "false")
+      << ", \"displayStyle\": " << displayStyle
+      << ", \"displayScheme\": " << displayScheme
+      << ", \"displayZoom\": " << displayZoom
+      << ", \"displayGrid\": " << (displayGrid ? "true" : "false")
       << ", \"deviceOpen\": " << (deviceOpen ? "true" : "false")
       << ", \"device\": \"" << deviceDescription << "\""
       << ", \"status\": \"" << statusLabel.getText() << "\""
@@ -2363,8 +2368,16 @@ void MainComponent::showDisplaySettings()
                                                      saveDisplaySettings();
                                                  });
 
+    auto* raw = panel.get();
+    displayPanel = raw;
+
     juce::CallOutBox::launchAsynchronously (std::move (panel),
                                             displayButton.getScreenBounds(), nullptr);
+}
+
+bool MainComponent::isDisplayPanelOpen() const
+{
+    return displayPanel != nullptr && displayPanel->isVisible();
 }
 
 void MainComponent::applyDisplaySettings()

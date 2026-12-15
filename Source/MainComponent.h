@@ -153,6 +153,8 @@ private:
     void refreshAudioDevices();
 
     void showDisplaySettings();
+    bool isDisplayPanelOpen() const;
+    void proofClickDisplayButton() { displayButton.triggerClick(); }
     void applyDisplaySettings();
     void loadDisplaySettings();
     void saveDisplaySettings();
@@ -240,6 +242,7 @@ private:
     juce::ComboBox midiTargetBox;
     juce::ComboBox audioDeviceBox;
     juce::TextButton displayButton { "DISPLAY" };
+    juce::Component::SafePointer<juce::Component> displayPanel;
     MidiMapping midiMapping;
     juce::File midiFile;
     bool midiLearnArmed = false;

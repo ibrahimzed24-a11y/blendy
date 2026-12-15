@@ -196,6 +196,14 @@ public:
                 std::printf ("%s\n", component.proofState (combo).toRawUTF8());
             }
 
+            // Near the end, press DISPLAY: the panel has to open from the real
+            // button, and the proof reports whether it did.
+            if (tick == seconds - 5)
+            {
+                component.proofClickDisplayButton();
+                std::printf ("%s\n", component.proofState (99).toRawUTF8());
+            }
+
             if (tick >= seconds)
             {
                 component.stopRecording();

@@ -2737,9 +2737,12 @@ void MainComponent::resized()
 
     if (displayPanel != nullptr)
     {
+        // Bottom right, over the library filters: the panel must not cover the
+        // transition control, which is the thing a DJ is watching while he changes
+        // how the waveform looks.
         const int width = juce::jmin (320, bounds.getWidth() - metrics::space5 * 2);
-        displayPanel->setBounds (bounds.getCentreX() - width / 2,
-                                 bounds.getY() + metrics::space5,
+        displayPanel->setBounds (bounds.getRight() - width - metrics::space4,
+                                 bounds.getBottom() - metrics::statusBar - 226 - metrics::space4,
                                  width, 226);
         displayPanel->toFront (false);
     }

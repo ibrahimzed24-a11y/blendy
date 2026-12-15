@@ -207,17 +207,19 @@ public:
 
             // Near the end, press DISPLAY: the panel has to open from the real
             // button, and the proof reports whether it did.
-            if (tick == seconds - 4)
-            {
+            // A button press lands on the next message-loop turn, so the state is read
+            // one second after the press, not in the same tick.
+            if (tick == seconds - 5)
                 component.proofClickDisplayButton();
+
+            if (tick == seconds - 4)
                 std::printf ("%s\n", component.proofState (99).toRawUTF8());
-            }
+
+            if (tick == seconds - 3)
+                component.proofClickDisplayCloseButton();
 
             if (tick == seconds - 2)
-            {
-                component.proofClickDisplayCloseButton();
                 std::printf ("%s\n", component.proofState (98).toRawUTF8());
-            }
 
             if (tick >= seconds)
             {

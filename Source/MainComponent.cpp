@@ -332,12 +332,17 @@ void MixEngineSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
 
     engine.render (buffer, cue, info.numSamples);
 
-    if (auto* active = writer.load (std::memory_order_acquire))
     {
-        if (active->write (buffer.getArrayOfReadPointers(), info.numSamples))
-            samplesWritten.fetch_add (info.numSamples, std::memory_order_relaxed);
-        else
-            droppedBlocks.fetch_add (1, std::memory_order_relaxed);
+        // The callback must never wait on a file operation. Hold the lock only
+        // across the nonblocking FIFO write, not across the file close/flush.
+        const juce::SpinLock::ScopedTryLockType lock (writerLock);
+        if (lock.isLocked() && writer != nullptr)
+        {
+            if (writer->write (buffer.getArrayOfReadPointers(), info.numSamples))
+                samplesWritten.fetch_add (info.numSamples, std::memory_order_relaxed);
+            else
+                droppedBlocks.fetch_add (1, std::memory_order_relaxed);
+        }
     }
 
     const int deviceChannels = info.buffer->getNumChannels();
@@ -771,14 +776,11 @@ MainComponent::~MainComponent()
 {
     stopTimer();
 
+    deviceManager.removeAudioCallback (&sourcePlayer);
     if (recorderWriter != nullptr)
-    {
-        engineSource->writer.store (nullptr, std::memory_order_release);
-        recorderWriter.reset();
-    }
+        stopRecording();
 
     recorderThread.stopThread (2000);
-    deviceManager.removeAudioCallback (&sourcePlayer);
     sourcePlayer.setSource (nullptr);
 
     if (loadJobA != nullptr)
@@ -1170,7 +1172,10 @@ void MainComponent::startRecording()
                                                                                static_cast<int> (sampleRate * 4.0));
     engineSource->droppedBlocks.store (0, std::memory_order_relaxed);
     engineSource->samplesWritten.store (0, std::memory_order_relaxed);
-    engineSource->writer.store (recorderWriter.get(), std::memory_order_release);
+    {
+        const juce::SpinLock::ScopedLockType lock (engineSource->writerLock);
+        engineSource->writer = recorderWriter.get();
+    }
 
     recordingStartMs = juce::Time::currentTimeMillis();
     // A start from code leaves a toggling button out of step with the recorder, and
@@ -1184,7 +1189,13 @@ void MainComponent::startRecording()
 
 void MainComponent::stopRecording()
 {
-    engineSource->writer.store (nullptr, std::memory_order_release);
+    if (engineSource == nullptr || recorderWriter == nullptr)
+        return;
+
+    {
+        const juce::SpinLock::ScopedLockType lock (engineSource->writerLock);
+        engineSource->writer = nullptr;
+    }
     recorderWriter.reset();     // flushes and closes the file
 
     recordButton.setToggleState (false, juce::dontSendNotification);
@@ -1284,6 +1295,7 @@ void MainComponent::startAutoMix()
     }
 
     queue.setCurrentIndex (0);
+    autoMixLooping = false;
     outgoingDeck = 0;
     transitionFired = false;
 
@@ -1375,7 +1387,14 @@ void MainComponent::driveAutoMix()
         return;
 
     const int index = queue.getCurrentIndex();
-    const auto plan = queue.planFor (index);
+    const int nextIndex = queue.nextIndex (index, true);
+    if (nextIndex < 0)
+    {
+        stopAutoMix();
+        return;
+    }
+
+    const auto plan = queue.planFor (index, true);
 
     // The deck that actually holds the queue's current track is the one that plays it,
     // whatever the outgoing pointer says. Trusting that pointer when it was stale left
@@ -1479,18 +1498,25 @@ void MainComponent::driveAutoMix()
         // starts and the rack takes over on the next beat.
         if (outDeck.getPositionSeconds() >= plan.startSeconds)
         {
-            auto& inDeck = engine.deck (incomingDeck);
-            inDeck.setPlaying (true);
-
-            // Never run the rack against an empty deck: it mixes silence into silence
-            // for the length of the transition, then the queue waits on a mix that
-            // cannot happen. This is what left the set with both decks stopped.
-            if (! inDeck.hasTrack())
+            if (! plan.canAutoMix)
             {
-                transitionFired = false;
-                setStatus ("AUTO-MIX: NOTHING ON THE INCOMING DECK");
+                stopAutoMix();
+                setStatus ("CANNOT AUTO-MIX: " + plan.reason, true);
                 return;
             }
+
+            auto& inDeck = engine.deck (incomingDeck);
+            const auto nextTrack = queue.getTrack (nextIndex);
+            const auto heldNext = inDeck.getTrack();
+            if (heldNext == nullptr || heldNext->info.filePath != nextTrack.path)
+            {
+                const auto& job = incomingDeck == 0 ? loadJobA : loadJobB;
+                if (job == nullptr || ! job->isThreadRunning())
+                    loadIntoDeck (incomingDeck, juce::File (nextTrack.path));
+                return;
+            }
+
+            inDeck.setPlaying (true);
 
             // An incoming deck sitting at the end of its track is no better than an
             // empty one: the rack would fade into a deck that has nothing left. Start
@@ -1530,7 +1556,7 @@ void MainComponent::driveAutoMix()
             mixWaitTicks = 0;
 
             setStatus ("TRANSITION: " + queue.getTrack (index).title.toUpperCase() + " -> "
-                       + queue.getTrack (index + 1).title.toUpperCase()
+                       + queue.getTrack (nextIndex).title.toUpperCase()
                        + "  " + AutoMixQueue::keyVerdictName (plan.key));
         }
 
@@ -1543,41 +1569,14 @@ void MainComponent::driveAutoMix()
 
     transitionFired = false;
 
-    const int finishedIndex = queue.getCurrentIndex();
-
-    if (! queue.advance())
-    {
-        // The queue loops. A set does not stop because the list ran out, and stopping
-        // dead at the end of the last track is the fault he already hit. Back to the
-        // first track, loaded into the deck that just finished, while the other deck
-        // carries on playing the last one.
-        queue.setCurrentIndex (0);
-        autoMixLooping = true;
-
-        const int finishedDeck = 1 - incomingDeck;
-        outgoingDeck = incomingDeck;
-
-        // The crossfader is often still on the deck that just ran out, which would
-        // leave the new first track silent until its own mix-out came round. Put it on
-        // the deck that is about to play, so the loop is heard from the first beat.
-        engine.setCrossfader (finishedDeck == 0 ? 0.0f : 1.0f);
-        (finishedDeck == 0 ? *deckA : *deckB).setPlayingState (false);
-
-        if (queue.getNumTracks() > 0)
-            loadIntoDeck (finishedDeck, juce::File (queue.getTrack (0).path));
-
-        queueView->refresh();
-        setStatus ("AUTO-MIX LOOPS: BACK TO " + queue.getTrack (0).title.toUpperCase()
-                   + " AFTER " + queue.getTrack (finishedIndex).title.toUpperCase());
-        return;
-    }
-
-    // The deck that just finished loads the track after the one now playing.
+    // The track that just came in stays on air, including a wrap from the last
+    // row to the first. Preload the next row on the now-quiet deck.
+    autoMixLooping = autoMixLooping || nextIndex == 0;
+    queue.setCurrentIndex (nextIndex);
     outgoingDeck = incomingDeck;
-    const int nextIndex = queue.getCurrentIndex() + 1;
-
-    if (nextIndex < queue.getNumTracks())
-        loadIntoDeck (1 - outgoingDeck, juce::File (queue.getTrack (nextIndex).path));
+    const int preloadIndex = queue.nextIndex (nextIndex, true);
+    if (preloadIndex >= 0)
+        loadIntoDeck (1 - outgoingDeck, juce::File (queue.getTrack (preloadIndex).path));
 
     queueView->refresh();
     setStatus ("NOW PLAYING: " + queue.getTrack (queue.getCurrentIndex()).title.toUpperCase());
@@ -2332,6 +2331,7 @@ juce::String MainComponent::proofState (int combo)
 
     juce::String s;
     s << "{\"proof\": {\"combo\": " << combo
+      << ", \"recordedSamples\": " << (engineSource == nullptr ? 0 : engineSource->samplesWritten.load())
       << ", \"queueBars\": " << queue.getBars()
       << ", \"queueIndex\": " << queue.getCurrentIndex()
       << ", \"queueStartSeconds\": " << juce::String (queue.planFor (0).startSeconds, 3)

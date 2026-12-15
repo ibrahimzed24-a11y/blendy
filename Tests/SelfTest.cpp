@@ -376,6 +376,9 @@ int main (int argc, char** argv)
 
         // Advance through the queue and stop at the end.
         queue.setCurrentIndex (0);
+        const auto wrapPlan = queue.planFor (3, true);
+        const bool wrapsToFirst = queue.nextIndex (3, true) == 0 && queue.nextIndex (3, false) == -1
+                               && wrapPlan.canAutoMix && std::abs (wrapPlan.rateRatio - (100.0 / 124.0)) < 1.0e-9;
         const bool advanceOne = queue.advance() && queue.getCurrentIndex() == 1;
         const bool advanceTwo = queue.advance() && queue.getCurrentIndex() == 2;
         const bool advanceThree = queue.advance() && queue.getCurrentIndex() == 3;
@@ -418,7 +421,7 @@ int main (int argc, char** argv)
         const bool passed = lengthIsBars && endsAtTrackEnd && onTheBeatGrid && tempoMatched && rateIsRatio
                             && insideWindow && outsideRefused && sameKey && relativeKey && clashKey
                             && neighbourKey && shortTrackClamped && barsSixteen && barsFallback
-                            && advanceOne && advanceTwo && advanceThree && stopsAtEnd
+                            && wrapsToFirst && advanceOne && advanceTwo && advanceThree && stopsAtEnd
                             && reordered && removed && markerUsed && markerByPath;
 
         std::printf ("{\"queue\": {\"tracks\": %d, \"bars\": %d, \"planAB\": \"%s\", \"planCD\": \"%s\", "

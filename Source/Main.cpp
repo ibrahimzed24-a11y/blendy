@@ -212,8 +212,8 @@ public:
             if (tick == 186) component.proofClickQueueBars (16);
             if (tick == 188) component.proofClickQueueBars (4);
             if (tick == 190) component.proofClickQueueStart();
-            if (tick == 222) component.proofClickQueueStart();
-            if (tick >= 181 && tick <= 225)
+            if (tick == 233) component.proofClickQueueStart();
+            if (tick >= 181 && tick <= 236)
                 std::printf ("%s\n", component.proofState (300 + tick - 181).toRawUTF8());
 
             // Near the end, press DISPLAY: the panel has to open from the real
@@ -273,6 +273,7 @@ public:
 
                 component.stageForCapture();
                 component.stageQueueForCapture();
+                component.startRecording();
                 staged = true;
                 return;
             }

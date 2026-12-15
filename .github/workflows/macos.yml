@@ -110,7 +110,15 @@ jobs:
           echo "music folder:"
           ls -la soak-music
           "$APP/Contents/MacOS/Blendy" --soak 10 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee soak.json
-          cp "$HOME/Music/Blendy/"*.wav soak/ 2>/dev/null || true
+          python3 - <<'PYSOAK'
+          import json, pathlib, shutil
+          rows = [json.loads(line)['soak'] for line in open('soak.json') if line.startswith('{"soak":')]
+          if rows and rows[-1]['file']:
+              name = pathlib.Path(rows[-1]['file']).name
+              source = pathlib.Path.home() / 'Music' / 'Blendy' / name
+              if source.is_file():
+                  shutil.copy2(source, pathlib.Path('soak') / name)
+          PYSOAK
           ls -la soak
           du -sh soak
           # The pass bar: no gap over one second anywhere in the recorded session.
@@ -128,7 +136,7 @@ jobs:
           mkdir -p proof
           find "$HOME/Library" -path '*Blendy*' -type f             \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
             -delete 2>/dev/null || true
-          "$APP/Contents/MacOS/Blendy" --proof 235 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee proof.json
+          "$APP/Contents/MacOS/Blendy" --proof 245 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee proof.json
           cp "$HOME/Music/Blendy/"*.wav proof/ 2>/dev/null || true
           ls -la proof
           # The pass bar for the play proof: the deck position has to advance after
@@ -216,15 +224,21 @@ jobs:
             capture-library-1440x900.png
           if-no-files-found: warn
 
-      - name: Check queue control evidence
+      - name: Check recorded soak and queue control evidence
         run: |
           python3 - <<'PYQUEUE'
-          import json
+          import json, pathlib, wave
+          soak = [json.loads(line)['soak'] for line in open('soak.json') if line.startswith('{"soak":')][-1]
+          assert soak['recording'] and soak['recordedSeconds'] >= 595 and soak['droppedBlocks'] == 0, soak
+          with wave.open(str(pathlib.Path('soak') / pathlib.Path(soak['file']).name), 'rb') as wav:
+              duration = wav.getnframes() / wav.getframerate()
+              assert abs(duration - soak['recordedSeconds']) < 1.0, (duration, soak)
+          print(f'Recorded soak: {duration:.3f} s, zero dropped blocks')
           rows = {}
           for line in open('proof.json'):
               if line.startswith('{"proof":'):
                   row = json.loads(line)['proof']
-                  if 300 <= row['combo'] <= 344:
+                  if 300 <= row['combo'] <= 355:
                       rows[row['combo']] = row
           for combo, bars in [(302, 4), (304, 8), (306, 16), (308, 4)]:
               assert rows[combo]['queueBars'] == bars, (combo, rows[combo])
@@ -234,8 +248,11 @@ jobs:
           assert rows[310]['queueRunning'], rows[310]
           assert any(r['queueRunning'] and r['transition'] == 2 and 310 <= i < 341
                      for i, r in rows.items()), 'START did not lead to a transition'
-          assert rows[340]['queueRunning'], rows[340]
-          assert not rows[342]['queueRunning'], rows[342]
+          assert any(r['queueIndex'] == 1 and r['transition'] == 2
+                     and 'SYNTHETIC-B -> SYNTHETIC-A' in r['status']
+                     for i, r in rows.items() if 336 <= i <= 351), 'No named last-to-first handover'
+          assert rows[351]['queueRunning'], rows[351]
+          assert not rows[353]['queueRunning'], rows[353]
           print(f'Queue 4/8/16 planned starts: {starts}; START reached a transition; STOP ended auto-mix')
           PYQUEUE
 

@@ -206,12 +206,20 @@ bool AutoMixQueue::setCueMarker (const juce::String& path, bool isSet, double se
     return changed;
 }
 
-MixPlan AutoMixQueue::planFor (int index) const
+int AutoMixQueue::nextIndex (int index, bool wrap) const noexcept
+{
+    const int count = getNumTracks();
+    if (index < 0 || index >= count || count < 2)
+        return -1;
+    return index + 1 < count ? index + 1 : (wrap ? 0 : -1);
+}
+
+MixPlan AutoMixQueue::planFor (int index, bool wrap) const
 {
     MixPlan plan;
 
     const auto outgoing = getTrack (index);
-    const auto incoming = getTrack (index + 1);
+    const auto incoming = getTrack (nextIndex (index, wrap));
 
     if (outgoing.durationSeconds <= 0.0 || outgoing.bpm <= 0.0)
     {

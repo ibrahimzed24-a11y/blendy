@@ -100,7 +100,8 @@ public:
     bool setCueMarker (const juce::String& path, bool isSet, double seconds);
 
     /** The plan for the transition from index to index + 1. */
-    MixPlan planFor (int index) const;
+    MixPlan planFor (int index, bool wrap = false) const;
+    int nextIndex (int index, bool wrap) const noexcept;
 
     /** Moves to the next track. Returns false when the queue is finished. */
     bool advance();

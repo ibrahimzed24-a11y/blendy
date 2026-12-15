@@ -28,7 +28,8 @@ public:
     explicit MixEngineSource (MixEngine& engineToUse) : engine (engineToUse) {}
 
     /** The recorder taps the same buffer the device is playing. */
-    std::atomic<juce::AudioFormatWriter::ThreadedWriter*> writer { nullptr };
+    juce::SpinLock writerLock;
+    juce::AudioFormatWriter::ThreadedWriter* writer = nullptr;
     std::atomic<int> droppedBlocks { 0 };
     /** Samples actually handed to the file, so the running length matches it. */
     std::atomic<juce::int64> samplesWritten { 0 };

@@ -328,12 +328,14 @@ void WaveformView::paint (juce::Graphics& g)
                     {
                         const float barWidth = window.getWidth()
                                                * static_cast<float> ((4.0 * beatSeconds) / (end - start));
-                        g.setColour (colour::textPrimary.withAlpha (0.025f));
+                        g.setColour (colour::textPrimary.withAlpha (0.012f));
                         g.fillRect (juce::Rectangle<float> (x, window.getY(), barWidth, window.getHeight()));
                     }
 
-                    g.setColour (colour::waveGridDownbeat.withAlpha (0.85f));
-                    g.fillRect (juce::Rectangle<float> (x, window.getY(), 1.5f, window.getHeight()));
+                    // A bar line is a reference, not the loudest thing on screen: the
+                    // playhead stays the brightest mark in the well.
+                    g.setColour (colour::waveGridDownbeat.withAlpha (0.45f));
+                    g.fillRect (juce::Rectangle<float> (x, window.getY(), 1.0f, window.getHeight()));
                 }
                 else
                 {

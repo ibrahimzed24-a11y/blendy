@@ -174,6 +174,7 @@ public:
 
             if (phase == 0 && combo < 10)
             {
+                component.proofPrepareCombo();
                 component.proofSetMode (mode);
                 component.proofSetBeats (beats);
                 std::printf ("%s\n", component.proofState (combo).toRawUTF8());

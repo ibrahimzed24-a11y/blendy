@@ -259,6 +259,13 @@ void MixEngine::beginTransition (juce::int64 sampleIndex) noexcept
     outgoing = master;
     incoming = (master == 0) ? 1 : 0;
 
+
+    const double bpm = decks[static_cast<size_t> (master)].getBpm();
+    transitionBpm = bpm > 0.0 ? bpm : 120.0;
+
+    const int beats = beatsAtomic.load (std::memory_order_relaxed);
+    transitionSamples = std::max (1, static_cast<int> (beats * (60.0 / transitionBpm) * sampleRate));
+
     // The rack starts the incoming deck itself. Fading the outgoing deck out and
     // expecting the other one to be running already is what made the transition
     // sound like a fade to silence: on a fresh session the other deck is loaded
@@ -267,9 +274,14 @@ void MixEngine::beginTransition (juce::int64 sampleIndex) noexcept
         auto& incomingDeck = decks[static_cast<size_t> (incoming)];
         auto& outgoingDeck = decks[static_cast<size_t> (outgoing)];
 
-        if (incomingDeck.hasTrack() && ! incomingDeck.isPlaying())
+        if (incomingDeck.hasTrack())
         {
-            if (incomingDeck.getPositionSeconds() >= incomingDeck.getDurationSeconds() - 0.05)
+            // A deck that is about to run out cannot carry the handover, so it goes
+            // back to the start rather than fading into silence halfway through.
+            const double transitionSeconds = transitionSamples / sampleRate;
+            const double remaining = incomingDeck.getDurationSeconds() - incomingDeck.getPositionSeconds();
+
+            if (! incomingDeck.isPlaying() || remaining < transitionSeconds + 0.25)
                 incomingDeck.seekSeconds (0.0);
 
             incomingDeck.setPlaying (true);
@@ -282,12 +294,6 @@ void MixEngine::beginTransition (juce::int64 sampleIndex) noexcept
         if (outBpm > 0.0 && inBpm > 0.0 && std::abs (outBpm - inBpm) > 0.01)
             incomingDeck.setRate (outBpm / inBpm);
     }
-
-    const double bpm = decks[static_cast<size_t> (master)].getBpm();
-    transitionBpm = bpm > 0.0 ? bpm : 120.0;
-
-    const int beats = beatsAtomic.load (std::memory_order_relaxed);
-    transitionSamples = std::max (1, static_cast<int> (beats * (60.0 / transitionBpm) * sampleRate));
 
     startCrossfader = crossfader.load (std::memory_order_relaxed);
     targetCrossfader = (outgoing == 0) ? 1.0f : 0.0f;

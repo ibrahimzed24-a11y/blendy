@@ -2088,6 +2088,18 @@ void MainComponent::proofClickTransition()
     transitionButton.triggerClick();
 }
 
+void MainComponent::proofPrepareCombo()
+{
+    // Every combination starts from the same place: both decks at their beginning
+    // and stopped, so one combo's leftovers cannot explain the next one's result.
+    for (int index = 0; index < 2; ++index)
+    {
+        auto& deck = engine.deck (index);
+        deck.setPlaying (false);
+        deck.seekSeconds (0.0);
+    }
+}
+
 void MainComponent::proofStartStoppedDeck()
 {
     for (int index = 0; index < 2; ++index)

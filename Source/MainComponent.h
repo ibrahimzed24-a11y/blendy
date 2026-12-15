@@ -109,6 +109,7 @@ public:
     void proofClickTransition();
     void proofClickQueueStart();
     void proofStartStoppedDeck();
+    void proofPrepareCombo();
     juce::String proofState (int combo);
 
     // ---- MIDI -----------------------------------------------------------

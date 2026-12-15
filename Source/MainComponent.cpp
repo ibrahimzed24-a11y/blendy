@@ -2260,6 +2260,10 @@ void MainComponent::proofDeckControl (int step)
         case 10: deckView.turnFilter (0.0); break;
         case 11: deckView.clickCue (0); break;
         case 12: deckView.clickCue (0); break;
+        case 13: deckView.turnEq (1, -18.0); break;
+        case 14: deckView.turnEq (1, 0.0); break;
+        case 15: deckView.turnEq (2, -18.0); break;
+        case 16: deckView.turnEq (2, 0.0); break;
         default: break;
     }
 }
@@ -2320,6 +2324,9 @@ juce::String MainComponent::proofState (int combo)
       << ", \"deckBbpm\": " << juce::String (engine.deck (1).getBpm(), 2)
       << ", \"deckAbpm\": " << juce::String (engine.deck (0).getBpm(), 2)
       << ", \"lowDb\": " << juce::String (engine.deck (0).getEqDb (0), 2)
+      << ", \"midDb\": " << juce::String (engine.deck (0).getEqDb (1), 2)
+      << ", \"highDb\": " << juce::String (engine.deck (0).getEqDb (2), 2)
+      << ", \"anyCued\": " << (engine.isAnyDeckCued() ? "true" : "false")
       << ", \"filter\": " << juce::String (engine.deck (0).getFilterAmount(), 3)
       << ", \"loopStart\": " << juce::String (engine.deck (0).getLoopStart(), 3)
       << ", \"loopEnd\": " << juce::String (engine.deck (0).getLoopEnd(), 3) << "}"

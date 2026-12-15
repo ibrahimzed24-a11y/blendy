@@ -198,7 +198,7 @@ public:
 
             // After the ten transition combinations, one deck control per second, so
             // the deck rows of the checklist get the same treatment.
-            if (tick >= 162 && tick <= 176)
+            if (tick >= 162 && tick <= 180)
             {
                 const int step = tick - 162;
                 component.proofDeckControl (step);

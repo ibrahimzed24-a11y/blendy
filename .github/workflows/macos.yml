@@ -128,7 +128,7 @@ jobs:
           mkdir -p proof
           find "$HOME/Library" -path '*Blendy*' -type f             \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
             -delete 2>/dev/null || true
-          "$APP/Contents/MacOS/Blendy" --proof 195 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee proof.json
+          "$APP/Contents/MacOS/Blendy" --proof 200 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee proof.json
           cp "$HOME/Music/Blendy/"*.wav proof/ 2>/dev/null || true
           ls -la proof
           # The pass bar for the play proof: the deck position has to advance after

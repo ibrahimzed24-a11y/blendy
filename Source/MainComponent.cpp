@@ -1009,8 +1009,12 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         setStatus (loaded->info.title.toUpperCase() + "  " + loaded->info.bpmText() + " BPM  "
                    + loaded->info.keyDetailText());
 
-        // Analysis finished: the deck is ready to play.
-        targetView.setSyncEnabled (engine.deck (1 - index).getBpm() > 0.0);
+        // Analysis finished: both decks are re-checked, not just this one. Loading
+        // the second track is what makes the first deck's SYNC usable, so leaving
+        // the other deck's button disabled meant SYNC did nothing on the deck that
+        // was loaded first, which is the order a DJ loads in.
+        deckA->setSyncEnabled (engine.deck (1).getBpm() > 0.0);
+        deckB->setSyncEnabled (engine.deck (0).getBpm() > 0.0);
 
         // Capture staging: the seek belongs to the track the queue just loaded, so
         // it happens here, after setTrack. On a timer tick it can land while the

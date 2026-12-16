@@ -30,6 +30,7 @@ CASES = [
     "LOOP 2 beats",
     "LOOP 8 beats",
     "QUEUE START",
+    "RECORD",
 ]
 
 # The app's own crossovers: a low shelf at 200 Hz, a peak at 1 kHz, a high shelf at
@@ -205,6 +206,15 @@ def main():
                   f"at {best_at:.1f} s (period {period:.2f} s)")
             if best < 0.5:
                 failures.append(f"case {index}: the {beats}-beat loop did not repeat ({best:+.2f})")
+
+        elif index == 15:
+            duration = audio.frames / audio.rate
+            level = audio.rms(0.5, max(1.0, duration - 0.5))
+            print(f"  measured: the app wrote {duration:.1f} s of audio at {level:6.1f} dB")
+            if not (4.0 <= duration <= 10.0):
+                failures.append(f"case 15: RECORD wrote {duration:.1f} s, not the ~7 s it was held for")
+            if level < -50.0:
+                failures.append(f"case 15: RECORD wrote a silent file ({level:6.1f} dB)")
 
         elif index == 14:
             running = any(row.get("queueRunning") for row in rows)

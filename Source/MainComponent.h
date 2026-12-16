@@ -133,6 +133,9 @@ public:
     /** The crossfader moved a quarter of its travel at a time. */
     void proofCrossfade (int quarter);
 
+    /** The RECORD button pressed the way a mouse presses it. */
+    void proofRecordToggle();
+
     // ---- MIDI -----------------------------------------------------------
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
 

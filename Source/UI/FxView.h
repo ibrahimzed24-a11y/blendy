@@ -37,6 +37,10 @@ public:
     /** Whether the headphones hear the effects too. */
     void setCueFx (bool on);
 
+    /** The controls pressed the way a mouse presses them, for the proofs. */
+    void clickCueFx() { cueFxButton.triggerClick(); }
+    void turnEchoMix (double mix) { echoMixKnob.setValue (mix, juce::sendNotificationSync); }
+
     /** The tempo a tap sequence produced, and whether it is in force. */
     void setTapTempo (double bpm, bool active);
 

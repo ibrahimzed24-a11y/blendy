@@ -111,6 +111,8 @@ WINDOWS = [
     ("SPLIT on", 24.5, 28.5),
     ("SPLIT off, mix at master", 31.5, 33.5),
     ("PFL off, mix at master", 35.5, 38.0),
+    ("cue with echo, CUE FX off", 36.4, 37.8),
+    ("cue with echo, CUE FX on", 38.6, 40.4),
 ]
 
 
@@ -219,6 +221,19 @@ def main():
     leak = phones[1]["leftA"] - phones[1]["leftB"]
     check(leak <= -12.0,
           f"with the mix at master the cued deck stays out of the phones ({leak:+.1f} dB)")
+
+    # CUE FX: the phones pick up the effect, the master does not move.
+    by_label = {row["label"]: (master[i], phones[i]) for i, row in enumerate(master)}
+    before = by_label.get("cue with echo, CUE FX off")
+    after = by_label.get("cue with echo, CUE FX on")
+
+    if before and after:
+        phones_change = after[1]["rmsL"] - before[1]["rmsL"]
+        master_change = abs(after[0]["rmsL"] - before[0]["rmsL"])
+        check(phones_change >= 1.5,
+              f"CUE FX lifted the phones by {phones_change:+.1f} dB")
+        check(master_change <= 1.5,
+              f"CUE FX left the master alone ({master_change:.1f} dB)")
 
     print(f"\nwindows checked: {len(WINDOWS)}")
     print("PASS: the cue path behaves as the checklist says" if not failures

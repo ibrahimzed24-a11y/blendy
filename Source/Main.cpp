@@ -179,7 +179,11 @@ public:
         DeckCaseRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, int caseToUse)
             : owner (ownerToUse), component (componentToUse), caseIndex (caseToUse)
         {
-            component.startRecording();
+            // The RECORD case has to be the app's own recording, started by the button,
+            // so the harness does not open a file of its own for it.
+            if (caseIndex != 15)
+                component.startRecording();
+
             startTimer (1000);
         }
 
@@ -192,6 +196,12 @@ public:
         void timerCallback() override
         {
             ++tick;
+
+            if (caseIndex == 15 && (tick == 2 || tick == 10))
+            {
+                component.proofRecordToggle();
+                std::printf ("{\"deckRecord\": {\"tick\": %d}}\n", tick);
+            }
 
             if (tick == 1)
             {
@@ -371,6 +381,11 @@ public:
                 case 29: component.proofCueStep (6); break;   // SPLIT off
                 case 30: component.proofCueStep (2); break;   // master only again
                 case 34: component.proofCueStep (7); break;   // PFL off
+                // CUE FX: the cue bus has to change while the master does not.
+                case 35: component.proofCueStep (0); break;   // cue A on again
+                case 36: component.proofCueStep (1); break;   // cue mix to the phones
+                case 37: component.proofCueStep (8); break;   // echo up on the master
+                case 38: component.proofCueStep (9); break;   // CUE FX on
                 default: break;
             }
 

@@ -2373,6 +2373,8 @@ void MainComponent::proofCueStep (int step)
         case 5: splitButton.triggerClick(); break;                             // split on
         case 6: splitButton.triggerClick(); break;                             // split off
         case 7: deckA->clickPfl(); break;                                      // cue A off
+        case 8: fxView->turnEchoMix (0.6); break;                              // echo up
+        case 9: fxView->clickCueFx(); break;                                   // CUE FX on
         default: break;
     }
 }
@@ -2444,6 +2446,11 @@ void MainComponent::proofDeckControl (int step)
         case 16: deckView.turnEq (2, 0.0); break;
         default: break;
     }
+}
+
+void MainComponent::proofRecordToggle()
+{
+    recordButton.triggerClick();
 }
 
 void MainComponent::proofCrossfade (int quarter)

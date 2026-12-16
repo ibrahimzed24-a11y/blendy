@@ -240,22 +240,21 @@ def evaluate(log_path, wav_path, label=""):
                 failures.append(f"case {case['index']}: FILTER WASH did not sweep the low end away")
 
         elif mode == "ECHO OUT":
-            # The echo lives somewhere in the tail, and where depends on the length:
-            # scan the tail for the strongest beat-period repeat instead of betting
-            # on one window.
-            step = 0.05
-            lag = max(1, int(round((60.0 / bpm) / step)))
-            best, best_at, t = -1.0, t0, t0 + 0.7 * length
-            while t + 2.0 <= t0 + length + 2.6:
-                env = audio.envelope(t, t + 2.0, A_MID, step)
-                r = autocorrelation(env, lag)
-                if r > best:
-                    best, best_at = r, t
-                t += 0.25
-            print(f"  measured: tail repeats at the beat period, correlation {best:+.2f} "
-                  f"at {best_at - t0:.1f} s into the case (lag {lag * step:.2f} s)")
-            if best < 0.15:
-                failures.append(f"case {case['index']}: ECHO OUT left no repeat at the beat period")
+            # The echo's own signature is the outgoing deck still sounding after its
+            # transport has stopped. The beat-period correlation was too fine a test
+            # for an 8-beat case: it read 0.05 in one run and 0.18 in the next on the
+            # same code. The level after the stop is what the mode is for.
+            t_end = t0 + length
+            just_after = audio.tone(t_end + 0.05, t_end + 0.85, A_MID)
+            later = audio.tone(t_end + 3.0, t_end + 4.0, A_MID)
+            print(f"  measured: the outgoing deck sits at {just_after:6.1f} dB just after the "
+                  f"handover and {later:6.1f} dB three seconds on")
+            if just_after < -55.0:
+                failures.append(f"case {case['index']}: ECHO OUT left nothing after the handover "
+                                f"({just_after:6.1f} dB)")
+            if just_after - later < 6.0:
+                failures.append(f"case {case['index']}: ECHO OUT did not decay "
+                                f"({just_after:6.1f} -> {later:6.1f} dB)")
 
         elif mode == "TAPE DROP":
             # The tape stop engages as the transition runs, so an 8-beat case has

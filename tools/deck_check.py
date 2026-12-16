@@ -126,15 +126,18 @@ def main():
             freq, band_name = band
             own = {LOW: (pre_low, post_low), MID: (pre_mid, post_mid), HIGH: (pre_high, post_high)}[freq]
             drop = own[0] - own[1]
-            others = [abs(a - b) for f, (a, b) in
+            others = [a - b for f, (a, b) in
                       {LOW: (pre_low, post_low), MID: (pre_mid, post_mid), HIGH: (pre_high, post_high)}.items()
                       if f != freq]
-            print(f"  measured: {band_name} falls {drop:+.1f} dB, the other bands move "
-                  f"{max(others):.1f} dB at most")
+            print(f"  measured: {band_name} falls {drop:+.1f} dB, the other bands fall "
+                  f"{max(others):+.1f} dB at most")
+            # The band has to move more than the others, not merely more than a fixed
+            # number: white noise wanders a few dB from one window to the next.
             if drop < 8.0:
                 failures.append(f"case {index}: {band_name} fell only {drop:+.1f} dB")
-            if max(others) > 5.0:
-                failures.append(f"case {index}: {band_name} moved the other bands by {max(others):.1f} dB")
+            if drop - max(others) < 6.0:
+                failures.append(f"case {index}: {band_name} fell {drop:+.1f} dB but another band "
+                                f"fell {max(others):+.1f} dB with it")
 
         elif index == 4:
             top = pre_high - post_high

@@ -2187,7 +2187,8 @@ juce::String MainComponent::soakReport()
          << ", \"queueTracks\": " << queue.getNumTracks()
          << ", \"queueIndex\": " << queue.getCurrentIndex()
          << ", \"queueRunning\": " << (autoMixRunning ? "true" : "false")
-         << ", \"deckAPos\": " << juce::String (engine.deck (0).getPositionSeconds(), 2)
+         << ", \"crossfader\": " << juce::String (engine.getCrossfader(), 2)
+      << ", \"deckAPos\": " << juce::String (engine.deck (0).getPositionSeconds(), 2)
          << ", \"deckBPos\": " << juce::String (engine.deck (1).getPositionSeconds(), 2)
          << ", \"deckAPlaying\": " << (engine.deck (0).isPlaying() ? "true" : "false")
          << ", \"deckBPlaying\": " << (engine.deck (1).isPlaying() ? "true" : "false")
@@ -2445,8 +2446,15 @@ void MainComponent::proofDeckControl (int step)
     }
 }
 
-void MainComponent::proofDeckSetup()
+void MainComponent::proofCrossfade (int quarter)
 {
+    crossfader.setValue (juce::jlimit (0, 4, quarter) * 0.25, juce::sendNotificationSync);
+}
+
+void MainComponent::proofDeckSetup (int step)
+{
+    deckCaseIndex = step;
+
     // A flat deck, playing from the top: gain and EQ neutral, filter open, crossfader
     // on deck A. One process per case, so nothing from the last control can colour
     // this one's measurement.
@@ -2463,6 +2471,16 @@ void MainComponent::proofDeckSetup()
 
     if (! engine.deck (0).isPlaying())
         deckA->clickPlay();
+
+    // The crossfader case needs both decks sounding: one level falling while the
+    // other rises is the whole claim.
+    if (deckCaseIndex == 7)
+    {
+        engine.deck (1).seekSeconds (0.0);
+
+        if (! engine.deck (1).isPlaying())
+            deckB->clickPlay();
+    }
 }
 
 void MainComponent::proofDeckStep (int step)
@@ -2477,6 +2495,9 @@ void MainComponent::proofDeckStep (int step)
         case 5: deckA->clickLoopLength (4); deckA->clickLoop(); break;
         case 6: deckA->clickSync(); break;
         case 7: deckA->clickCue (0); break;
+        case 8: deckA->clickWaveform (0.6); break;              // jog: seek to 60%
+        case 9: deckA->setWaveformZoom (30.0); break;           // zoom out to 30 s
+        case 10: addSelectedToQueue(); break;                   // queue the selected row
         default: break;
     }
 }

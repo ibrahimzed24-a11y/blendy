@@ -117,6 +117,7 @@ public:
     void proofPrepareQueue();
     void proofClickQueueBars (int bars) { queueView->clickBars (bars); }
     double proofLastDeckPos[2] { -1.0, -1.0 };
+    int deckCaseIndex = -1;
 
     void proofStartStoppedDeck();
     void proofPrepareCombo();
@@ -126,8 +127,11 @@ public:
     void proofDeckControl (int step);
 
     /** One deck control on its own: a flat deck playing, then a single press. */
-    void proofDeckSetup();
+    void proofDeckSetup (int step);
     void proofDeckStep (int step);
+
+    /** The crossfader moved a quarter of its travel at a time. */
+    void proofCrossfade (int quarter);
 
     // ---- MIDI -----------------------------------------------------------
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;

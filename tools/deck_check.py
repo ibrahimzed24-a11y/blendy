@@ -22,6 +22,10 @@ CASES = [
     "FILTER",
     "LOOP 4 beats",
     "SYNC",
+    "CROSSFADER",
+    "JOG seek",
+    "ZOOM",
+    "QUEUE add",
 ]
 
 # The app's own crossovers: a low shelf at 200 Hz, a peak at 1 kHz, a high shelf at
@@ -164,6 +168,44 @@ def main():
                   f"so {want:.4f})")
             if rate is None or abs(rate - want) > 0.02:
                 failures.append(f"case 6: SYNC left the rate at {rate}")
+
+        elif index == 7:
+            # Four windows across the travel: A has to fall and B has to rise, in
+            # order, and by enough to be a crossfade rather than a wobble.
+            steps = [(6.2, 7.2), (7.2, 8.2), (8.2, 9.2), (9.2, 10.6)]
+            a_levels = [audio.tone(lo, hi, MID) for lo, hi in steps]
+            b_levels = [audio.tone(lo, hi, 196.0) for lo, hi in steps]
+            print(f"  measured: A {['%.1f' % v for v in a_levels]}  B {['%.1f' % v for v in b_levels]}")
+            falls = all(a_levels[i] >= a_levels[i + 1] - 2.0 for i in range(len(a_levels) - 1))
+            rises = all(b_levels[i] <= b_levels[i + 1] + 2.0 for i in range(len(b_levels) - 1))
+            if not falls:
+                failures.append(f"case 7: the crossfader did not take deck A down: {a_levels}")
+            if not rises:
+                failures.append(f"case 7: the crossfader did not bring deck B up: {b_levels}")
+            if b_levels[-1] - b_levels[0] < 12.0:
+                failures.append(f"case 7: deck B only rose {b_levels[-1] - b_levels[0]:+.1f} dB across the travel")
+
+        elif index in (8, 9, 10):
+            first = rows[0] if rows else {}
+            last = rows[-1] if rows else {}
+            if index == 8:
+                before = first.get("deckAPos", 0.0)
+                after = last.get("deckAPos", 0.0)
+                print(f"  measured: the playhead moved {before:.2f} s -> {after:.2f} s after the click at 60%")
+                if after < 10.0:
+                    failures.append(f"case 8: the waveform click left the playhead at {after:.2f} s")
+
+            elif index == 9:
+                zoom = last.get("displayZoom")
+                print(f"  measured: the zoom window is {zoom} s after the change")
+                if zoom is None or float(zoom) < 20.0:
+                    failures.append(f"case 9: the zoom window is {zoom}, not 30")
+
+            elif index == 10:
+                tracks = last.get("queueTracks")
+                print(f"  measured: the queue holds {tracks} track(s) after the press")
+                if not tracks:
+                    failures.append(f"case 10: the queue is still empty ({tracks})")
 
     print(f"\ncases measured: {measured}")
     print("PASS: every deck control did what it claims" if not failures

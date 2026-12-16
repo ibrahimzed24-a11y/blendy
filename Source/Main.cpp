@@ -195,13 +195,20 @@ public:
 
             if (tick == 1)
             {
-                component.proofDeckSetup();
+                component.proofDeckSetup (caseIndex);
                 std::printf ("{\"deckCase\": {\"index\": %d}}\n", caseIndex);
             }
             else if (tick == 6)
             {
                 component.proofDeckStep (caseIndex);
                 std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", caseIndex, tick);
+            }
+            else if (caseIndex == 7 && tick >= 7 && tick <= 10)
+            {
+                // The crossfader travels a quarter at a time, so the recording shows a
+                // level falling and the other rising across the travel.
+                component.proofCrossfade (tick - 6);
+                std::printf ("{\"deckCrossfade\": {\"quarter\": %d}}\n", tick - 6);
             }
 
             std::printf ("%s\n", component.proofState (700 + tick).toRawUTF8());

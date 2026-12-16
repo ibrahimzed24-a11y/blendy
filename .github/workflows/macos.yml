@@ -297,7 +297,7 @@ jobs:
           # Flat noise for the tone controls: the synthetic tracks have almost
           # nothing at 1 kHz or 8 kHz, so an EQ cut there would measure the material.
           python3 tools/make_noise.py deckproof/noise.wav
-          for n in 0 1 2 3 4 5 6; do
+          for n in 0 1 2 3 4 5 6 7 8 9 10; do
             rm -rf "$HOME/Music/Blendy"
             if [ "$n" -le 4 ]; then
               first="deckproof/noise.wav"

@@ -74,6 +74,14 @@ public:
     }
     void turnFilter (double amount) { filterKnob.setValue (amount, juce::sendNotificationSync); }
 
+    /** A click on the waveform at a fraction of its width: the seek a person gets. */
+    void clickWaveform (double fraction)
+    {
+        const auto area = waveform.getBounds().toFloat();
+        waveform.seekFromPoint ({ area.getX() + area.getWidth() * (float) juce::jlimit (0.0, 1.0, fraction),
+                                  area.getCentreY() });
+    }
+
     // Display settings, applied to this deck's waveform.
     void setWaveformStyle (int style) { waveform.setWaveformStyle (style); }
     void setWaveformScheme (int scheme) { waveform.setColourScheme (scheme); }

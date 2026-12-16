@@ -549,7 +549,38 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
 
     result.bpm = refinedBpm;
     result.bpmConfidence = juce::jlimit (0.0, 1.0, bestAcf);
-    result.firstBeatSeconds = (bestPhase * hopSize) / sampleRate;
+
+    // The comb search settles the period and a phase, but with a steady pattern every
+    // phase scores the same, so the winner can sit a whole beat into the track. The
+    // anchor is snapped back to the first clear onset when it is that far out, so bar
+    // one starts at the first beat instead of one beat late.
+    double anchorFrames = bestPhase;
+
+    {
+        float envelopePeak = 0.0f;
+
+        for (const auto value : envelope)
+            envelopePeak = juce::jmax (envelopePeak, value);
+
+        if (envelopePeak > 0.0f)
+        {
+            const int searchFrames = static_cast<int> (juce::jmin (static_cast<double> (envelope.size()),
+                                                                   2.0 * period));
+
+            for (int frame = 0; frame < searchFrames; ++frame)
+            {
+                if (envelope[static_cast<size_t> (frame)] > 0.35f * envelopePeak)
+                {
+                    if (static_cast<double> (frame) < anchorFrames - 0.5 * period)
+                        anchorFrames = static_cast<double> (frame);
+
+                    break;
+                }
+            }
+        }
+    }
+
+    result.firstBeatSeconds = (anchorFrames * hopSize) / sampleRate;
 
     // Bars and sections. Everything the interface draws on the waveform comes from
     // this: the bar phase decides where bar 1 is, and the sections are four-bar

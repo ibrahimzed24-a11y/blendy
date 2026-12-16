@@ -221,9 +221,15 @@ jobs:
           find "$HOME/Library" -path '*Blendy*' -type f \
             \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
             -delete 2>/dev/null || true
-          set -o pipefail
-          "$APP/Contents/MacOS/Blendy" --modeproof 240 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee modeproof/mode.json
-          cp "$HOME/Music/Blendy/"*.wav modeproof/ 2>/dev/null || true
+          # One case per run, each in its own recording. Ten cases in one long file
+          # had to be located in the file by arithmetic, and a window a second out
+          # measured silence instead of the mode.
+          for n in 0 1 2 3 4 5 6 7 8 9; do
+            rm -rf "$HOME/Music/Blendy"
+            "$APP/Contents/MacOS/Blendy" --modecase "$n" --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav > "modeproof/case-$n.json" || true
+            cp "$HOME/Music/Blendy/"*.wav "modeproof/case-$n.wav" 2>/dev/null || true
+            echo "case $n recorded"
+          done
           ls -la modeproof
           python3 tools/mode_check.py modeproof | tee mode.out
 

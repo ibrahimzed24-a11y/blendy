@@ -22,6 +22,7 @@ struct LaunchOptions
     int proofSeconds = 0;
     int cueProofSeconds = 0;
     int modeProofSeconds = 0;
+    int modeCase = -1;   // one case on its own, in its own recording
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -55,6 +56,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--cueproof" && i + 1 < tokens.size())
         {
             options.cueProofSeconds = tokens[++i].getIntValue();
+        }
+        else if (token == "--modecase" && i + 1 < tokens.size())
+        {
+            options.modeCase = tokens[++i].getIntValue();
         }
         else if (token == "--modeproof" && i + 1 < tokens.size())
         {
@@ -112,8 +117,10 @@ public:
                 proof = std::make_unique<ProofRunner> (*this, *captureComponent, options.proofSeconds);
             else if (options.cueProofSeconds > 0)
                 cueProof = std::make_unique<CueProofRunner> (*this, *captureComponent, options.cueProofSeconds);
-            else if (options.modeProofSeconds > 0)
-                modeProof = std::make_unique<ModeProofRunner> (*this, *captureComponent, options.modeProofSeconds);
+            else if (options.modeProofSeconds > 0 || options.modeCase >= 0)
+                modeProof = std::make_unique<ModeProofRunner> (*this, *captureComponent,
+                                                              options.modeProofSeconds > 0 ? options.modeProofSeconds : 26,
+                                                              options.modeCase);
             else if (options.soakMinutes > 0)
                 soak = std::make_unique<SoakRunner> (*this, *captureComponent, options.soakMinutes);
             else
@@ -156,8 +163,10 @@ public:
     class ModeProofRunner final : private juce::Timer
     {
     public:
-        ModeProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, int secondsToUse)
-            : owner (ownerToUse), component (componentToUse), seconds (secondsToUse)
+        ModeProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse,
+                         int secondsToUse, int singleCaseToUse)
+            : owner (ownerToUse), component (componentToUse), seconds (secondsToUse),
+              singleCase (singleCaseToUse)
         {
             component.startRecording();
             startTimer (1000);
@@ -174,8 +183,8 @@ public:
             ++tick;
 
             const int caseLength = 22;
-            const int index = (tick - 1) / caseLength;
-            const int phase = (tick - 1) % caseLength;
+            const int index = singleCase >= 0 ? singleCase : (tick - 1) / caseLength;
+            const int phase = singleCase >= 0 ? (tick - 1) : (tick - 1) % caseLength;
 
             if (index != currentCase)
             {
@@ -183,7 +192,7 @@ public:
                 firedThisCase = false;
             }
 
-            if (index < 10)
+            if (index >= 0 && index < 10)
             {
                 const int mode = index % 5;
                 const int beats = index < 5 ? 8 : 16;
@@ -242,6 +251,7 @@ public:
         BlendyApplication& owner;
         MainComponent& component;
         int seconds = 240;
+        int singleCase = -1;
         int tick = 0;
         int currentCase = -1;
         int playingSince = -1;

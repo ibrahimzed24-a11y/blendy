@@ -164,26 +164,22 @@ def autocorrelation(values, lag):
     return num / den if den > 0 else 0.0
 
 
-def main():
-    directory = sys.argv[1] if len(sys.argv) > 1 else "modeproof"
-    logs = sorted(glob.glob(os.path.join(directory, "*.json")), key=os.path.getmtime)
-    wavs = [p for p in sorted(glob.glob(os.path.join(directory, "*.wav")), key=os.path.getmtime)
-            if not p.endswith("PHONES.wav")]
-
-    if not logs or not wavs:
-        raise SystemExit(f"{directory}: need a JSON log and a master wav")
-
-    cases = load_cases(logs[-1])
-    audio = Audio(wavs[-1])
+def evaluate(log_path, wav_path, label=""):
+    """Measure every case in one log against its own recording."""
+    cases = load_cases(log_path)
+    audio = Audio(wav_path)
 
     # Map the app's sample counter onto the recording by length, not by the WAV
     # header alone: the two did not agree, and a window placed by the header rate
-    # landed up to eight seconds late, on silence. The last sample the app recorded
-    # is the end of the file, so their ratio is the correction.
+    # landed seconds late, on silence. The last sample the app recorded is the end
+    # of the file, so their ratio is the correction.
     last_recorded = max((row.get("recordedSamples", 0)
                          for case in cases for row in case["rows"]), default=0)
     scale = audio.frames / last_recorded if last_recorded > 0 else 1.0
-    print(f"recording: {os.path.basename(wavs[-1])}  {audio.frames / audio.rate:.1f} s")
+
+    if label:
+        print(f"\n=== {label}")
+    print(f"recording: {os.path.basename(wav_path)}  {audio.frames / audio.rate:.1f} s")
     print(f"cases: {len(cases)}")
 
     failures = []
@@ -282,7 +278,40 @@ def main():
             if peak < rms_pre + 1.0 or end_rms > peak - 1.0:
                 failures.append(f"case {case['index']}: CLUB TENSION did not build then drop")
 
-    print(f"\ncases measured: {len(cases)}")
+    return len(cases), failures
+
+
+def main():
+    directory = sys.argv[1] if len(sys.argv) > 1 else "modeproof"
+
+    # One case per recording is the reliable shape: ten cases in one long file had
+    # to be located by arithmetic, and a window a second out measured silence.
+    paired = sorted(glob.glob(os.path.join(directory, "case-*.json")))
+
+    if paired:
+        jobs = []
+        for log in paired:
+            wav = log[:-len(".json")] + ".wav"
+            if os.path.exists(wav):
+                jobs.append((log, wav, os.path.basename(log)[:-len(".json")]))
+            else:
+                print(f"{os.path.basename(log)}: no recording beside it")
+    else:
+        logs = sorted(glob.glob(os.path.join(directory, "*.json")), key=os.path.getmtime)
+        wavs = [p for p in sorted(glob.glob(os.path.join(directory, "*.wav")), key=os.path.getmtime)
+                if not p.endswith("PHONES.wav")]
+        if not logs or not wavs:
+            raise SystemExit(f"{directory}: need a JSON log and a master wav")
+        jobs = [(logs[-1], wavs[-1], "")]
+
+    measured, failures = 0, []
+
+    for log, wav, label in jobs:
+        count, problems = evaluate(log, wav, label)
+        measured += count
+        failures += problems
+
+    print(f"\ncases measured: {measured}")
     print("PASS: every mode left the signature it claims" if not failures
           else f"FAIL: {len(failures)} cases did not")
     for failure in failures:

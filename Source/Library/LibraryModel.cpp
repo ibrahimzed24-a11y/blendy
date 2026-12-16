@@ -257,6 +257,10 @@ bool LibraryModel::analyseEntry (int index)
         const juce::ScopedLock scopedLock (lock);
         auto& entry = entries[static_cast<size_t> (index)];
 
+        // The file's own tags, so the table can show an artist and a genre rather
+        // than only a file name.
+        entry.artist = reader->metadataValues.getValue ("artist", {});
+        entry.genre = reader->metadataValues.getValue ("genre", {});
         entry.bpm = analysis.bpm;
         entry.key = analysis.key;
         entry.durationSeconds = static_cast<double> (reader->lengthInSamples) / reader->sampleRate;
@@ -519,6 +523,8 @@ juce::var LibraryModel::toVar() const
     {
         auto* object = new juce::DynamicObject();
         object->setProperty ("path", entry.path);
+        object->setProperty ("artist", entry.artist);
+        object->setProperty ("genre", entry.genre);
         object->setProperty ("bpm", entry.bpm);
         object->setProperty ("duration", entry.durationSeconds);
         object->setProperty ("root", entry.key.root);
@@ -591,6 +597,8 @@ void LibraryModel::fromVar (const juce::var& value)
         const juce::File file (entry.path);
         entry.title = file.getFileNameWithoutExtension();
         entry.folder = file.getParentDirectory().getFileName();
+        entry.artist = object->getProperty ("artist").toString();
+        entry.genre = object->getProperty ("genre").toString();
         entry.bpm = static_cast<double> (object->getProperty ("bpm"));
         entry.durationSeconds = static_cast<double> (object->getProperty ("duration"));
         entry.key.root = static_cast<int> (object->getProperty ("root"));

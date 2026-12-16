@@ -22,6 +22,8 @@ struct LibraryEntry
 {
     juce::String path;
     juce::String title;          // file name without extension
+    juce::String artist;         // from the file's own tags, when it has them
+    juce::String genre;
     juce::String folder;         // parent folder name, for the row subtitle
     double bpm = 0.0;
     double durationSeconds = 0.0;

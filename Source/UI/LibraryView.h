@@ -140,6 +140,8 @@ private:
 
     // The column header row, aligned with the columns the rows draw.
     juce::Label titleHeader { {}, "TITLE" };
+    juce::Label artistHeader { {}, "ARTIST" };
+    juce::Label genreHeader { {}, "GENRE" };
     juce::Label bpmHeader { {}, "BPM" };
     juce::Label keyHeader { {}, "KEY" };
     juce::Label timeHeader { {}, "TIME" };

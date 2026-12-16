@@ -571,8 +571,14 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
             {
                 if (envelope[static_cast<size_t> (frame)] > 0.35f * envelopePeak)
                 {
+                    // Move back only by whole periods, so the anchor stays on the comb
+                    // grid: snapping it to the raw onset can drop it onto an offbeat hat
+                    // and leave the grid half a beat off the music.
                     if (static_cast<double> (frame) < anchorFrames - 0.5 * period)
-                        anchorFrames = static_cast<double> (frame);
+                    {
+                        const double steps = std::floor ((anchorFrames - static_cast<double> (frame)) / period + 0.5);
+                        anchorFrames = juce::jmax (0.0, anchorFrames - steps * period);
+                    }
 
                     break;
                 }

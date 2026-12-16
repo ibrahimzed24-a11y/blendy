@@ -2498,6 +2498,10 @@ void MainComponent::proofDeckStep (int step)
         case 8: deckA->clickWaveform (0.6); break;              // jog: seek to 60%
         case 9: deckA->setWaveformZoom (30.0); break;           // zoom out to 30 s
         case 10: addSelectedToQueue(); break;                   // queue the selected row
+        case 11: deckA->clickLoopLength (1); deckA->clickLoop(); break;
+        case 12: deckA->clickLoopLength (2); deckA->clickLoop(); break;
+        case 13: deckA->clickLoopLength (8); deckA->clickLoop(); break;
+        case 14: addSelectedToQueue(); queueView->clickStart(); break;   // auto-mix
         default: break;
     }
 }

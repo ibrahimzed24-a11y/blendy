@@ -26,6 +26,10 @@ CASES = [
     "JOG seek",
     "ZOOM",
     "QUEUE add",
+    "LOOP 1 beat",
+    "LOOP 2 beats",
+    "LOOP 8 beats",
+    "QUEUE START",
 ]
 
 # The app's own crossovers: a low shelf at 200 Hz, a peak at 1 kHz, a high shelf at
@@ -184,6 +188,29 @@ def main():
                 failures.append(f"case 7: the crossfader did not bring deck B up: {b_levels}")
             if b_levels[-1] - b_levels[0] < 12.0:
                 failures.append(f"case 7: deck B only rose {b_levels[-1] - b_levels[0]:+.1f} dB across the travel")
+
+        elif index in (11, 12, 13):
+            beats = {11: 1, 12: 2, 13: 8}[index]
+            period = beats * 60.0 / BPM
+            best, best_at, t = -1.0, POST[0], POST[0]
+            while t + 1.5 + period <= POST[1]:
+                r = correlation_at(audio, t, 1.5, period)
+                if r > best:
+                    best, best_at = r, t
+                t += 0.5
+            print(f"  measured: the loop repeats at {beats} beat(s), correlation {best:+.2f} "
+                  f"at {best_at:.1f} s (period {period:.2f} s)")
+            if best < 0.5:
+                failures.append(f"case {index}: the {beats}-beat loop did not repeat ({best:+.2f})")
+
+        elif index == 14:
+            running = any(row.get("queueRunning") for row in rows)
+            b_after = audio.tone(12.0, 16.0, 196.0)
+            print(f"  measured: the queue ran {running}, deck B sits at {b_after:6.1f} dB late in the case")
+            if not running:
+                failures.append("case 14: QUEUE START never ran the queue")
+            if b_after < -50.0:
+                failures.append(f"case 14: the auto-mix never brought deck B in ({b_after:6.1f} dB)")
 
         elif index in (8, 9, 10):
             first = rows[0] if rows else {}

@@ -142,7 +142,7 @@ public:
     void proofCueSetup();
     void proofCueRestart();
     void proofModeSetup (int mode, int beats);
-    bool proofDeckPlaying (int deckIndex) const;
+    bool proofDeckPlaying (int deckIndex);
     void proofCueStep (int step);
     juce::String proofCueState();
 

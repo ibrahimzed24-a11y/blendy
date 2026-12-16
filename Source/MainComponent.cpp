@@ -2327,7 +2327,7 @@ void MainComponent::proofCueSetup()
         splitButton.triggerClick();
 }
 
-bool MainComponent::proofDeckPlaying (int deckIndex) const
+bool MainComponent::proofDeckPlaying (int deckIndex)
 {
     return engine.deck (juce::jlimit (0, 1, deckIndex)).isPlaying();
 }

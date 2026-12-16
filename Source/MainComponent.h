@@ -125,6 +125,10 @@ public:
     void proofClickDisplayCloseButton();
     void proofDeckControl (int step);
 
+    /** One deck control on its own: a flat deck playing, then a single press. */
+    void proofDeckSetup();
+    void proofDeckStep (int step);
+
     // ---- MIDI -----------------------------------------------------------
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
 

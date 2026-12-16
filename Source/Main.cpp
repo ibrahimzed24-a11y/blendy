@@ -23,6 +23,7 @@ struct LaunchOptions
     int cueProofSeconds = 0;
     int modeProofSeconds = 0;
     int modeCase = -1;   // one case on its own, in its own recording
+    int deckCase = -1;   // one deck control on its own, in its own recording
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -56,6 +57,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--cueproof" && i + 1 < tokens.size())
         {
             options.cueProofSeconds = tokens[++i].getIntValue();
+        }
+        else if (token == "--deckcase" && i + 1 < tokens.size())
+        {
+            options.deckCase = tokens[++i].getIntValue();
         }
         else if (token == "--modecase" && i + 1 < tokens.size())
         {
@@ -100,7 +105,7 @@ public:
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
 
         if (options.captureFile != juce::File() || options.soakMinutes > 0 || options.proofSeconds > 0
-            || options.cueProofSeconds > 0 || options.modeProofSeconds > 0)
+            || options.cueProofSeconds > 0 || options.modeProofSeconds > 0 || options.deckCase >= 0)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -117,6 +122,8 @@ public:
                 proof = std::make_unique<ProofRunner> (*this, *captureComponent, options.proofSeconds);
             else if (options.cueProofSeconds > 0)
                 cueProof = std::make_unique<CueProofRunner> (*this, *captureComponent, options.cueProofSeconds);
+            else if (options.deckCase >= 0)
+                deckProof = std::make_unique<DeckCaseRunner> (*this, *captureComponent, options.deckCase);
             else if (options.modeProofSeconds > 0 || options.modeCase >= 0)
                 modeProof = std::make_unique<ModeProofRunner> (*this, *captureComponent,
                                                               options.modeProofSeconds > 0 ? options.modeProofSeconds : 26,
@@ -160,6 +167,59 @@ public:
         is the only thing that changes the sound, so the recording can be measured
         against what that mode is supposed to do.
     */
+    /**
+        One deck control, measured on its own. Each control runs in a fresh process
+        with its own recording: a flat deck playing from the top, one press at six
+        seconds, and the recording shows what that press did to the sound.
+    */
+    class DeckCaseRunner final : private juce::Timer
+    {
+    public:
+        DeckCaseRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, int caseToUse)
+            : owner (ownerToUse), component (componentToUse), caseIndex (caseToUse)
+        {
+            component.startRecording();
+            startTimer (1000);
+        }
+
+        ~DeckCaseRunner() override
+        {
+            stopTimer();
+            component.stopRecording();
+        }
+
+        void timerCallback() override
+        {
+            ++tick;
+
+            if (tick == 1)
+            {
+                component.proofDeckSetup();
+                std::printf ("{\"deckCase\": {\"index\": %d}}\n", caseIndex);
+            }
+            else if (tick == 6)
+            {
+                component.proofDeckStep (caseIndex);
+                std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", caseIndex, tick);
+            }
+
+            std::printf ("%s\n", component.proofState (700 + tick).toRawUTF8());
+
+            if (tick >= 18)
+            {
+                component.stopRecording();
+                std::printf ("{\"deckProofDone\": true, \"ticks\": %d}\n", tick);
+                owner.systemRequestedQuit();
+            }
+        }
+
+    private:
+        BlendyApplication& owner;
+        MainComponent& component;
+        int caseIndex = 0;
+        int tick = 0;
+    };
+
     class ModeProofRunner final : private juce::Timer
     {
     public:
@@ -618,6 +678,7 @@ private:
     std::unique_ptr<ProofRunner> proof;
     std::unique_ptr<CueProofRunner> cueProof;
     std::unique_ptr<ModeProofRunner> modeProof;
+    std::unique_ptr<DeckCaseRunner> deckProof;
     std::unique_ptr<CaptureRunner> capture;
 };
 

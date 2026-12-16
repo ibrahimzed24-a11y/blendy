@@ -274,9 +274,32 @@ jobs:
           path: |
             libraryproof/*.png
 
+      - name: Deck controls, one press per recording
+        continue-on-error: true
+        run: |
+          # One control per launch, each in its own recording: a flat deck playing
+          # from the top, one press at six seconds, ten seconds more of the same
+          # material. The two halves of the file say what that press did.
+          rm -rf "$HOME/Music/Blendy" deckproof
+          mkdir -p deckproof
+          find "$HOME/Library" -path '*Blendy*' -type f \
+            \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
+            -delete 2>/dev/null || true
+          for n in 0 1 2 3 4 5 6; do
+            rm -rf "$HOME/Music/Blendy"
+            "$APP/Contents/MacOS/Blendy" --deckcase "$n" --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav > "deckproof/case-$n.json" || true
+            cp "$HOME/Music/Blendy/"*.wav "deckproof/case-$n.wav" 2>/dev/null || true
+            echo "deck case $n recorded"
+          done
+          ls -la deckproof
+          python3 tools/deck_check.py deckproof | tee deck.out
+
       - name: No measurement may fail
         run: |
           failed=0
+          if grep -q '^FAIL' deck.out; then
+            echo "a deck control measurement failed"; failed=1
+          fi
           if [ ! -f libraryproof/library-proof.json ] || grep -q '"pass":false' libraryproof/library-proof.json; then
             echo "the library proof failed"; failed=1
           fi

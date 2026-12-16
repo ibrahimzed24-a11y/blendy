@@ -2445,6 +2445,42 @@ void MainComponent::proofDeckControl (int step)
     }
 }
 
+void MainComponent::proofDeckSetup()
+{
+    // A flat deck, playing from the top: gain and EQ neutral, filter open, crossfader
+    // on deck A. One process per case, so nothing from the last control can colour
+    // this one's measurement.
+    proofPrepareCombo();
+    crossfader.setValue (0.0, juce::sendNotificationSync);
+
+    deckA->turnGain (0.0);
+    deckA->turnEq (0, 0.0);
+    deckA->turnEq (1, 0.0);
+    deckA->turnEq (2, 0.0);
+    deckA->turnFilter (0.0);
+
+    engine.deck (0).seekSeconds (0.0);
+
+    if (! engine.deck (0).isPlaying())
+        deckA->clickPlay();
+}
+
+void MainComponent::proofDeckStep (int step)
+{
+    switch (step)
+    {
+        case 0: deckA->turnGain (-6.0); break;
+        case 1: deckA->turnEq (0, -18.0); break;
+        case 2: deckA->turnEq (1, -18.0); break;
+        case 3: deckA->turnEq (2, -18.0); break;
+        case 4: deckA->turnFilter (-0.8); break;
+        case 5: deckA->clickLoopLength (4); deckA->clickLoop(); break;
+        case 6: deckA->clickSync(); break;
+        case 7: deckA->clickCue (0); break;
+        default: break;
+    }
+}
+
 void MainComponent::proofStartStoppedDeck()
 {
     for (int index = 0; index < 2; ++index)

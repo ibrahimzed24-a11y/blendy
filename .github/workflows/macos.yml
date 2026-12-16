@@ -229,9 +229,15 @@ jobs:
           # measured silence instead of the mode.
           for n in 0 1 2 3 4 5 6 7 8 9; do
             rm -rf "$HOME/Music/Blendy"
-            "$APP/Contents/MacOS/Blendy" --modecase "$n" --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav > "modeproof/case-$n.json" || true
+            # Bounded: a launch that never quits must not eat the job's whole hour.
+            "$APP/Contents/MacOS/Blendy" --modecase "$n" --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav > "modeproof/case-$n.json" 2>&1 &
+            pid=$!
+            waited=0
+            while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt 45 ]; do sleep 1; waited=$((waited + 1)); done
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
             cp "$HOME/Music/Blendy/"*.wav "modeproof/case-$n.wav" 2>/dev/null || true
-            echo "case $n recorded"
+            echo "case $n recorded after ${waited}s"
           done
           ls -la modeproof
           python3 tools/mode_check.py modeproof | tee mode.out
@@ -290,9 +296,14 @@ jobs:
             -delete 2>/dev/null || true
           for n in 0 1 2 3 4 5 6; do
             rm -rf "$HOME/Music/Blendy"
-            "$APP/Contents/MacOS/Blendy" --deckcase "$n" --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav > "deckproof/case-$n.json" || true
+            "$APP/Contents/MacOS/Blendy" --deckcase "$n" --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav > "deckproof/case-$n.json" 2>&1 &
+            pid=$!
+            waited=0
+            while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt 40 ]; do sleep 1; waited=$((waited + 1)); done
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
             cp "$HOME/Music/Blendy/"*.wav "deckproof/case-$n.wav" 2>/dev/null || true
-            echo "deck case $n recorded"
+            echo "deck case $n recorded after ${waited}s"
           done
           ls -la deckproof
           python3 tools/deck_check.py deckproof | tee deck.out

@@ -2327,6 +2327,11 @@ void MainComponent::proofCueSetup()
         splitButton.triggerClick();
 }
 
+bool MainComponent::proofDeckPlaying (int deckIndex) const
+{
+    return engine.deck (juce::jlimit (0, 1, deckIndex)).isPlaying();
+}
+
 void MainComponent::proofCueRestart()
 {
     // The test tracks are 24 seconds long and the proof runs longer than that, so

@@ -202,21 +202,6 @@ jobs:
           newest=$(ls -t proof/*.wav | head -1)
           python3 tools/tempo_check.py "$newest" 4.5:7.5 8.5:11.5
 
-      - name: Every transition mode measured in the recording
-        run: |
-          # One case per mode and length, each from a clean start, so the mode is the
-          # only thing that changes the sound and the recording can be measured.
-          rm -rf "$HOME/Music/Blendy" modeproof
-          mkdir -p modeproof
-          find "$HOME/Library" -path '*Blendy*' -type f \
-            \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
-            -delete 2>/dev/null || true
-          set -o pipefail
-          "$APP/Contents/MacOS/Blendy" --modeproof 170 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee modeproof/mode.json
-          cp "$HOME/Music/Blendy/"*.wav modeproof/ 2>/dev/null || true
-          ls -la modeproof
-          python3 tools/mode_check.py modeproof
-
       - name: Bars and sections (bar phase and labels)
         run: |
           # The bar phase has to be measured from the low band, and the section
@@ -240,6 +225,21 @@ jobs:
           # The master must carry deck B and only deck B; the phones must follow the
           # cue controls, one state per window.
           python3 tools/cue_check.py cueproof
+
+      - name: Every transition mode measured in the recording
+        run: |
+          # One case per mode and length, each from a clean start, so the mode is the
+          # only thing that changes the sound and the recording can be measured.
+          rm -rf "$HOME/Music/Blendy" modeproof
+          mkdir -p modeproof
+          find "$HOME/Library" -path '*Blendy*' -type f \
+            \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
+            -delete 2>/dev/null || true
+          set -o pipefail
+          "$APP/Contents/MacOS/Blendy" --modeproof 240 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee modeproof/mode.json
+          cp "$HOME/Music/Blendy/"*.wav modeproof/ 2>/dev/null || true
+          ls -la modeproof
+          python3 tools/mode_check.py modeproof
 
       - name: Package unsigned dmg
         run: |

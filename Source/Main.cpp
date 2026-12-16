@@ -173,9 +173,15 @@ public:
         {
             ++tick;
 
-            const int caseLength = 16;
+            const int caseLength = 22;
             const int index = (tick - 1) / caseLength;
             const int phase = (tick - 1) % caseLength;
+
+            if (index != currentCase)
+            {
+                currentCase = index;
+                firedThisCase = false;
+            }
 
             if (index < 10)
             {
@@ -188,9 +194,14 @@ public:
                     std::printf ("{\"modeCase\": {\"index\": %d, \"mode\": %d, \"beats\": %d}}\n",
                                  index, mode, beats);
                 }
-                else if (phase == 3)
+                else if (phase >= 3 && ! firedThisCase && component.proofDeckPlaying (0))
                 {
+                    // Fire only once the deck is actually running: pressing PLAY and
+                    // firing three seconds later raced the message loop, and the
+                    // transition then ran over a silent deck.
                     component.proofClickTransition();
+                    firedThisCase = true;
+                    std::printf ("{\"modeFire\": {\"index\": %d, \"phase\": %d}}\n", index, phase);
                 }
             }
 
@@ -207,8 +218,10 @@ public:
     private:
         BlendyApplication& owner;
         MainComponent& component;
-        int seconds = 170;
+        int seconds = 240;
         int tick = 0;
+        int currentCase = -1;
+        bool firedThisCase = false;
     };
 
     /**

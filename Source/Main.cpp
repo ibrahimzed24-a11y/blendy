@@ -251,6 +251,7 @@ public:
                 case 18: component.proofCueStep (3); break;   // PHONES to -12 dB
                 case 22: component.proofCueStep (4); break;   // PHONES back to 0 dB
                 case 23: component.proofCueStep (5); break;   // SPLIT on
+                case 28: component.proofCueRestart(); break;  // the tracks are 24 s long
                 case 29: component.proofCueStep (6); break;   // SPLIT off
                 case 30: component.proofCueStep (2); break;   // master only again
                 case 34: component.proofCueStep (7); break;   // PFL off

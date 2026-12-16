@@ -2327,6 +2327,24 @@ void MainComponent::proofCueSetup()
         splitButton.triggerClick();
 }
 
+void MainComponent::proofCueRestart()
+{
+    // The test tracks are 24 seconds long and the proof runs longer than that, so
+    // without this the last windows measure silence rather than the controls.
+    for (int index = 0; index < 2; ++index)
+    {
+        engine.deck (index).seekSeconds (0.0);
+
+        if (! engine.deck (index).isPlaying())
+        {
+            if (index == 0)
+                deckA->clickPlay();
+            else
+                deckB->clickPlay();
+        }
+    }
+}
+
 void MainComponent::proofCueStep (int step)
 {
     // Every step is the control a person would touch, not the engine behind it.

@@ -140,6 +140,7 @@ public:
         checked against the sound rather than against the engine's own flags. */
     void startPhonesRecording();
     void proofCueSetup();
+    void proofCueRestart();
     void proofModeSetup (int mode, int beats);
     void proofCueStep (int step);
     juce::String proofCueState();

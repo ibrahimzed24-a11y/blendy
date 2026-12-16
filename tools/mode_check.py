@@ -175,6 +175,14 @@ def main():
 
     cases = load_cases(logs[-1])
     audio = Audio(wavs[-1])
+
+    # Map the app's sample counter onto the recording by length, not by the WAV
+    # header alone: the two did not agree, and a window placed by the header rate
+    # landed up to eight seconds late, on silence. The last sample the app recorded
+    # is the end of the file, so their ratio is the correction.
+    last_recorded = max((row.get("recordedSamples", 0)
+                         for case in cases for row in case["rows"]), default=0)
+    scale = audio.frames / last_recorded if last_recorded > 0 else 1.0
     print(f"recording: {os.path.basename(wavs[-1])}  {audio.frames / audio.rate:.1f} s")
     print(f"cases: {len(cases)}")
 
@@ -192,7 +200,7 @@ def main():
         # The recording starts at the engine's rendered sample recordStart, so the
         # transition's own sample index has to be shifted by that to land on the file.
         record_start = starts[0].get("recordStart", 0)
-        t0 = max(0.0, (starts[0]["startSample"] - record_start) / audio.rate)
+        t0 = max(0.0, (starts[0]["startSample"] - record_start) * scale / audio.rate)
         bpm = 124.0
         length = case["beats"] * 60.0 / bpm
         mode = MODE_NAMES[case["mode"]]

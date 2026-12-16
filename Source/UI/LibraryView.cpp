@@ -283,6 +283,18 @@ LibraryView::LibraryView (LibraryModel& modelToUse, LibraryScanner& scannerToUse
     countLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (countLabel);
 
+    for (auto* header : { &titleHeader, &bpmHeader, &keyHeader, &timeHeader })
+    {
+        header->setFont (type::label());
+        header->setColour (juce::Label::textColourId, colour::textTertiary);
+        addAndMakeVisible (*header);
+    }
+
+    titleHeader.setJustificationType (juce::Justification::centredLeft);
+    bpmHeader.setJustificationType (juce::Justification::centredRight);
+    keyHeader.setJustificationType (juce::Justification::centredRight);
+    timeHeader.setJustificationType (juce::Justification::centredRight);
+
     emptyLabel.setFont (type::label());
     emptyLabel.setColour (juce::Label::textColourId, colour::textTertiary);
     emptyLabel.setJustificationType (juce::Justification::centred);
@@ -1144,6 +1156,20 @@ void LibraryView::resized()
         placeChip (*chip, chip->getButtonText());
 
     bounds.removeFromTop (metrics::space2);
+
+    // A real header row over the list, sitting on the same column edges the rows
+    // use, so the panel reads as a table rather than a list with chips.
+    {
+        auto headerLine = bounds.removeFromTop (16);
+        headerLine.removeFromLeft (numberWidth + thumbWidth);
+        headerLine.removeFromRight (loadButtonWidth * 3 + metrics::space1 + metrics::space2);
+
+        timeHeader.setBounds (headerLine.removeFromRight (durationWidth));
+        keyHeader.setBounds (headerLine.removeFromRight (keyWidth));
+        bpmHeader.setBounds (headerLine.removeFromRight (bpmWidth));
+        titleHeader.setBounds (headerLine);
+    }
+
     viewport.setBounds (bounds);
     emptyLabel.setBounds (bounds.withSizeKeepingCentre (bounds.getWidth(), 20));
 

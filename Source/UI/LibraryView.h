@@ -137,6 +137,12 @@ private:
     juce::TextButton importButton { "IMPORT FOLDER" };
     juce::TextEditor search;
     juce::Label countLabel;
+
+    // The column header row, aligned with the columns the rows draw.
+    juce::Label titleHeader { {}, "TITLE" };
+    juce::Label bpmHeader { {}, "BPM" };
+    juce::Label keyHeader { {}, "KEY" };
+    juce::Label timeHeader { {}, "TIME" };
     juce::Label emptyLabel;
 
     // Second header row: crates on the left, order and filters on the right.

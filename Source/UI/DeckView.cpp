@@ -72,13 +72,6 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
 
     playButton.setClickingTogglesState (true);
 
-    // PLAY is the primary action on the deck: filled, with dark text, so the eye
-    // lands on it before the row of equal-weight buttons beside it.
-    playButton.setColour (juce::TextButton::buttonColourId, colour::accentSignal);
-    playButton.setColour (juce::TextButton::buttonOnColourId, colour::accentSignal);
-    playButton.setColour (juce::TextButton::textColourOffId, colour::textInverse);
-    playButton.setColour (juce::TextButton::textColourOnId, colour::textInverse);
-
     pflButton.setClickingTogglesState (true);
     pflButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     pflButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
@@ -94,6 +87,14 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
         addAndMakeVisible (*button);
     }
+
+    // After the loop, not before it: that loop sets every transport button back to
+    // the same raised grey, which is why the first attempt at this fill did nothing.
+    // PLAY is the primary action on the deck, so it is filled and its label is dark.
+    playButton.setColour (juce::TextButton::buttonColourId, colour::accentSignal);
+    playButton.setColour (juce::TextButton::buttonOnColourId, colour::accentSignal);
+    playButton.setColour (juce::TextButton::textColourOffId, colour::textInverse);
+    playButton.setColour (juce::TextButton::textColourOnId, colour::textInverse);
 
     for (auto* label : { &loopLabel, &cueLabel })
     {
@@ -403,7 +404,10 @@ void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& c
     {
         auto& button = cuePads[static_cast<size_t> (pad)];
         const bool isSet = cues[static_cast<size_t> (pad)] >= 0.0;
-        button.setColour (juce::TextButton::buttonColourId, isSet ? colour::surfaceRaised : colour::surfaceWell);
+        // The bank keeps its own tint whether or not a pad is set, so the eight pads
+        // read as one bank; a set pad is brighter rather than a different grey.
+        button.setColour (juce::TextButton::buttonColourId,
+                          isSet ? juce::Colour (0xff2f6f7f) : juce::Colour (0xff1b3a44));
         button.setColour (juce::TextButton::textColourOffId, isSet ? colour::accentSignal : colour::textTertiary);
     }
 }

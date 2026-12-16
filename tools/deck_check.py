@@ -33,6 +33,35 @@ PRE = (2.5, 4.5)
 POST = (8.0, 12.0)
 
 
+def band_level(audio, window, centre):
+    """Level at a band centre, averaged over a few bins so noise does not read as a change."""
+    if centre == LOW:
+        probes = (centre * 0.75, centre, centre * 1.25)
+    elif centre == MID:
+        probes = (centre * 0.85, centre, centre * 1.15)
+    else:
+        probes = (centre * 0.8, centre, centre * 1.25)
+
+    levels = [audio.tone(window[0], window[1], f) for f in probes]
+    return sum(levels) / len(levels)
+
+
+def correlation_at(audio, start, seconds, lag_seconds):
+    """Sample-level correlation between a stretch and the same stretch one lag later."""
+    n = int(seconds * audio.rate)
+    lag = int(lag_seconds * audio.rate)
+    base = int(start * audio.rate)
+
+    xs = [audio.mono(base + i) for i in range(n)]
+    ys = [audio.mono(base + i + lag) for i in range(n)]
+
+    mean_x, mean_y = sum(xs) / n, sum(ys) / n
+    num = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys))
+    den = (sum((x - mean_x) ** 2 for x in xs) * sum((y - mean_y) ** 2 for y in ys)) ** 0.5
+
+    return num / den if den > 0 else 0.0
+
+
 def rows_of(path):
     out = []
     for line in open(path):
@@ -72,8 +101,8 @@ def main():
         measured += 1
         print(f"\ncase {index}: {label}  ({audio.frames / audio.rate:.1f} s)")
 
-        pre_low, pre_mid, pre_high = (audio.tone(PRE[0], PRE[1], f) for f in (LOW, MID, HIGH))
-        post_low, post_mid, post_high = (audio.tone(POST[0], POST[1], f) for f in (LOW, MID, HIGH))
+        pre_low, pre_mid, pre_high = (band_level(audio, PRE, f) for f in (LOW, MID, HIGH))
+        post_low, post_mid, post_high = (band_level(audio, POST, f) for f in (LOW, MID, HIGH))
         pre_rms, post_rms = audio.rms(*PRE), audio.rms(*POST)
         print(f"  {LOW:.0f} Hz {pre_low:6.1f} -> {post_low:6.1f}   {MID:.0f} Hz {pre_mid:6.1f} -> {post_mid:6.1f}   "
               f"{HIGH:.0f} Hz {pre_high:6.1f} -> {post_high:6.1f}   rms {pre_rms:6.1f} -> {post_rms:6.1f}")
@@ -109,14 +138,19 @@ def main():
                 failures.append(f"case 4: FILTER moved the low band {low:.1f} dB")
 
         elif index == 5:
-            step = 0.05
-            env = audio.envelope(POST[0], POST[1], MID, step)
-            lag = max(1, int(round((4 * 60.0 / BPM) / step)))
-            r = autocorrelation(env, lag)
-            print(f"  measured: the loop repeats at 4 beats, correlation {r:+.2f} "
-                  f"(lag {lag * step:.2f} s)")
-            if r < 0.35:
-                failures.append(f"case 5: LOOP did not repeat at 4 beats ({r:+.2f})")
+            # The loop is the same audio twice, so the two periods correlate sample
+            # for sample. The envelope at 50 ms was too coarse to tell.
+            period = 4 * 60.0 / BPM
+            best, best_at, t = -1.0, POST[0], POST[0]
+            while t + 1.5 + period <= POST[1]:
+                r = correlation_at(audio, t, 1.5, period)
+                if r > best:
+                    best, best_at = r, t
+                t += 0.5
+            print(f"  measured: the loop repeats at 4 beats, correlation {best:+.2f} "
+                  f"at {best_at:.1f} s (period {period:.2f} s)")
+            if best < 0.5:
+                failures.append(f"case 5: LOOP did not repeat at 4 beats ({best:+.2f})")
 
         elif index == 6:
             rate = None

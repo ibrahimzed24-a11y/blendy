@@ -240,13 +240,21 @@ def evaluate(log_path, wav_path, label=""):
                 failures.append(f"case {case['index']}: FILTER WASH did not sweep the low end away")
 
         elif mode == "ECHO OUT":
+            # The echo lives somewhere in the tail, and where depends on the length:
+            # scan the tail for the strongest beat-period repeat instead of betting
+            # on one window.
             step = 0.05
-            env = audio.envelope(tail[0], tail[1], A_MID, step)
             lag = max(1, int(round((60.0 / bpm) / step)))
-            r = autocorrelation(env, lag)
-            print(f"  measured: tail repeats at the beat period, correlation {r:+.2f} "
-                  f"(lag {lag} windows of {step * 1000:.0f} ms)")
-            if r < 0.15:
+            best, best_at, t = -1.0, t0, t0 + 0.7 * length
+            while t + 2.0 <= t0 + length + 2.6:
+                env = audio.envelope(t, t + 2.0, A_MID, step)
+                r = autocorrelation(env, lag)
+                if r > best:
+                    best, best_at = r, t
+                t += 0.25
+            print(f"  measured: tail repeats at the beat period, correlation {best:+.2f} "
+                  f"at {best_at - t0:.1f} s into the case (lag {lag * step:.2f} s)")
+            if best < 0.15:
                 failures.append(f"case {case['index']}: ECHO OUT left no repeat at the beat period")
 
         elif mode == "TAPE DROP":

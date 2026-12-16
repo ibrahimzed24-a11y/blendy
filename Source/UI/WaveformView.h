@@ -45,6 +45,14 @@ public:
     void setSections (std::shared_ptr<const std::vector<SectionMark>> newSections);
     void setPositionProvider (std::function<double()> provider);
 
+    /** A click at a fraction of the width, down the same path a real click takes. */
+    void clickSeek (double fraction)
+    {
+        const auto area = getLocalBounds().toFloat();
+        seekFromPoint ({ area.getX() + area.getWidth() * (float) juce::jlimit (0.0, 1.0, fraction),
+                         area.getCentreY() });
+    }
+
     void setCues (const std::array<double, numCueMarkers>& cueSeconds);
     void setLoop (bool active, double startSeconds, double endSeconds);
 

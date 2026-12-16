@@ -194,14 +194,23 @@ public:
                     std::printf ("{\"modeCase\": {\"index\": %d, \"mode\": %d, \"beats\": %d}}\n",
                                  index, mode, beats);
                 }
-                else if (phase >= 3 && ! firedThisCase && component.proofDeckPlaying (0))
+                else if (! firedThisCase && phase >= 3)
                 {
-                    // Fire only once the deck is actually running: pressing PLAY and
-                    // firing three seconds later raced the message loop, and the
-                    // transition then ran over a silent deck.
-                    component.proofClickTransition();
-                    firedThisCase = true;
-                    std::printf ("{\"modeFire\": {\"index\": %d, \"phase\": %d}}\n", index, phase);
+                    // Fire once the deck is actually running: pressing PLAY and firing
+                    // three seconds later raced the message loop. If it still is not
+                    // running by phase 8, restart it and fire on the next tick rather
+                    // than waiting out the case on a silent deck.
+                    if (component.proofDeckPlaying (0))
+                    {
+                        component.proofClickTransition();
+                        firedThisCase = true;
+                        std::printf ("{\"modeFire\": {\"index\": %d, \"phase\": %d}}\n", index, phase);
+                    }
+                    else if (phase == 8)
+                    {
+                        component.proofCueRestart();
+                        std::printf ("{\"modeRestart\": {\"index\": %d}}\n", index);
+                    }
                 }
             }
 

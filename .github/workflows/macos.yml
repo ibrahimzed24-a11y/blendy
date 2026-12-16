@@ -329,6 +329,9 @@ jobs:
           exit $failed
 
       - name: Package unsigned dmg
+        # Even a red gate leaves a build behind: the parent needs something to open,
+        # and a build that carries the failing measurement is not published as ready.
+        if: always()
         run: |
           codesign --force --deep --sign - "$APP" || true
           mkdir -p dist
@@ -337,6 +340,7 @@ jobs:
           ls -la dist
 
       - name: Upload artifacts
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: blendy-macos

@@ -105,7 +105,8 @@ public:
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
 
         if (options.captureFile != juce::File() || options.soakMinutes > 0 || options.proofSeconds > 0
-            || options.cueProofSeconds > 0 || options.modeProofSeconds > 0 || options.deckCase >= 0)
+            || options.cueProofSeconds > 0 || options.modeProofSeconds > 0
+            || options.deckCase >= 0 || options.modeCase >= 0)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and

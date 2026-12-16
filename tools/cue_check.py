@@ -170,6 +170,8 @@ def main():
         check(got - other >= 12.0,
               f"{label}: {channel_name} carries {wanted} by {got - other:+.1f} dB over the other deck")
 
+    master_rows = []
+
     for index, (label, _, _) in enumerate(WINDOWS):
         m = master[index]
         p = phones[index]
@@ -177,8 +179,21 @@ def main():
               f"phones L A {p['leftA']:6.1f}  B {p['leftB']:6.1f}   "
               f"phones R A {p['rightA']:6.1f}  B {p['rightB']:6.1f}")
 
-        # The room hears deck B and only deck B, whatever the cue path is doing.
-        separation(m, "leftB", "leftA", "deck B", label, "L")
+        # The room hears deck B and never deck A. Checked as an absolute: deck A
+        # must be absent from the master, and deck B must be there in most windows.
+        # A relative test is too brittle, because a window where deck B happens to
+        # be quiet makes the ratio meaningless.
+        master_a = m["leftA"]
+        master_b = m["leftB"]
+        master_rows.append((label, master_a, master_b))
+
+    # Deck A must not be in the master at all, and deck B must be there.
+    worst_a = max(row[1] for row in master_rows)
+    loud_b = sum(1 for row in master_rows if row[2] > -40.0)
+    check(worst_a <= -40.0,
+          f"deck A stays out of the master in every window (loudest {worst_a:.1f} dB)")
+    check(loud_b >= 6,
+          f"deck B is in the master in {loud_b} of {len(master_rows)} windows")
 
     # The headphone bus, one state at a time.
     separation(phones[0], "leftB", "leftA", "deck B", WINDOWS[0][0], "L")

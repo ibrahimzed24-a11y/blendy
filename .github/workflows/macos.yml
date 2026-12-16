@@ -11,7 +11,10 @@ on:
 jobs:
   macos:
     runs-on: macos-latest
-    timeout-minutes: 60
+    # Ten mode cases and seven deck cases each run the app on its own, and the
+    # soak alone is ten minutes. Sixty was not enough: the job was cancelled
+    # mid-measurement, which reads as a failure in the log.
+    timeout-minutes: 120
     env:
       BUILD_NUMBER: ${{ github.run_number }}
     steps:

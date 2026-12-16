@@ -498,9 +498,10 @@ int main (int argc, char** argv)
             passed = passed && bpmOk && phaseOk;
 
             std::printf ("{\"structure\": {\"case\": \"thump on beat %d\", \"bpm\": %.2f, "
-                         "\"barPhase\": %d, \"expectedPhase\": %d, \"sections\": %d, \"passed\": %s}}\n",
-                         expectedPhase, analysis.bpm, analysis.barPhaseBeats, expectedPhase,
-                         static_cast<int> (analysis.sections.size()),
+                         "\"firstBeat\": %.3f, \"barPhase\": %d, \"expectedPhase\": %d, "
+                         "\"sections\": %d, \"passed\": %s}}\n",
+                         expectedPhase, analysis.bpm, analysis.firstBeatSeconds, analysis.barPhaseBeats,
+                         expectedPhase, static_cast<int> (analysis.sections.size()),
                          (bpmOk && phaseOk) ? "true" : "false");
         }
 

@@ -2395,7 +2395,15 @@ void MainComponent::proofModeSetup (int mode, int beats)
     proofSetMode (mode);
     proofSetBeats (beats);
     crossfader.setValue (0.0, juce::sendNotificationSync);
-    deckA->clickPlay();
+
+    // Start the outgoing deck from the top every case. A blind clickPlay toggles the
+    // button, so if the deck was still running the click stopped it and the case then
+    // measured a silent deck; only click when the engine says it is stopped.
+    engine.deck (0).seekSeconds (0.0);
+    engine.deck (1).seekSeconds (0.0);
+
+    if (! engine.deck (0).isPlaying())
+        deckA->clickPlay();
 }
 
 void MainComponent::proofDeckControl (int step)

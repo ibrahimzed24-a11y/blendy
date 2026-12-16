@@ -191,9 +191,6 @@ public:
                 if (phase == 0)
                 {
                     component.proofModeSetup (mode, beats);
-                    // The tracks are 24 s and a case is 22 s, so without this the later
-                    // cases ran on the tail of the previous one or on a stopped deck.
-                    component.proofCueRestart();
                     playingSince = -1;
                     std::printf ("{\"modeCase\": {\"index\": %d, \"mode\": %d, \"beats\": %d}}\n",
                                  index, mode, beats);
@@ -217,6 +214,14 @@ public:
                     else
                     {
                         playingSince = -1;
+
+                        // One second chance: a case that never starts must not be
+                        // measured as silence.
+                        if (phase == 12)
+                        {
+                            component.proofCueRestart();
+                            std::printf ("{\"modeRestart\": {\"index\": %d}}\n", index);
+                        }
                     }
                 }
             }

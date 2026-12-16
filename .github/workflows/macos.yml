@@ -66,14 +66,6 @@ jobs:
           set -o pipefail
           "$SELFTEST" --armed | tee armed.json
 
-      - name: Bars and sections (bar phase and labels)
-        run: |
-          # The bar phase has to be measured from the low band, and the section
-          # labels have to follow the level, so the waveform bands and bar numbers
-          # are drawn from something real.
-          set -o pipefail
-          "$SELFTEST" --structure | tee structure.json
-
       - name: Report the binary's architectures
         run: |
           lipo -info "$APP/Contents/MacOS/Blendy"
@@ -89,6 +81,14 @@ jobs:
           "$APP/Contents/MacOS/Blendy" --capture capture-390x844.png --size 390x844 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           ls -la capture-*.png
           sips -g pixelWidth -g pixelHeight capture-1440x900.png capture-1180x800.png
+
+      - name: Upload the captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blendy-captures
+          path: |
+            capture-*.png
 
       - name: Guide captures, one per area of the app
         run: |
@@ -232,6 +232,14 @@ jobs:
           cp "$HOME/Music/Blendy/"*.wav modeproof/ 2>/dev/null || true
           ls -la modeproof
           python3 tools/mode_check.py modeproof
+
+      - name: Bars and sections (bar phase and labels)
+        run: |
+          # The bar phase has to be measured from the low band, and the section
+          # labels have to follow the level, so the waveform bands and bar numbers
+          # are drawn from something real.
+          set -o pipefail
+          "$SELFTEST" --structure | tee structure.json
 
       - name: Package unsigned dmg
         run: |

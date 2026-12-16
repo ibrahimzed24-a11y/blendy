@@ -2885,13 +2885,20 @@ void MainComponent::paint (juce::Graphics& g)
 
 void MainComponent::resized()
 {
-    auto bounds = getLocalBounds();
+    // The faceplate is designed at 1180x800. Below that the whole plate is scaled
+    // to fit rather than cut: every control stays visible and reachable, just
+    // smaller, which is the honest interim until there is a real narrow layout.
+    const bool scaled = getWidth() < metrics::windowMinWidth || getHeight() < metrics::windowMinHeight;
+    const int layoutWidth = juce::jmax (getWidth(), metrics::windowMinWidth);
+    const int layoutHeight = juce::jmax (getHeight(), metrics::windowMinHeight);
+
+    auto bounds = juce::Rectangle<int> (0, 0, layoutWidth, layoutHeight);
 
     auto top = bounds.removeFromTop (metrics::topBar).reduced (metrics::space4, 0);
-    wordmark.setBounds (top.removeFromLeft (140).withSizeKeepingCentre (140, 32));
-    top.removeFromLeft (metrics::space5);
-    transitionStateLabel.setBounds (top.removeFromLeft (240).withSizeKeepingCentre (240, 20));
-    top.removeFromLeft (metrics::space4);
+    const auto topFull = top;
+
+    // The brand sits in the middle of the bar, with the utility buttons to its left
+    // and the master tempo to its right, the way the reference lays it out.
     recordButton.setBounds (top.removeFromLeft (88).withSizeKeepingCentre (88, 22));
     top.removeFromLeft (metrics::space2);
     midiLearnButton.setBounds (top.removeFromLeft (108).withSizeKeepingCentre (108, 22));
@@ -2902,6 +2909,8 @@ void MainComponent::resized()
     displayButton.setBounds (top.removeFromLeft (juce::jmin (92, top.getWidth())).withSizeKeepingCentre (
                                  juce::jmin (92, top.getWidth()), 22));
     masterBpmLabel.setBounds (top.removeFromRight (120).withSizeKeepingCentre (120, 28));
+
+    wordmark.setBounds (topFull.withSizeKeepingCentre (160, 32));
 
     if (displayPanel != nullptr)
     {
@@ -3025,6 +3034,18 @@ void MainComponent::resized()
     auto crossRow = controls.removeFromBottom (metrics::controlMin + 18);
     crossfaderLabel.setBounds (crossRow.removeFromTop (14));
     crossfader.setBounds (crossRow.removeFromTop (metrics::controlMin));
+
+    const float scale = juce::jmin (static_cast<float> (getWidth()) / static_cast<float> (layoutWidth),
+                                    static_cast<float> (getHeight()) / static_cast<float> (layoutHeight));
+
+    // Centre the shrunken plate in whatever space it has, so the empty margin is
+    // shared rather than all of it hanging off one corner.
+    const auto plate = juce::AffineTransform::scale (scale)
+                           .translated ((getWidth() - layoutWidth * scale) * 0.5f,
+                                        (getHeight() - layoutHeight * scale) * 0.5f);
+
+    for (auto* child : getChildren())
+        child->setTransform (scaled ? plate : juce::AffineTransform());
 }
 
 } // namespace blendy

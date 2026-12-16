@@ -72,6 +72,13 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
 
     playButton.setClickingTogglesState (true);
 
+    // PLAY is the primary action on the deck: filled, with dark text, so the eye
+    // lands on it before the row of equal-weight buttons beside it.
+    playButton.setColour (juce::TextButton::buttonColourId, colour::accentSignal);
+    playButton.setColour (juce::TextButton::buttonOnColourId, colour::accentSignal);
+    playButton.setColour (juce::TextButton::textColourOffId, colour::textInverse);
+    playButton.setColour (juce::TextButton::textColourOnId, colour::textInverse);
+
     pflButton.setClickingTogglesState (true);
     pflButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     pflButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
@@ -132,7 +139,9 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     {
         auto& button = cuePads[static_cast<size_t> (pad)];
         button.setButtonText (juce::String (pad + 1));
-        button.setColour (juce::TextButton::buttonColourId, colour::surfaceWell);
+        // The cue pads read as one bank, in their own colour, not as eight more
+        // grey buttons among the rest.
+        button.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff1b3a44));
         button.onClick = [this, pad]
         {
             if (onCuePressed != nullptr)

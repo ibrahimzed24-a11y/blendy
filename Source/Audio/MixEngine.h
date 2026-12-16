@@ -136,6 +136,9 @@ public:
     double getMasterBpm() const noexcept { return masterBpmAtomic.load (std::memory_order_relaxed); }
     double getBeatPosition() const noexcept { return beatPositionAtomic.load (std::memory_order_relaxed); }
     juce::int64 getTransitionStartSample() const noexcept { return startSampleAtomic.load (std::memory_order_relaxed); }
+
+    /** Forget the last transition's start, so a fresh case cannot inherit it. */
+    void clearTransitionStart() noexcept { startSampleAtomic.store (-1, std::memory_order_relaxed); }
     juce::int64 getRenderedSamples() const noexcept { return renderedSamplesAtomic.load (std::memory_order_relaxed); }
 
     // ---- audio thread ---------------------------------------------------

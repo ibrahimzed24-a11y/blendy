@@ -2351,13 +2351,11 @@ void MainComponent::proofCueRestart()
     {
         engine.deck (index).seekSeconds (0.0);
 
+        // Set the transport directly. A finished transition stops the outgoing deck
+        // but leaves its PLAY button lit, so a guarded click there toggles the button
+        // off and the deck never starts again.
         if (! engine.deck (index).isPlaying())
-        {
-            if (index == 0)
-                deckA->clickPlay();
-            else
-                deckB->clickPlay();
-        }
+            engine.deck (index).setPlaying (true);
     }
 }
 
@@ -2406,6 +2404,7 @@ void MainComponent::proofModeSetup (int mode, int beats)
     proofSetMode (mode);
     proofSetBeats (beats);
     crossfader.setValue (0.0, juce::sendNotificationSync);
+    engine.clearTransitionStart();
 
     // Start the outgoing deck from the top every case. A blind clickPlay toggles the
     // button, so if the deck was still running the click stopped it and the case then

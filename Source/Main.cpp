@@ -191,25 +191,32 @@ public:
                 if (phase == 0)
                 {
                     component.proofModeSetup (mode, beats);
+                    // The tracks are 24 s and a case is 22 s, so without this the later
+                    // cases ran on the tail of the previous one or on a stopped deck.
+                    component.proofCueRestart();
+                    playingSince = -1;
                     std::printf ("{\"modeCase\": {\"index\": %d, \"mode\": %d, \"beats\": %d}}\n",
                                  index, mode, beats);
                 }
-                else if (! firedThisCase && phase >= 3)
+                else if (! firedThisCase && phase >= 2)
                 {
-                    // Fire once the deck is actually running: pressing PLAY and firing
-                    // three seconds later raced the message loop. If it still is not
-                    // running by phase 8, restart it and fire on the next tick rather
-                    // than waiting out the case on a silent deck.
+                    // Fire only after the deck has been running for a few seconds, so
+                    // the measurement's pre-transition window carries real audio.
                     if (component.proofDeckPlaying (0))
                     {
-                        component.proofClickTransition();
-                        firedThisCase = true;
-                        std::printf ("{\"modeFire\": {\"index\": %d, \"phase\": %d}}\n", index, phase);
+                        if (playingSince < 0)
+                            playingSince = phase;
+
+                        if (phase - playingSince >= 3)
+                        {
+                            component.proofClickTransition();
+                            firedThisCase = true;
+                            std::printf ("{\"modeFire\": {\"index\": %d, \"phase\": %d}}\n", index, phase);
+                        }
                     }
-                    else if (phase == 8)
+                    else
                     {
-                        component.proofCueRestart();
-                        std::printf ("{\"modeRestart\": {\"index\": %d}}\n", index);
+                        playingSince = -1;
                     }
                 }
             }
@@ -230,6 +237,7 @@ public:
         int seconds = 240;
         int tick = 0;
         int currentCase = -1;
+        int playingSince = -1;
         bool firedThisCase = false;
     };
 

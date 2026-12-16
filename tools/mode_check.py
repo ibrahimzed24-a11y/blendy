@@ -219,11 +219,21 @@ def main():
               f"B 196: pre {b_pre:6.1f}  end {b_end:6.1f}   rms pre {rms_pre:6.1f}")
 
         if mode == "FILTER WASH":
-            drop = a_high_pre - a_high_end
-            keep = a_low_mid - a_high_end
-            print(f"  measured: the top falls {drop:+.1f} dB while the low sits {keep:+.1f} dB above it")
-            if drop < 6.0:
-                failures.append(f"case {case['index']}: FILTER WASH did not take the top down")
+            # The wash is a high-pass sweep, so the signature is the low end leaving
+            # while the mids stay: measure the low-to-mid ratio across the whole
+            # transition and take the point where the low is furthest down.
+            pre_ratio = a_low_pre - a_mid_pre
+            worst, worst_at, t = 1e9, t0, t0
+            while t + 0.25 <= t0 + length:
+                ratio = audio.tone(t, t + 0.25, A_LOW) - audio.tone(t, t + 0.25, A_MID)
+                if ratio < worst:
+                    worst, worst_at = ratio, t
+                t += 0.25
+            cut = pre_ratio - worst
+            print(f"  measured: the low is cut {cut:+.1f} dB below the mids, "
+                  f"deepest {worst_at - t0:.1f} s into the transition")
+            if cut < 6.0:
+                failures.append(f"case {case['index']}: FILTER WASH did not sweep the low end away")
 
         elif mode == "ECHO OUT":
             step = 0.05

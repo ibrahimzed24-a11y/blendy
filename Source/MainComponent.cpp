@@ -2319,6 +2319,12 @@ void MainComponent::proofCueSetup()
 
     cueMixSlider.setValue (1.0, juce::sendNotificationSync);   // master only
     phonesSlider.setValue (0.0, juce::sendNotificationSync);
+
+    // SPLIT is on by default, which puts the master on the left ear and the cue on
+    // the right. The proof has to start from a plain headphone mix, or every window
+    // measures the split rather than the control it just pressed.
+    if (engine.isSplitOutput())
+        splitButton.triggerClick();
 }
 
 void MainComponent::proofCueStep (int step)

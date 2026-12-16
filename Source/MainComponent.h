@@ -116,6 +116,8 @@ public:
     void proofClickQueueStart();
     void proofPrepareQueue();
     void proofClickQueueBars (int bars) { queueView->clickBars (bars); }
+    double proofLastDeckPos[2] { -1.0, -1.0 };
+
     void proofStartStoppedDeck();
     void proofPrepareCombo();
     juce::String proofState (int combo);
@@ -143,6 +145,10 @@ public:
     void proofCueRestart();
     void proofModeSetup (int mode, int beats);
     bool proofDeckPlaying (int deckIndex);
+
+    /** Playing and actually moving: a deck that reached the end still reports
+        playing, and a measurement taken there reads silence. */
+    bool proofDeckRunning (int deckIndex);
     void proofCueStep (int step);
     juce::String proofCueState();
 

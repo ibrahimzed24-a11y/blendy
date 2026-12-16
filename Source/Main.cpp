@@ -192,6 +192,7 @@ public:
                 {
                     component.proofModeSetup (mode, beats);
                     playingSince = -1;
+                    restartedThisCase = false;
                     std::printf ("{\"modeCase\": {\"index\": %d, \"mode\": %d, \"beats\": %d}}\n",
                                  index, mode, beats);
                 }
@@ -199,7 +200,7 @@ public:
                 {
                     // Fire only after the deck has been running for a few seconds, so
                     // the measurement's pre-transition window carries real audio.
-                    if (component.proofDeckPlaying (0))
+                    if (component.proofDeckRunning (0))
                     {
                         if (playingSince < 0)
                             playingSince = phase;
@@ -215,11 +216,12 @@ public:
                     {
                         playingSince = -1;
 
-                        // One second chance: a case that never starts must not be
-                        // measured as silence.
-                        if (phase == 12)
+                        // A deck that ran to its end still reports playing; seek it
+                        // back to the top once, so the case is not measured as silence.
+                        if (! restartedThisCase)
                         {
                             component.proofCueRestart();
+                            restartedThisCase = true;
                             std::printf ("{\"modeRestart\": {\"index\": %d}}\n", index);
                         }
                     }
@@ -244,6 +246,7 @@ public:
         int currentCase = -1;
         int playingSince = -1;
         bool firedThisCase = false;
+        bool restartedThisCase = false;
     };
 
     /**

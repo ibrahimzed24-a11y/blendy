@@ -2332,6 +2332,17 @@ bool MainComponent::proofDeckPlaying (int deckIndex)
     return engine.deck (juce::jlimit (0, 1, deckIndex)).isPlaying();
 }
 
+bool MainComponent::proofDeckRunning (int deckIndex)
+{
+    const int index = juce::jlimit (0, 1, deckIndex);
+    auto& deck = engine.deck (index);
+    const double position = deck.getPositionSeconds();
+    const bool moved = std::abs (position - proofLastDeckPos[index]) > 1.0e-4;
+    proofLastDeckPos[index] = position;
+
+    return deck.isPlaying() && moved;
+}
+
 void MainComponent::proofCueRestart()
 {
     // The test tracks are 24 seconds long and the proof runs longer than that, so

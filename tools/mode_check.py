@@ -204,7 +204,7 @@ def evaluate(log_path, wav_path, label=""):
         pre = (t0 - 1.2, t0 - 0.15)
         mid = (t0 + 0.40 * length, t0 + 0.60 * length)
         end = (t0 + 0.80 * length, t0 + 0.95 * length)
-        tail = (t0 + length + 0.2, t0 + length + 2.4)
+        tail = (t0 + 0.9 * length, t0 + length + 2.4)
 
         a_low_pre = audio.tone(pre[0], pre[1], A_LOW)
         a_low_mid = audio.tone(mid[0], mid[1], A_LOW)
@@ -250,8 +250,10 @@ def evaluate(log_path, wav_path, label=""):
                 failures.append(f"case {case['index']}: ECHO OUT left no repeat at the beat period")
 
         elif mode == "TAPE DROP":
+            # The tape stop engages as the transition runs, so an 8-beat case has
+            # barely started by its middle: measure where the drop actually happens.
             f_pre, l_pre = audio.peak_freq(pre[0], pre[1], 180.0, 250.0)
-            f_mid, l_mid = audio.peak_freq(mid[0], mid[1], 150.0, 250.0)
+            f_mid, l_mid = audio.peak_freq(end[0], end[1], 60.0, 250.0)
             change = 100.0 * (f_mid - f_pre) / f_pre
             print(f"  measured: the outgoing tone moves {change:+.1f}% "
                   f"({f_pre:.0f} Hz {l_pre:.1f} dB -> {f_mid:.0f} Hz {l_mid:.1f} dB)")

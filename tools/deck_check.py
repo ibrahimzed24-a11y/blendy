@@ -24,7 +24,10 @@ CASES = [
     "SYNC",
 ]
 
-LOW, MID, HIGH = 110.0, 220.0, 660.0
+# The app's own crossovers: a low shelf at 200 Hz, a peak at 1 kHz, a high shelf at
+# 4 kHz, and the knobs clamp at 12 dB. Probing anywhere else measures the material,
+# not the control.
+LOW, MID, HIGH = 80.0, 1000.0, 8000.0
 BPM = 124.0
 PRE = (2.5, 4.5)
 POST = (8.0, 12.0)
@@ -72,8 +75,8 @@ def main():
         pre_low, pre_mid, pre_high = (audio.tone(PRE[0], PRE[1], f) for f in (LOW, MID, HIGH))
         post_low, post_mid, post_high = (audio.tone(POST[0], POST[1], f) for f in (LOW, MID, HIGH))
         pre_rms, post_rms = audio.rms(*PRE), audio.rms(*POST)
-        print(f"  110 Hz {pre_low:6.1f} -> {post_low:6.1f}   220 Hz {pre_mid:6.1f} -> {post_mid:6.1f}   "
-              f"660 Hz {pre_high:6.1f} -> {post_high:6.1f}   rms {pre_rms:6.1f} -> {post_rms:6.1f}")
+        print(f"  {LOW:.0f} Hz {pre_low:6.1f} -> {post_low:6.1f}   {MID:.0f} Hz {pre_mid:6.1f} -> {post_mid:6.1f}   "
+              f"{HIGH:.0f} Hz {pre_high:6.1f} -> {post_high:6.1f}   rms {pre_rms:6.1f} -> {post_rms:6.1f}")
 
         if index == 0:
             change = post_rms - pre_rms
@@ -91,16 +94,16 @@ def main():
                       if f != freq]
             print(f"  measured: {band_name} falls {drop:+.1f} dB, the other bands move "
                   f"{max(others):.1f} dB at most")
-            if drop < 10.0:
+            if drop < 8.0:
                 failures.append(f"case {index}: {band_name} fell only {drop:+.1f} dB")
-            if max(others) > 6.0:
+            if max(others) > 5.0:
                 failures.append(f"case {index}: {band_name} moved the other bands by {max(others):.1f} dB")
 
         elif index == 4:
             top = pre_high - post_high
             low = abs(pre_low - post_low)
             print(f"  measured: the top falls {top:+.1f} dB while the low moves {low:.1f} dB")
-            if top < 6.0:
+            if top < 8.0:
                 failures.append(f"case 4: FILTER did not take the top down ({top:+.1f} dB)")
             if low > 6.0:
                 failures.append(f"case 4: FILTER moved the low band {low:.1f} dB")

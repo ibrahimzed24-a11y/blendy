@@ -294,9 +294,17 @@ jobs:
           find "$HOME/Library" -path '*Blendy*' -type f \
             \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
             -delete 2>/dev/null || true
+          # Flat noise for the tone controls: the synthetic tracks have almost
+          # nothing at 1 kHz or 8 kHz, so an EQ cut there would measure the material.
+          python3 tools/make_noise.py deckproof/noise.wav
           for n in 0 1 2 3 4 5 6; do
             rm -rf "$HOME/Music/Blendy"
-            "$APP/Contents/MacOS/Blendy" --deckcase "$n" --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav > "deckproof/case-$n.json" 2>&1 &
+            if [ "$n" -le 4 ]; then
+              first="deckproof/noise.wav"
+            else
+              first="soak-music/synthetic-a.wav"
+            fi
+            "$APP/Contents/MacOS/Blendy" --deckcase "$n" --library soak-music "$first" soak-music/synthetic-b.wav > "deckproof/case-$n.json" 2>&1 &
             pid=$!
             waited=0
             while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt 40 ]; do sleep 1; waited=$((waited + 1)); done

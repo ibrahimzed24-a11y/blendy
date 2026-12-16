@@ -611,7 +611,10 @@ int main (int argc, char** argv)
             const int maxBlocks = static_cast<int> (2.5 * engineRate / blockSize);
             int blocks = 0;
 
-            while (blocks < maxBlocks && engineToUse.getTransitionState() == MixEngine::TransitionState::idle)
+            // ARMED is not idle: waiting for the state to leave idle stops the loop
+            // before the transition has started, which reads a start sample of -1.
+            // The start sample is the thing being measured, so wait for it.
+            while (blocks < maxBlocks && engineToUse.getTransitionStartSample() < 0)
             {
                 engineToUse.render (master, cue, blockSize);
                 ++blocks;
@@ -619,7 +622,7 @@ int main (int argc, char** argv)
 
             const double actual = static_cast<double> (engineToUse.getTransitionStartSample());
             const double errorSamples = actual - expected;
-            const bool started = engineToUse.getTransitionState() != MixEngine::TransitionState::idle;
+            const bool started = engineToUse.getTransitionStartSample() >= 0;
 
             // How far the deck's own position has drifted from wall-clock x rate by
             // the time the press lands. Zero is what a locked grid needs.

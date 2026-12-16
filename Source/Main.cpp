@@ -225,8 +225,6 @@ public:
         {
             component.startRecording();
             component.startPhonesRecording();
-            component.proofCueSetup();
-            std::printf ("%s\n", component.proofCueState().toRawUTF8());
             startTimer (1000);
         }
 
@@ -242,16 +240,20 @@ public:
 
             switch (tick)
             {
-                case 3:  component.proofCueStep (0); break;   // PFL on deck A
-                case 6:  component.proofCueStep (1); break;   // CUE MIX to cue only
-                case 10: component.proofCueStep (2); break;   // CUE MIX to master only
-                case 14: component.proofCueStep (1); break;   // back to cue only
-                case 15: component.proofCueStep (3); break;   // PHONES to -12 dB
-                case 19: component.proofCueStep (4); break;   // PHONES back to 0 dB
-                case 20: component.proofCueStep (5); break;   // SPLIT on
-                case 26: component.proofCueStep (6); break;   // SPLIT off
-                case 27: component.proofCueStep (2); break;   // master only again
-                case 31: component.proofCueStep (7); break;   // PFL off
+                // The setup waits for the first tick: the tracks are still loading
+                // when the component is constructed, and a PLAY press on a deck with
+                // no track yet lands on a disabled button and is lost.
+                case 2:  component.proofCueSetup(); break;
+                case 6:  component.proofCueStep (0); break;   // PFL on deck A
+                case 9:  component.proofCueStep (1); break;   // CUE MIX to cue only
+                case 13: component.proofCueStep (2); break;   // CUE MIX to master only
+                case 17: component.proofCueStep (1); break;   // back to cue only
+                case 18: component.proofCueStep (3); break;   // PHONES to -12 dB
+                case 22: component.proofCueStep (4); break;   // PHONES back to 0 dB
+                case 23: component.proofCueStep (5); break;   // SPLIT on
+                case 29: component.proofCueStep (6); break;   // SPLIT off
+                case 30: component.proofCueStep (2); break;   // master only again
+                case 34: component.proofCueStep (7); break;   // PFL off
                 default: break;
             }
 
@@ -268,7 +270,7 @@ public:
     private:
         BlendyApplication& owner;
         MainComponent& component;
-        int seconds = 36;
+        int seconds = 39;
         int tick = 0;
     };
 

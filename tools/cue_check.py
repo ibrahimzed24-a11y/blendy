@@ -103,14 +103,14 @@ A_TONE = 220.0     # A minor root, deck A
 B_TONE = 196.0     # B major fifth, deck B
 
 WINDOWS = [
-    ("master only, nothing cued", 1.5, 2.5),
-    ("PFL on A, mix at master", 4.5, 5.5),
-    ("PFL on A, mix at cue", 7.5, 9.5),
-    ("mix back at master", 11.5, 13.5),
-    ("cue, PHONES -12 dB", 16.5, 18.5),
-    ("SPLIT on", 21.5, 25.5),
-    ("SPLIT off, mix at master", 28.5, 30.5),
-    ("PFL off, mix at master", 32.5, 35.0),
+    ("master only, nothing cued", 4.5, 5.5),
+    ("PFL on A, mix at master", 7.5, 8.5),
+    ("PFL on A, mix at cue", 10.5, 12.5),
+    ("mix back at master", 14.5, 16.5),
+    ("cue, PHONES -12 dB", 19.5, 21.5),
+    ("SPLIT on", 24.5, 28.5),
+    ("SPLIT off, mix at master", 31.5, 33.5),
+    ("PFL off, mix at master", 35.5, 38.0),
 ]
 
 

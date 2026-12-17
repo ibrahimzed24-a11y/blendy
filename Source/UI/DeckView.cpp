@@ -614,13 +614,28 @@ void DeckView::resized()
     loopToggle.setBounds (loopRow.removeFromLeft (56));
 
     bounds.removeFromTop (metrics::space2);
-    auto cueRow = bounds.removeFromTop (cueHeight);
-    cueLabel.setBounds (cueRow.removeFromLeft (36));
-    const int padWidth = (cueRow.getWidth() - metrics::space1 * (Deck::numCuePoints - 1)) / Deck::numCuePoints;
-    for (int pad = 0; pad < Deck::numCuePoints; ++pad)
+
+    // Eight pads in a four by two grid, the way the reference lays its banks out,
+    // instead of one row of eight.
+    auto padArea = bounds.removeFromTop (cueHeight);
+    cueLabel.setBounds (padArea.removeFromLeft (36));
+
+    const int padColumns = 4;
+    const int padRows = Deck::numCuePoints / padColumns;
+    const int padWidth = (padArea.getWidth() - metrics::space1 * (padColumns - 1)) / padColumns;
+    const int padHeight = (padArea.getHeight() - metrics::space1 * (padRows - 1)) / juce::jmax (1, padRows);
+
+    for (int row = 0; row < padRows; ++row)
     {
-        cuePads[static_cast<size_t> (pad)].setBounds (cueRow.removeFromLeft (padWidth));
-        cueRow.removeFromLeft (metrics::space1);
+        auto line = padArea.removeFromTop (padHeight);
+        padArea.removeFromTop (metrics::space1);
+
+        for (int column = 0; column < padColumns; ++column)
+        {
+            const int pad = row * padColumns + column;
+            cuePads[static_cast<size_t> (pad)].setBounds (line.removeFromLeft (padWidth));
+            line.removeFromLeft (metrics::space1);
+        }
     }
 
     bounds.removeFromTop (metrics::space3);

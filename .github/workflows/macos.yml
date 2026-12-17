@@ -395,6 +395,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Check recorded soak and queue control evidence
+        if: always()
         run: |
           python3 - <<'PYQUEUE'
           import json, pathlib, wave

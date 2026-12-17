@@ -227,12 +227,20 @@ def main():
 
         elif index == 14:
             running = any(row.get("queueRunning") for row in rows)
-            b_after = audio.tone(17.0, 22.0, 196.0)
-            print(f"  measured: the queue ran {running}, deck B sits at {b_after:6.1f} dB late in the case")
+            fired = any(row.get("transition") in (2, 3) for row in rows)
+            b_played = any(row.get("deckB", {}).get("playing") for row in rows)
+            duration = audio.frames / audio.rate
+            b_after = audio.tone(duration - 6.0, duration - 1.0, 196.0)
+            print(f"  measured: the queue ran {running}, the rack fired {fired}, "
+                  f"deck B played {b_played}, B sits at {b_after:6.1f} dB at the end")
             if not running:
                 failures.append("case 14: QUEUE START never ran the queue")
+            if not fired:
+                failures.append("case 14: QUEUE START never fired a transition")
+            if not b_played:
+                failures.append("case 14: QUEUE START never started deck B")
             if b_after < -50.0:
-                failures.append(f"case 14: the auto-mix never brought deck B in ({b_after:6.1f} dB)")
+                failures.append(f"case 14: the auto-mix left deck B at {b_after:6.1f} dB at the end")
 
         elif index in (8, 9, 10):
             first = rows[0] if rows else {}

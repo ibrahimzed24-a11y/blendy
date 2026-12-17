@@ -268,12 +268,28 @@ def evaluate(log_path, wav_path, label=""):
                 failures.append(f"case {case['index']}: TAPE DROP did not lower the pitch")
 
         elif mode == "BASS SWAP":
-            low_drop = a_low_pre - a_low_mid
-            mid_drop = a_mid_pre - audio.tone(mid[0], mid[1], A_MID)
-            print(f"  measured: low band falls {low_drop:+.1f} dB by the middle, "
-                  f"mids fall {mid_drop:+.1f} dB")
-            if low_drop < 4.0 or low_drop <= mid_drop:
-                failures.append(f"case {case['index']}: BASS SWAP did not move the low band first")
+            # The swap is a high-pass sweep on the outgoing deck, so the low end leaves
+            # while the mids stay. The material's own bass line moves by ten dB from one
+            # second to the next, so a fixed window reads the material rather than the
+            # mode: the same 16-beat case measured 9.8 dB on one run and 0.1 dB on the
+            # next with the engine unchanged. Measure the low-to-mid ratio across the
+            # whole transition and take its deepest point, as FILTER WASH does, so the
+            # number is the mode's cut and not where the window happened to land.
+            pre_ratio = a_low_pre - a_mid_pre
+            worst, worst_at, t = 1e9, t0, t0
+            # Stop before the outgoing deck is fully gone: past that point both probes
+            # read the room, and a noise floor can look like any ratio at all.
+            while t + 0.25 <= t0 + 0.85 * length:
+                ratio = audio.tone(t, t + 0.25, A_LOW) - audio.tone(t, t + 0.25, A_MID)
+                if ratio < worst:
+                    worst, worst_at = ratio, t
+                t += 0.25
+            cut = pre_ratio - worst
+            print(f"  measured: the low is cut {cut:+.1f} dB below the mids, "
+                  f"deepest {worst_at - t0:.1f} s into the transition")
+            if cut < 6.0:
+                failures.append(f"case {case['index']}: BASS SWAP did not cut the low end "
+                                f"({cut:+.1f} dB below the mids)")
 
         elif mode == "CLUB TENSION":
             peak = -120.0

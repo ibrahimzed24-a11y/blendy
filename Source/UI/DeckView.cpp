@@ -96,6 +96,10 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     playButton.setColour (juce::TextButton::textColourOffId, colour::textInverse);
     playButton.setColour (juce::TextButton::textColourOnId, colour::textInverse);
 
+    // SYNC is the other transport control the reference fills when it is on.
+    syncButton.setColour (juce::TextButton::buttonOnColourId, colour::accentSignal);
+    syncButton.setColour (juce::TextButton::textColourOnId, colour::textInverse);
+
     for (auto* label : { &loopLabel, &cueLabel })
     {
         label->setFont (type::label());

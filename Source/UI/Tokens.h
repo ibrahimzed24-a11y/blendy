@@ -27,8 +27,13 @@ inline const juce::Colour textSecondary    { 0xff9ba2ab };
 inline const juce::Colour textTertiary     { 0xff646b74 };
 inline const juce::Colour textInverse      { 0xff0a0b0d };
 
-inline const juce::Colour accentSignal     { 0xffd2ff3c };
-inline const juce::Colour accentDim        { 0xff7e9a2a };
+// The reference's accent is cyan, and it spends it on active state only: SYNC and
+// PLAY are filled, everything else stays dark. Lime was the whole interface shouting.
+inline const juce::Colour accentSignal     { 0xff2fd8e6 };
+inline const juce::Colour accentDim        { 0xff1b8e99 };
+
+// The library's selected row, straight from the reference's amber highlight.
+inline const juce::Colour accentSelection  { 0xffffc400 };
 
 inline const juce::Colour stateWarn        { 0xfff0b429 };
 inline const juce::Colour stateError       { 0xffff5c46 };

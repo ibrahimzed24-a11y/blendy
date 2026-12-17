@@ -121,9 +121,13 @@ void BlendyLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
     const auto radius = metrics::radiusSmall;
 
     juce::Colour fill = backgroundColour;
+    const auto onColour = button.findColour (juce::TextButton::buttonOnColourId);
+    // Only the transport controls are filled when on. Everything else shows its state
+    // with an outline, so five lime blocks do not compete for the eye at once.
+    const bool loudWhenOn = onColour == colour::accentSignal;
 
     if (button.getToggleState())
-        fill = colour::accentSignal;
+        fill = loudWhenOn ? onColour : colour::surfaceRaised;
     else if (shouldDrawButtonAsDown)
         fill = backgroundColour.darker (0.25f);
     else if (shouldDrawButtonAsHighlighted)
@@ -139,12 +143,38 @@ void BlendyLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
         g.setColour (colour::lineStrong);
         g.drawRoundedRectangle (bounds.reduced (0.5f), radius, 1.0f);
     }
+    else if (! loudWhenOn)
+    {
+        g.setColour (onColour);
+        g.drawRoundedRectangle (bounds.reduced (0.5f), radius, 1.5f);
+    }
 
     if (button.hasKeyboardFocus (true))
     {
         g.setColour (colour::focusRing);
         g.drawRoundedRectangle (bounds.reduced (2.0f), radius, 2.0f);
     }
+}
+
+void BlendyLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& button,
+                                        bool, bool)
+{
+    auto textColour = button.findColour (button.getToggleState()
+                                             ? juce::TextButton::textColourOnId
+                                             : juce::TextButton::textColourOffId);
+
+    if (button.getToggleState())
+    {
+        const auto onColour = button.findColour (juce::TextButton::buttonOnColourId);
+
+        if (onColour != colour::accentSignal)
+            textColour = onColour;      // an outlined toggle wears its own colour
+    }
+
+    g.setColour (textColour);
+    g.setFont (getTextButtonFont (button, button.getHeight()));
+    g.drawFittedText (button.getButtonText(), button.getLocalBounds().reduced (2, 0),
+                      juce::Justification::centred, 1, 0.9f);
 }
 
 juce::Font BlendyLookAndFeel::getTextButtonFont (juce::TextButton&, int buttonHeight)

@@ -124,7 +124,7 @@ void JogWheel::paint (juce::Graphics& g)
     // applied above, the figures in the middle, the unit underneath.
     if (tempoBpm > 0.0)
     {
-        const auto hubArea = hub.reduced (radius * 0.06f);
+        auto hubArea = hub.reduced (radius * 0.06f);
 
         g.setColour (colour::textSecondary);
         g.setFont (juce::Font (juce::FontOptions (static_cast<float> (radius * 0.17f))));

@@ -62,6 +62,17 @@ public:
     void setZoomSeconds (double seconds);
 
     /** 0 = frequency bands, 1 = a single outline. */
+    /** The reference draws its detailed waveform vertically, time running down, so
+        the two decks' detail views sit side by side in the middle of the mixer. */
+    void setVertical (bool shouldBeVertical) { vertical = shouldBeVertical; }
+    bool isVertical() const noexcept { return vertical; }
+
+    /** The whole-track band on its own: the deck's overview. */
+    void setOverviewOnly (bool shouldBeOverviewOnly) { overviewOnly = shouldBeOverviewOnly; }
+
+    /** The zoomed window on its own: the tall vertical detail beside the jog. */
+    void setDetailOnly (bool shouldBeDetailOnly) { detailOnly = shouldBeDetailOnly; }
+
     void setWaveformStyle (int style);
     /** Colour presets, so the waveform can be read on any screen. */
     void setColourScheme (int scheme);
@@ -108,6 +119,9 @@ private:
     int barPhase = 0;
     double duration = 0.0;
     double zoomSeconds = 8.0;
+    bool vertical = true;
+    bool overviewOnly = false;
+    bool detailOnly = false;
     int waveformStyle = 0;
     int colourScheme = 0;
     bool gridVisible = true;

@@ -55,10 +55,15 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     addAndMakeVisible (stateLabel);
 
     addAndMakeVisible (jog);
-    addAndMakeVisible (waveform);
+    overview.setOverviewOnly (true);
+    overview.setVertical (false);
+    detail.setDetailOnly (true);
+    detail.setVertical (true);
+    addAndMakeVisible (overview);
+    addAndMakeVisible (detail);
 
     // A click or drag on the waveform or its strip seeks the deck.
-    waveform.onSeek = [this] (double seconds)
+    detail.onSeek = [this] (double seconds)
     {
         if (deck != nullptr)
             deck->seekSeconds (seconds);
@@ -284,10 +289,13 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         }
     };
 
-    waveform.setPositionProvider ([this]() -> double
+    const auto positionProvider = [this]() -> double
     {
         return deck != nullptr ? deck->getPositionSeconds() : 0.0;
-    });
+    };
+
+    overview.setPositionProvider (positionProvider);
+    detail.setPositionProvider (positionProvider);
 
     setAnalysing (false, 0.0f, {});
 }
@@ -331,11 +339,16 @@ void DeckView::setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::v
     stateLabel.setText ({}, juce::dontSendNotification);
     analysing = false;
 
-    waveform.setPeaks (std::move (peaksMin), std::move (peaksMax),
-                       std::move (bandLow), std::move (bandMid), std::move (bandHigh));
-    waveform.setTiming (info.bpm, info.firstBeatSeconds, info.durationSeconds);
-    waveform.setBarPhase (info.barPhaseBeats);
-    waveform.setSections (std::make_shared<const std::vector<SectionMark>> (info.sections));
+    // Both views get the same peaks: the band shows the whole track, the detail shows
+    // the window around the playhead.
+    for (auto* view : { &overview, &detail })
+        view->setPeaks (peaksMin, peaksMax, bandLow, bandMid, bandHigh);
+    for (auto* view : { &overview, &detail })
+    {
+        view->setTiming (info.bpm, info.firstBeatSeconds, info.durationSeconds);
+        view->setBarPhase (info.barPhaseBeats);
+        view->setSections (std::make_shared<const std::vector<SectionMark>> (info.sections));
+    }
     playButton.setEnabled (true);
     syncButton.setEnabled (info.bpm > 0.0);
 
@@ -362,7 +375,8 @@ void DeckView::setError (const juce::String& message)
     analysing = false;
     stateLabel.setText (message, juce::dontSendNotification);
     stateLabel.setColour (juce::Label::textColourId, colour::stateError);
-    waveform.setErrorMessage (message);
+    overview.setErrorMessage (message);
+    detail.setErrorMessage (message);
     playButton.setEnabled (false);
     syncButton.setEnabled (false);
     repaint();
@@ -388,12 +402,12 @@ void DeckView::setSyncEnabled (bool canSync)
 void DeckView::setCueState (const std::array<double, Deck::numCuePoints>& cues)
 {
     updateCueButtons (cues);
-    waveform.setCues (cues);
+    detail.setCues (cues);
 }
 
 void DeckView::setMixOut (bool active, double seconds)
 {
-    waveform.setMixOut (active, seconds);
+    detail.setMixOut (active, seconds);
 }
 
 void DeckView::setFilterAmount (double amount)
@@ -421,7 +435,7 @@ void DeckView::setLoopState (bool active, int beats)
     updateLoopButtons (active, beats);
 
     if (deck != nullptr)
-        waveform.setLoop (active, deck->getLoopStart(), deck->getLoopEnd());
+        detail.setLoop (active, deck->getLoopStart(), deck->getLoopEnd());
 }
 
 void DeckView::updateLoopButtons (bool active, int beats)
@@ -497,10 +511,11 @@ void DeckView::refreshFromDeck()
                                      ? static_cast<float> (deck->getPositionSeconds() / duration)
                                      : 0.0f);
 
-        waveform.setLoop (deck->isLoopActive(), deck->getLoopStart(), deck->getLoopEnd());
+        detail.setLoop (deck->isLoopActive(), deck->getLoopStart(), deck->getLoopEnd());
     }
 
-    waveform.repaint();
+    detail.repaint();
+    overview.repaint();
 }
 
 void DeckView::paint (juce::Graphics& g)
@@ -547,6 +562,11 @@ void DeckView::resized()
     stateLabel.setBounds (bounds.removeFromTop (14));
     bounds.removeFromTop (metrics::space1);
 
+    // The whole-track band across the top of the deck, the way the reference lays it
+    // out: section names and bar counts read before any of the controls.
+    overview.setBounds (bounds.removeFromTop (26));
+    bounds.removeFromTop (metrics::space2);
+
     const int transportHeight = 64;
     const int loopHeight = 32;
     const int cueHeight = 44;
@@ -556,11 +576,18 @@ void DeckView::resized()
                                                      bounds.getHeight() - transportHeight - loopHeight
                                                      - cueHeight - eqHeight - metrics::space3 * 3));
 
-    // The jog takes the left third of the main row, the waveform the rest.
-    auto jogArea = mainRow.removeFromLeft (juce::jmin (mainRow.getHeight(), mainRow.getWidth() / 3));
+    // The detail window is a tall narrow column on the inner edge of the deck, so the
+    // two decks' detail views stand next to each other across the mixer; the jog takes
+    // the square to its left.
+    auto detailArea = mainRow.removeFromRight (juce::jmin (150, mainRow.getWidth() / 2));
+    detail.setBounds (detailArea.reduced (0, 2));
+    mainRow.removeFromRight (metrics::space3);
+
+    auto jogArea = mainRow.removeFromLeft (juce::jmin (mainRow.getHeight(), mainRow.getWidth()));
     jog.setBounds (jogArea.withSizeKeepingCentre (jogArea.getWidth(), jogArea.getHeight()).reduced (2));
     mainRow.removeFromLeft (metrics::space3);
-    waveform.setBounds (mainRow);
+    // Whatever is left of the main row stays empty: the pads and the strip below carry
+    // the rest of the deck's information.
 
     bounds.removeFromTop (metrics::space3);
     auto transportRow = bounds.removeFromTop (transportHeight);

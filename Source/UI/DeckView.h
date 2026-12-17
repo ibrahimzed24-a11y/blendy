@@ -74,15 +74,15 @@ public:
     }
     void turnFilter (double amount) { filterKnob.setValue (amount, juce::sendNotificationSync); }
 
-    /** A click on the waveform at a fraction of its width: the seek a person gets. */
-    void clickWaveform (double fraction) { waveform.clickSeek (fraction); }
+    /** A click on the detail window at a fraction of its length: the seek a person gets. */
+    void clickWaveform (double fraction) { detail.clickSeek (fraction); }
 
     // Display settings, applied to this deck's waveform.
-    void setWaveformStyle (int style) { waveform.setWaveformStyle (style); }
-    void setWaveformScheme (int scheme) { waveform.setColourScheme (scheme); }
-    void setGridVisible (bool visible) { waveform.setGridVisible (visible); }
-    void setWaveformZoom (double seconds) { waveform.setZoomSeconds (seconds); }
-    double getWaveformZoom() const { return waveform.getZoomSeconds(); }
+    void setWaveformStyle (int style) { overview.setWaveformStyle (style); detail.setWaveformStyle (style); }
+    void setWaveformScheme (int scheme) { overview.setColourScheme (scheme); detail.setColourScheme (scheme); }
+    void setGridVisible (bool visible) { detail.setGridVisible (visible); }
+    void setWaveformZoom (double seconds) { detail.setZoomSeconds (seconds); }
+    double getWaveformZoom() const { return detail.getZoomSeconds(); }
     void setRate (double rate);
     void setSyncEnabled (bool canSync);
     void setCueState (const std::array<double, Deck::numCuePoints>& cues);
@@ -127,7 +127,10 @@ private:
     juce::String name;
 
     JogWheel jog;
-    WaveformView waveform;
+    // The reference separates the two: a whole-track band across the top of the deck,
+    // and a tall vertical detail window beside the jog.
+    WaveformView overview;
+    WaveformView detail;
 
     juce::TextButton pflButton { "PFL" };
     juce::Slider gainTrim { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };

@@ -1,5 +1,8 @@
 #include "UI/WaveformView.h"
 
+#include <utility>
+#include <vector>
+
 #include "UI/Tokens.h"
 
 namespace blendy
@@ -9,7 +12,8 @@ using namespace tokens;
 
 namespace
 {
-constexpr float stripHeight = 22.0f;
+constexpr float stripHeight = 26.0f;
+constexpr float barGutter = 24.0f;   // the bar numbers sit down the left edge
 constexpr float stripGap = 4.0f;
 constexpr double minZoomSeconds = 2.0;
 constexpr double maxZoomSeconds = 30.0;
@@ -122,14 +126,25 @@ void WaveformView::setErrorMessage (const juce::String& message)
 juce::Rectangle<float> WaveformView::windowArea() const
 {
     auto inner = getLocalBounds().toFloat().reduced (1.0f);
-    inner.removeFromBottom (stripHeight + stripGap);
+
+    if (overviewOnly)
+        return {};
+
+    if (! detailOnly)
+        inner.removeFromTop (stripHeight + stripGap);
+
+    inner.removeFromLeft (vertical ? barGutter : 0);
     return inner;
 }
 
 juce::Rectangle<float> WaveformView::stripArea() const
 {
     auto inner = getLocalBounds().toFloat().reduced (1.0f);
-    return inner.removeFromBottom (stripHeight);
+
+    if (detailOnly)
+        return {};
+
+    return overviewOnly ? inner : inner.removeFromTop (stripHeight);
 }
 
 double WaveformView::windowLength() const
@@ -291,7 +306,167 @@ void WaveformView::paint (juce::Graphics& g)
         }
     };
 
+    auto drawPeaksVertical = [&] (juce::Rectangle<float> area, double from, double to)
+    {
+        const int rows = static_cast<int> (area.getHeight());
+
+        if (rows <= 0 || to <= from)
+            return;
+
+        const float midX = area.getCentreX();
+        const float halfWidth = area.getWidth() * 0.46f;
+        const double span = to - from;
+
+        for (int y = 0; y < rows; ++y)
+        {
+            const double t0 = from + span * y / rows;
+            const double t1 = from + span * (y + 1) / rows;
+
+            const int b0 = juce::jlimit (0, numPeaks - 1, static_cast<int> (t0 / duration * numPeaks));
+            const int b1 = juce::jlimit (0, numPeaks - 1, static_cast<int> (t1 / duration * numPeaks));
+
+            float lo = 0.0f, hi = 0.0f;
+            for (int b = b0; b <= b1; ++b)
+            {
+                lo = juce::jmin (lo, (*peaksMin)[static_cast<size_t> (b)]);
+                hi = juce::jmax (hi, (*peaksMax)[static_cast<size_t> (b)]);
+            }
+
+            const bool played = t0 <= position;
+            const float y0 = area.getY() + static_cast<float> (y);
+
+            g.setColour (played ? colour::wavePlayed.withAlpha (0.55f) : colour::waveUnplayed);
+
+            const float left = midX + lo * halfWidth;
+            const float right = midX + hi * halfWidth;
+            g.fillRect (juce::Rectangle<float> (left, y0, juce::jmax (1.0f, right - left), 1.0f));
+
+            if (bands != nullptr)
+            {
+                const float alpha = played ? 1.0f : 0.35f;
+
+                for (const auto& band : *bands)
+                {
+                    float bandPeak = 0.0f;
+
+                    for (int b = b0; b <= b1; ++b)
+                        bandPeak = juce::jmax (bandPeak, (*band.values)[static_cast<size_t> (b)]);
+
+                    const float w = juce::jmin (hi, bandPeak) * halfWidth;
+
+                    if (w <= 0.5f)
+                        continue;
+
+                    g.setColour (band.colour.withAlpha (alpha));
+                    g.fillRect (juce::Rectangle<float> (midX - w, y0, w * 2.0f, 1.0f));
+                }
+            }
+        }
+    };
+
     // ---- zoomed window ---------------------------------------------------
+    if (! window.isEmpty() && vertical)
+    {
+        // Time runs down the box, the way the reference draws it: the two decks'
+        // detail views then stand side by side in the middle of the mixer.
+        g.saveState();
+        g.reduceClipRegion (window.toNearestInt());
+
+        auto timeToY = [&] (double t)
+        {
+            return window.getY() + window.getHeight() * static_cast<float> ((t - start) / (end - start));
+        };
+
+        if (loopActive && loopEnd > loopStart)
+        {
+            const float y1 = timeToY (loopStart);
+            const float y2 = timeToY (loopEnd);
+            g.setColour (colour::accentSignal.withAlpha (0.08f));
+            g.fillRect (juce::Rectangle<float> (window.getX(), y1, window.getWidth(),
+                                                juce::jmax (1.0f, y2 - y1)));
+        }
+
+        drawPeaksVertical (window, start, end);
+
+        std::vector<std::pair<float, int>> barLabels;
+
+        if (bpm > 0.0 && gridVisible)
+        {
+            const double beatSeconds = 60.0 / bpm;
+            const int firstIndex = static_cast<int> (std::floor ((start - firstBeat) / beatSeconds));
+
+            for (int beat = juce::jmax (0, firstIndex); ; ++beat)
+            {
+                const double t = firstBeat + beat * beatSeconds;
+
+                if (t > end)
+                    break;
+
+                if (t < start)
+                    continue;
+
+                const float y = timeToY (t);
+                const int beatInBar = ((beat - barPhase) % 4 + 4) % 4;
+
+                if (beatInBar == 0)
+                {
+                    const int bar = (beat - barPhase) / 4;
+
+                    if ((bar % 2) != 0)
+                    {
+                        const float barHeight = window.getHeight()
+                                                * static_cast<float> ((4.0 * beatSeconds) / (end - start));
+                        g.setColour (colour::textPrimary.withAlpha (0.012f));
+                        g.fillRect (juce::Rectangle<float> (window.getX(), y, window.getWidth(), barHeight));
+                    }
+
+                    g.setColour (colour::waveGridDownbeat.withAlpha (0.45f));
+                    g.fillRect (juce::Rectangle<float> (window.getX(), y, window.getWidth(), 1.0f));
+                    barLabels.emplace_back (y, bar + 1);
+                }
+                else
+                {
+                    g.setColour (colour::waveGrid.withAlpha (0.22f));
+                    g.fillRect (juce::Rectangle<float> (window.getX(), y, window.getWidth(), 1.0f));
+                }
+            }
+        }
+
+        for (int pad = 0; pad < numCueMarkers; ++pad)
+        {
+            const double cue = cues[static_cast<size_t> (pad)];
+
+            if (cue < start || cue > end)
+                continue;
+
+            g.setColour (colour::accentDim);
+            g.fillRect (juce::Rectangle<float> (window.getX(), timeToY (cue), window.getWidth(), 1.0f));
+        }
+
+        if (position >= start && position <= end)
+        {
+            g.setColour (colour::accentSignal);
+            g.fillRect (juce::Rectangle<float> (window.getX(), timeToY (position), window.getWidth(), 2.0f));
+        }
+
+        g.restoreState();
+
+        // The numbers live in the gutter, outside the clip.
+        g.setFont (juce::Font (juce::FontOptions (9.0f)));
+
+        for (const auto& label : barLabels)
+        {
+            if (label.first < window.getY() + 6.0f || label.first > window.getBottom() - 2.0f)
+                continue;
+
+            g.setColour (colour::textSecondary.withAlpha (0.85f));
+            g.drawText (juce::String (label.second),
+                        juce::Rectangle<float> (window.getX() - barGutter, label.first - 6.0f,
+                                                barGutter - 4.0f, 12.0f),
+                        juce::Justification::centredRight, false);
+        }
+    }
+    else if (! window.isEmpty())
     {
         // The window is the instrument: it gets the beat grid, the loop, the cue
         // lines and a centred playhead.
@@ -392,9 +567,10 @@ void WaveformView::paint (juce::Graphics& g)
     }
 
     // ---- whole-track strip ----------------------------------------------
+    if (! strip.isEmpty())
     {
         g.setColour (colour::lineHairline);
-        g.fillRect (juce::Rectangle<float> (inner.getX(), strip.getY() - stripGap * 0.5f, inner.getWidth(), 1.0f));
+        g.fillRect (juce::Rectangle<float> (inner.getX(), strip.getBottom() + stripGap * 0.5f, inner.getWidth(), 1.0f));
 
         drawPeaks (strip, 0.0, duration);
 
@@ -502,9 +678,11 @@ void WaveformView::seekFromPoint (juce::Point<float> point)
 
     const auto window = windowArea();
     const double start = windowStartFor (positionProvider != nullptr ? positionProvider() : 0.0);
-    const double fraction = juce::jlimit (0.0, 1.0,
-                                          static_cast<double> (point.getX() - window.getX())
-                                              / juce::jmax (1.0, static_cast<double> (window.getWidth())));
+    const double fraction = vertical
+        ? juce::jlimit (0.0, 1.0, static_cast<double> (point.getY() - window.getY())
+                                     / juce::jmax (1.0, static_cast<double> (window.getHeight())))
+        : juce::jlimit (0.0, 1.0, static_cast<double> (point.getX() - window.getX())
+                                     / juce::jmax (1.0, static_cast<double> (window.getWidth())));
 
     onSeek (juce::jlimit (0.0, duration, start + windowLength() * fraction));
 }

@@ -228,10 +228,12 @@ def main():
     after = by_label.get("cue with echo, CUE FX on")
 
     if before and after:
-        phones_change = after[1]["rmsL"] - before[1]["rmsL"]
+        # The cued deck's own tone in the phones is the thing that changes: the room
+        # keeps deck B either way, and the overall level follows the material.
+        phones_change = after[1]["leftA"] - before[1]["leftA"]
         master_change = abs(after[0]["rmsL"] - before[0]["rmsL"])
-        check(phones_change >= 1.5,
-              f"CUE FX lifted the phones by {phones_change:+.1f} dB")
+        check(phones_change >= 3.0,
+              f"CUE FX lifted the cued deck in the phones by {phones_change:+.1f} dB")
         check(master_change <= 1.5,
               f"CUE FX left the master alone ({master_change:.1f} dB)")
 

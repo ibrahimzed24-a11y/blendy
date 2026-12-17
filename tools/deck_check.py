@@ -237,7 +237,7 @@ def main():
                     failures.append(f"case 8: the waveform click left the playhead at {after:.2f} s")
 
             elif index == 9:
-                zoom = last.get("displayZoom")
+                zoom = last.get("waveformZoom", last.get("displayZoom"))
                 print(f"  measured: the zoom window is {zoom} s after the change")
                 if zoom is None or float(zoom) < 20.0:
                     failures.append(f"case 9: the zoom window is {zoom}, not 30")

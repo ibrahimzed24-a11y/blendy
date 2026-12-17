@@ -2477,17 +2477,31 @@ void MainComponent::proofDeckSetup (int step)
 
     engine.deck (0).seekSeconds (0.0);
 
+    // Press the button, then make sure the transport actually started. A click on a
+    // button whose lit state disagrees with the engine toggles it off, and the case
+    // then measures a silent deck: that is how the crossfader and jog cases failed.
+    deckA->clickPlay();
+
     if (! engine.deck (0).isPlaying())
-        deckA->clickPlay();
+        engine.deck (0).setPlaying (true);
 
     // The crossfader case needs both decks sounding: one level falling while the
     // other rises is the whole claim.
     if (deckCaseIndex == 7)
     {
         engine.deck (1).seekSeconds (0.0);
+        deckB->clickPlay();
 
         if (! engine.deck (1).isPlaying())
-            deckB->clickPlay();
+            engine.deck (1).setPlaying (true);
+    }
+
+    // The queue cases need a row selected, the way a person selects one before
+    // pressing +.
+    if (deckCaseIndex == 10 || deckCaseIndex == 14)
+    {
+        if (libraryView->getNumEntries() > 0)
+            libraryView->selectRow (0);
     }
 }
 
@@ -2583,6 +2597,9 @@ juce::String MainComponent::proofState (int combo)
       << ", \"queueIndex\": " << queue.getCurrentIndex()
       << ", \"queueStartSeconds\": " << juce::String (queue.planFor (0).startSeconds, 3)
       << ", \"queueRunning\": " << (autoMixRunning ? "true" : "false")
+      << ", \"queueTracks\": " << queue.getNumTracks()
+      << ", \"crossfader\": " << juce::String (engine.getCrossfader(), 2)
+      << ", \"waveformZoom\": " << juce::String (deckA->getWaveformZoom(), 1)
       << ", \"mode\": \"" << modeBox.getText() << "\""
       << ", \"beats\": " << currentTransitionBeats
       << ", \"transition\": " << static_cast<int> (engine.getTransitionState())

@@ -212,6 +212,22 @@ public:
 
         void timerCallback() override
         {
+            // A case that starts before the track has loaded records silence, and a
+            // silent recording reads as a control that did nothing. Wait for the
+            // deck instead, and give up only after twenty seconds.
+            const bool needsBoth = caseIndex == 7;
+
+            if (! (component.deckReady (0) && (! needsBoth || component.deckReady (1))))
+            {
+                if (++waited <= 20)
+                {
+                    std::printf ("{\"deckWait\": {\"tick\": %d}}\n", waited);
+                    return;
+                }
+
+                std::printf ("{\"deckWaitFailed\": true}\n");
+            }
+
             ++tick;
 
             if (caseIndex == 15 && (tick == 2 || tick == 10))
@@ -253,6 +269,7 @@ public:
         MainComponent& component;
         int caseIndex = 0;
         int tick = 0;
+        int waited = 0;
     };
 
     class ModeProofRunner final : private juce::Timer

@@ -2614,6 +2614,11 @@ void MainComponent::proofCrossfade (int quarter)
     crossfader.setValue (juce::jlimit (0, 4, quarter) * 0.25, juce::sendNotificationSync);
 }
 
+bool MainComponent::deckReady (int deckIndex)
+{
+    return engine.deck (juce::jlimit (0, 1, deckIndex)).getDurationSeconds() > 0.0;
+}
+
 void MainComponent::proofDeckSetup (int step)
 {
     deckCaseIndex = step;

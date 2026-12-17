@@ -130,6 +130,10 @@ public:
     void proofDeckControl (int step);
 
     /** One deck control on its own: a flat deck playing, then a single press. */
+    /** True once the deck has a track in it. A case started before this records
+        silence and reports it as a control that did nothing. */
+    bool deckReady (int deckIndex);
+
     void proofDeckSetup (int step);
     void proofDeckStep (int step);
 

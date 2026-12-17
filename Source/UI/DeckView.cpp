@@ -512,6 +512,9 @@ void DeckView::refreshFromDeck()
                                      : 0.0f);
 
         detail.setLoop (deck->isLoopActive(), deck->getLoopStart(), deck->getLoopEnd());
+
+        const double rate = deck->getRate();
+        jog.setTempo (deck->getBpm() * rate, (rate - 1.0) * 100.0);
     }
 
     detail.repaint();

@@ -21,6 +21,16 @@ JogWheel::JogWheel()
     setMouseCursor (juce::MouseCursor::DraggingHandCursor);
 }
 
+void JogWheel::setTempo (double bpm, double offsetPercent)
+{
+    if (juce::approximatelyEqual (bpm, tempoBpm) && juce::approximatelyEqual (offsetPercent, tempoOffset))
+        return;
+
+    tempoBpm = bpm;
+    tempoOffset = offsetPercent;
+    repaint();
+}
+
 void JogWheel::setPositionFraction (float fraction)
 {
     if (std::abs (fraction - positionFraction) < 0.001f)
@@ -109,6 +119,31 @@ void JogWheel::paint (juce::Graphics& g)
     g.fillEllipse (hub);
     g.setColour (colour::lineStrong);
     g.drawEllipse (hub, 1.0f);
+
+    // The tempo inside the platter, the way the reference draws it: the offset it
+    // applied above, the figures in the middle, the unit underneath.
+    if (tempoBpm > 0.0)
+    {
+        const auto hubArea = hub.reduced (radius * 0.06f);
+
+        g.setColour (colour::textSecondary);
+        g.setFont (juce::Font (juce::FontOptions (static_cast<float> (radius * 0.17f))));
+        g.drawText (juce::String (tempoOffset, 1) + "%",
+                    hubArea.removeFromTop (radius * 0.26f).translated (0.0f, radius * 0.10f),
+                    juce::Justification::centred, false);
+
+        g.setColour (colour::accentSignal);
+        g.setFont (juce::Font (juce::FontOptions (static_cast<float> (radius * 0.34f),
+                                                  juce::Font::bold)));
+        g.drawText (juce::String (tempoBpm, 1),
+                    hubArea.removeFromTop (radius * 0.40f),
+                    juce::Justification::centred, false);
+
+        g.setColour (colour::textTertiary);
+        g.setFont (juce::Font (juce::FontOptions (static_cast<float> (radius * 0.15f))));
+        g.drawText ("BPM", hubArea.removeFromTop (radius * 0.22f),
+                    juce::Justification::centred, false);
+    }
 
     // Playhead marker on the platter edge.
     const float markerAngle = juce::MathConstants<float>::twoPi * positionFraction;

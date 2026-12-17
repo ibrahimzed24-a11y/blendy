@@ -54,6 +54,16 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     stateLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (stateLabel);
 
+    for (auto* label : { &mixInLabel, &mixOutLabel })
+    {
+        label->setFont (type::label());
+        label->setColour (juce::Label::textColourId, colour::textTertiary);
+        label->setJustificationType (juce::Justification::centredLeft);
+        addAndMakeVisible (*label);
+    }
+
+    mixOutLabel.setJustificationType (juce::Justification::centredRight);
+
     addAndMakeVisible (jog);
     overview.setOverviewOnly (true);
     overview.setVertical (false);
@@ -457,6 +467,13 @@ void DeckView::setCueState (const std::array<double, Deck::numCuePoints>& cues)
 void DeckView::setMixOut (bool active, double seconds)
 {
     detail.setMixOut (active, seconds);
+    mixOutLabel.setColour (juce::Label::textColourId,
+                           active ? colour::accentSignal : colour::textTertiary);
+    // MIX IN is the head of the track, which is always there, so it is the mark
+    // that says the deck is ready to be mixed out of.
+    mixInLabel.setColour (juce::Label::textColourId,
+                          deck != nullptr && deck->getPositionSeconds() > 0.0 ? colour::textSecondary
+                                                                              : colour::textTertiary);
 }
 
 void DeckView::setFilterAmount (double amount)
@@ -671,27 +688,35 @@ void DeckView::resized()
 {
     auto bounds = getLocalBounds().reduced (metrics::space3);
 
-    auto header = bounds.removeFromTop (metrics::deckHeader);
+    // Two sizes: the roomy one, and a compact one for when the library has taken
+    // its half of the window. Every block shrinks together so nothing is clipped.
+    const bool compact = getHeight() < 470;
+    const int headerHeight = compact ? 34 : metrics::deckHeader;
+    const int stateHeight = compact ? 12 : 14;
+    const int overviewHeight = compact ? 20 : 26;
+    const int transportHeight = compact ? 44 : 64;
+    const int loopHeight = compact ? 24 : 32;
+    const int cueHeight = compact ? 38 : 44;
+    const int eqHeight = compact ? 64 : 88;
+    const int transportButton = compact ? 32 : 48;
+    const int knobSize = compact ? 34 : 44;
+
+    auto header = bounds.removeFromTop (headerHeight);
     header.removeFromLeft (52);
     auto meta = header.removeFromRight (120);
     bpmLabel.setBounds (meta.removeFromTop (24));
     keyLabel.setBounds (meta);
 
     titleLabel.setBounds (header);
-    stateLabel.setBounds (bounds.removeFromTop (14));
+    stateLabel.setBounds (bounds.removeFromTop (stateHeight));
     bounds.removeFromTop (metrics::space1);
 
     // The whole-track band across the top of the deck, the way the reference lays it
     // out: section names and bar counts read before any of the controls.
-    overview.setBounds (bounds.removeFromTop (26));
+    overview.setBounds (bounds.removeFromTop (overviewHeight));
     bounds.removeFromTop (metrics::space2);
 
-    const int transportHeight = 64;
-    const int loopHeight = 32;
-    const int cueHeight = 44;
-    const int eqHeight = 88;
-
-    auto mainRow = bounds.removeFromTop (juce::jmax (metrics::waveformMin,
+    auto mainRow = bounds.removeFromTop (juce::jmax (compact ? 88 : 110,
                                                      bounds.getHeight() - transportHeight - loopHeight
                                                      - cueHeight - eqHeight - metrics::space3 * 3));
 
@@ -699,6 +724,15 @@ void DeckView::resized()
     // two decks' detail views stand next to each other across the mixer; the jog takes
     // the square to its left.
     auto detailArea = mainRow.removeFromRight (juce::jmin (150, mainRow.getWidth() / 2));
+
+    // The mix markers are named under the detail window, the way the reference
+    // prints MIX IN and MIX OUT beneath its waveform.
+    {
+        auto mixRow = detailArea.removeFromBottom (12);
+        mixInLabel.setBounds (mixRow.removeFromLeft (mixRow.getWidth() / 2));
+        mixOutLabel.setBounds (mixRow);
+    }
+
     detail.setBounds (detailArea.reduced (0, 2));
     mainRow.removeFromRight (metrics::space3);
 
@@ -721,7 +755,8 @@ void DeckView::resized()
 
     for (auto* button : { &loadButton, &playButton, &syncButton, &pflButton })
     {
-        button->setBounds (transportRow.removeFromLeft (buttonWidth).withSizeKeepingCentre (buttonWidth, 48));
+        button->setBounds (transportRow.removeFromLeft (buttonWidth)
+                               .withSizeKeepingCentre (buttonWidth, transportButton));
         transportRow.removeFromLeft (metrics::space3);
     }
 
@@ -774,19 +809,19 @@ void DeckView::resized()
     meter.setBounds (meterArea.reduced (0, 8));
 
     const int cellWidth = eqRow.getWidth() / 5;
-    auto placeKnob = [&eqRow, cellWidth] (juce::Slider& slider, juce::Label& label, juce::Label& value)
+    auto placeKnob = [&eqRow, cellWidth, knobSize] (juce::Slider& slider, juce::Label& label, juce::Label& value)
     {
         auto cell = eqRow.removeFromLeft (cellWidth);
         label.setBounds (cell.removeFromTop (12));
         value.setBounds (cell.removeFromBottom (14));
-        slider.setBounds (cell.withSizeKeepingCentre (44, 44));
+        slider.setBounds (cell.withSizeKeepingCentre (knobSize, knobSize));
     };
 
     {
         auto cell = eqRow.removeFromLeft (cellWidth);
         gainLabel.setBounds (cell.removeFromTop (12));
         gainValue.setBounds (cell.removeFromBottom (14));
-        gainTrim.setBounds (cell.withSizeKeepingCentre (44, 44));
+        gainTrim.setBounds (cell.withSizeKeepingCentre (knobSize, knobSize));
     }
 
     placeKnob (eqLow, eqLowLabel, eqLowValue);

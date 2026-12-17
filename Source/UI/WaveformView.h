@@ -59,6 +59,9 @@ public:
     /** The queue's manual mix-out point for this track, drawn on the strip so the
         handover is visible without the queue panel. */
     void setMixOut (bool active, double seconds);
+
+    /** Whether the outgoing deck has a mix point marked. */
+    bool isMixOutActive() const noexcept { return mixOutActive; }
     void setZoomSeconds (double seconds);
 
     /** 0 = frequency bands, 1 = a single outline. */

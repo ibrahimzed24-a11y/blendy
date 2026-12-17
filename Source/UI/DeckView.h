@@ -166,6 +166,8 @@ private:
     std::array<juce::TextButton, Deck::numCuePoints> cuePads;
     juce::Label loopLabel { {}, "BEATS" };
     juce::Label cueLabel { {}, "CUES" };
+    juce::Label mixInLabel { {}, "MIX IN" };
+    juce::Label mixOutLabel { {}, "MIX OUT" };
 
     juce::Label titleLabel;
     juce::Label bpmLabel;

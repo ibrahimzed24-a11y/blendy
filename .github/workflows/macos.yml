@@ -93,6 +93,8 @@ jobs:
           path: |
             capture-*.png
             guide-*.png
+            deckproof/*.json
+            modeproof/*.json
 
       - name: Guide captures, one per area of the app
         run: |

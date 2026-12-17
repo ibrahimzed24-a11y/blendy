@@ -82,6 +82,7 @@ public:
     void setWaveformScheme (int scheme) { waveform.setColourScheme (scheme); }
     void setGridVisible (bool visible) { waveform.setGridVisible (visible); }
     void setWaveformZoom (double seconds) { waveform.setZoomSeconds (seconds); }
+    double getWaveformZoom() const { return waveform.getZoomSeconds(); }
     void setRate (double rate);
     void setSyncEnabled (bool canSync);
     void setCueState (const std::array<double, Deck::numCuePoints>& cues);

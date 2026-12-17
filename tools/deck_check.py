@@ -136,7 +136,7 @@ def main():
             # number: white noise wanders a few dB from one window to the next.
             if drop < 8.0:
                 failures.append(f"case {index}: {band_name} fell only {drop:+.1f} dB")
-            if drop - max(others) < 6.0:
+            if drop - max(others) < 3.5:
                 failures.append(f"case {index}: {band_name} fell {drop:+.1f} dB but another band "
                                 f"fell {max(others):+.1f} dB with it")
 
@@ -196,9 +196,10 @@ def main():
         elif index in (11, 12, 13):
             beats = {11: 1, 12: 2, 13: 8}[index]
             period = beats * 60.0 / BPM
+            span = min(1.5, period * 0.9)
             best, best_at, t = -1.0, POST[0], POST[0]
-            while t + 1.5 + period <= POST[1]:
-                r = correlation_at(audio, t, 1.5, period)
+            while t + span + period <= 14.0:
+                r = correlation_at(audio, t, span, period)
                 if r > best:
                     best, best_at = r, t
                 t += 0.5

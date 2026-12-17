@@ -234,17 +234,12 @@ MixPlan AutoMixQueue::planFor (int index, bool wrap) const
     // until the track ends, so nothing is cut short.
     double length = getTransitionBeats() * beatSeconds;
 
+    // The LENGTH control governs the transition. A mix-out marker is information,
+    // not a second length control: a knob he sets is obeyed, and a marker that
+    // stretched the rack to sixteen seconds while LENGTH said eight was the knob
+    // being overruled by something he did not set.
     if (outgoing.cueMarkerSet && outgoing.cueMarkerSeconds > 0.0)
-    {
-        // v2 override: a marker sets the start, and the length runs from there.
-        const double fromMarker = outgoing.durationSeconds - outgoing.cueMarkerSeconds;
-
-        if (fromMarker > 0.5)
-        {
-            length = fromMarker;
-            plan.usesCueMarker = true;
-        }
-    }
+        plan.usesCueMarker = true;
 
     double start = outgoing.durationSeconds - length;
 

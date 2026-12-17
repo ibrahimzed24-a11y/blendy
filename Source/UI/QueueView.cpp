@@ -76,7 +76,12 @@ public:
         if (last)
             rule = "LAST";
         else if (plan.usesCueMarker)
-            rule = "MIX OUT " + clockText (track.cueMarkerSeconds);
+        {
+            // The length is the LENGTH setting; the marker is printed beside it as
+            // information, so the row never implies the marker sets the length.
+            rule = juce::String (plan.lengthSeconds, 1) + " S  MARK "
+                   + clockText (track.cueMarkerSeconds);
+        }
         else
             rule = juce::String (plan.lengthSeconds, 1) + " S";
 
@@ -87,8 +92,7 @@ public:
             rule << "  KEY!";
 
         g.setColour (last ? colour::textTertiary
-                          : (plan.usesCueMarker ? colour::stateWarn
-                                                : (plan.canAutoMix ? colour::textTertiary : colour::stateWarn)));
+                          : (plan.canAutoMix ? colour::textTertiary : colour::stateWarn));
         g.drawText (rule, ruleArea, juce::Justification::centredRight, false);
 
         auto titleArea = row.reduced (metrics::space2, 0);

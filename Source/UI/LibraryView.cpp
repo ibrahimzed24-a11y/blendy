@@ -1114,6 +1114,22 @@ void LibraryView::paint (juce::Graphics& g)
     g.fillRect (bounds.toFloat().withHeight (2.0f));
     g.setColour (colour::lineHairline);
     g.drawRoundedRectangle (bounds.toFloat().reduced (0.5f), metrics::radiusMedium, 1.0f);
+
+    if (! railBounds.isEmpty())
+    {
+        auto rail = railBounds;
+        g.setColour (colour::surfaceWell);
+        g.fillRoundedRectangle (rail.toFloat(), metrics::radiusSmall);
+
+        g.setColour (colour::textTertiary);
+        g.setFont (type::label());
+        g.drawText ("PLAYLISTS", rail.removeFromTop (metrics::libraryRailCaption).reduced (metrics::space2, 0),
+                    juce::Justification::centredLeft, false);
+
+        g.setColour (colour::lineHairline);
+        g.fillRect (railBounds.getX() + metrics::space2, railBounds.getY() + metrics::libraryRailCaption - 1,
+                    railBounds.getWidth() - metrics::space4, 1);
+    }
 }
 
 void LibraryView::resized()
@@ -1155,37 +1171,79 @@ void LibraryView::resized()
         filterLabel.setBounds ({});
     }
 
-    auto chipArea = strip.removeFromLeft (right.getWidth());
-    chipArea.removeFromRight (metrics::space3);
-
-    auto newArea = chipArea.removeFromRight (metrics::libraryNewCrate);
-    newCrateButton.setBounds (newArea.withSizeKeepingCentre (metrics::libraryNewCrate, controlHeight));
-    chipArea.removeFromRight (metrics::space1);
-
-    const int chipY = chipArea.getY() + (metrics::libraryHeader - controlHeight) / 2;
-    int x = chipArea.getX();
-
-    auto placeChip = [&] (juce::Component& chip, const juce::String& text)
-    {
-        const int width = juce::jlimit (44, 160, textWidth (text) + metrics::space5);
-
-        if (x + width > chipArea.getRight())
-        {
-            chip.setVisible (false);
-            return;
-        }
-
-        chip.setVisible (true);
-        chip.setBounds (x, chipY, width, controlHeight);
-        x += width + metrics::space1;
-    };
-
-    placeChip (allChip, "ALL");
-
-    for (auto* chip : crateChips)
-        placeChip (*chip, chip->getButtonText());
-
     bounds.removeFromTop (metrics::space2);
+
+    // The playlists stand as a column down the left, the way the reference lists
+    // them, whenever the panel is tall enough to hold them. At the minimum panel
+    // height they stay in the header strip so no playlist is ever out of reach.
+    railBounds = {};
+    const int railNeeded = metrics::libraryRailCaption + 2 * (metrics::libraryRailRow + 2)
+                           + controlHeight + metrics::space2;
+    const bool verticalRail = bounds.getHeight() >= railNeeded;
+
+    if (verticalRail)
+    {
+        railBounds = bounds.removeFromLeft (metrics::libraryRail);
+        bounds.removeFromLeft (metrics::space3);
+        auto rail = railBounds;
+        rail.removeFromRight (metrics::space2);
+        rail.removeFromTop (metrics::libraryRailCaption);
+
+        auto placeRow = [&rail] (juce::Component& chip)
+        {
+            if (rail.getHeight() < metrics::libraryRailRow)
+            {
+                chip.setVisible (false);
+                return;
+            }
+
+            chip.setVisible (true);
+            chip.setBounds (rail.removeFromTop (metrics::libraryRailRow));
+            rail.removeFromTop (2);
+        };
+
+        placeRow (allChip);
+
+        for (auto* chip : crateChips)
+            placeRow (*chip);
+
+        if (rail.getHeight() >= controlHeight)
+            newCrateButton.setBounds (rail.removeFromTop (controlHeight).withTrimmedRight (metrics::space2));
+        else
+            newCrateButton.setBounds ({});
+    }
+    else
+    {
+        auto chipArea = strip.removeFromLeft (right.getWidth());
+        chipArea.removeFromRight (metrics::space3);
+
+        auto newArea = chipArea.removeFromRight (metrics::libraryNewCrate);
+        newCrateButton.setBounds (newArea.withSizeKeepingCentre (metrics::libraryNewCrate, controlHeight));
+        chipArea.removeFromRight (metrics::space1);
+
+        const int chipY = chipArea.getY() + (metrics::libraryHeader - controlHeight) / 2;
+        int x = chipArea.getX();
+
+        auto placeChip = [&] (juce::Component& chip, const juce::String& text)
+        {
+            const int width = juce::jlimit (44, 160, textWidth (text) + metrics::space5);
+
+            if (x + width > chipArea.getRight())
+            {
+                chip.setVisible (false);
+                return;
+            }
+
+            chip.setVisible (true);
+            chip.setBounds (x, chipY, width, controlHeight);
+            x += width + metrics::space1;
+        };
+
+        placeChip (allChip, "ALL");
+
+        for (auto* chip : crateChips)
+            placeChip (*chip, chip->getButtonText());
+    }
 
     // A real header row over the list, sitting on the same column edges the rows
     // use, so the panel reads as a table rather than a list with chips.

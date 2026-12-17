@@ -173,6 +173,10 @@ private:
     bool viewDirty = false;
 
     CrateModel crates;
+
+    // The rail is drawn only when the panel is tall enough to hold it; at the
+    // minimum height the playlists fall back to the chip strip in the header.
+    juce::Rectangle<int> railBounds;
     int selectedCrate = -1;
     int targetCrate = -1;
     int renamingCrate = -1;

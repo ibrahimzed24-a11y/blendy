@@ -1040,7 +1040,7 @@ const LibraryEntry* LibraryView::getSelectedEntry() const
 
 void LibraryView::moveSelection (int delta)
 {
-    if (visible.empty() || delta == 0)
+    if (visible.isEmpty() || delta == 0)
         return;
 
     int position = 0;

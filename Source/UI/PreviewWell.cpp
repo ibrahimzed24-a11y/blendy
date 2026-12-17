@@ -7,6 +7,8 @@
 namespace blendy
 {
 
+using namespace tokens;
+
 PreviewWell::PreviewWell()
 {
     setInterceptsMouseClicks (false, false);

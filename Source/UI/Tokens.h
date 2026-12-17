@@ -51,7 +51,9 @@ inline constexpr int windowMinWidth = 1180;
 inline constexpr int windowMinHeight = 800;
 inline constexpr int topBar = 48;
 inline constexpr int statusBar = 28;
-inline constexpr int mixerWidth = 264;
+// The rack is a mixer column, not a third deck: narrow enough that the two decks
+// read as the pair they are, wide enough for the crossfader's throw.
+inline constexpr int mixerWidth = 208;
 inline constexpr int deckMinWidth = 420;
 inline constexpr int deckMinHeight = 474;
 inline constexpr int libraryMinHeight = 140;

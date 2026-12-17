@@ -3114,7 +3114,7 @@ void MainComponent::resized()
     // Layout: transition control, then a display well that fills the column, then
     // the length and mode controls, then the crossfader at the base. The display
     // is where a hardware mixer puts its readout, so the middle is never a void.
-    transitionButton.setBounds (controls.removeFromTop (72));
+    transitionButton.setBounds (controls.removeFromTop (64));
     controls.removeFromTop (metrics::space4);
 
     const int lengthBlock = 14 + metrics::controlMin;
@@ -3124,7 +3124,7 @@ void MainComponent::resized()
     const int reserved = lengthBlock + modeBlock + cueBlock + crossBlock
                          + metrics::space3 * 3 + metrics::space4 + metrics::space2;
 
-    displayBounds = controls.removeFromTop (juce::jmax (96, controls.getHeight() - reserved));
+    displayBounds = controls.removeFromTop (juce::jmax (84, controls.getHeight() - reserved));
     transitionValueLabel.setBounds (displayBounds.withTrimmedBottom (metrics::space5));
     progressBarBounds = displayBounds.removeFromBottom (metrics::space2).withTrimmedLeft (metrics::space3)
                                                                      .withTrimmedRight (metrics::space3);

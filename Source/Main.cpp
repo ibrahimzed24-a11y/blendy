@@ -431,7 +431,16 @@ public:
                 case 37: component.proofCueStep (0); break;   // cue A on again
                 case 38: component.proofCueStep (1); break;   // cue mix to the phones
                 case 40: component.proofCueStep (8); break;   // echo up on the master
-                case 42: component.proofCueStep (9); break;   // CUE FX on
+                // What CUE FX is for is the tail: with it on, stopping the cued deck
+                // leaves its echo in the phones; with it off the tail is dropped. A
+                // held tone cannot show that, because the echo is a crossfade and a
+                // steady tone can come out a decibel quieter with the effect on.
+                case 41: component.proofCueStep (10); break;  // stop deck A, CUE FX off
+                case 43: component.proofCueStep (11); break;  // deck A from the top
+                case 44: component.proofCueStep (9); break;   // CUE FX on
+                case 46: component.proofCueStep (10); break;  // stop deck A, CUE FX on
+                case 48: component.proofCueStep (11); break;  // deck A from the top again
+                case 49: component.proofCueStep (9); break;   // CUE FX back off
                 default: break;
             }
 

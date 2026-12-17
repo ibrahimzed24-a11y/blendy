@@ -2551,7 +2551,14 @@ void MainComponent::proofCueStep (int step)
         case 6: splitButton.setToggleState (false, juce::sendNotificationSync); break;  // split off
         case 7: deckA->applyPfl (false); break;                                // cue A off
         case 8: fxView->turnEchoMix (0.6); break;                              // echo up
-        case 9: fxView->clickCueFx(); break;                                   // CUE FX on
+        case 9: fxView->clickCueFx(); break;                                   // CUE FX toggle
+        // The cued deck's transport, set directly: a guarded click on a deck that has
+        // run out toggles its lit PLAY button off and the deck never starts again.
+        case 10: engine.deck (0).setPlaying (false); break;                    // stop deck A
+        case 11:
+            engine.deck (0).seekSeconds (0.0);
+            engine.deck (0).setPlaying (true);
+            break;                                                            // deck A from the top
         default: break;
     }
 }

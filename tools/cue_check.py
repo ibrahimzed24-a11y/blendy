@@ -111,10 +111,14 @@ WINDOWS = [
     ("SPLIT on", 24.5, 28.5),
     ("SPLIT off, mix at master", 31.5, 33.5),
     ("PFL off, mix at master", 34.6, 36.6),
-    # Each state gets a window that sits inside it: the CUE FX press is at 42 s,
+    # Each state gets a window that sits inside it: the CUE FX press is at 44 s,
     # so the "off" window ends before it and the "on" window starts after it.
-    ("cue with echo, CUE FX off", 40.5, 41.9),
-    ("cue with echo, CUE FX on", 42.6, 44.6),
+    ("cue with echo, CUE FX off", 40.2, 41.2),
+    ("cue with echo, CUE FX on", 44.3, 45.3),
+    # The tail windows: deck A is stopped at 41 s with CUE FX off and again at 46 s
+    # with it on, so these two windows are the same state except for the switch.
+    ("cue tail, CUE FX off", 41.6, 42.6),
+    ("cue tail, CUE FX on", 46.6, 47.6),
 ]
 
 
@@ -230,14 +234,23 @@ def main():
     after = by_label.get("cue with echo, CUE FX on")
 
     if before and after:
-        # The cued deck's own tone in the phones is the thing that changes: the room
-        # keeps deck B either way, and the overall level follows the material.
-        phones_change = after[1]["leftA"] - before[1]["leftA"]
+        # CUE FX must not touch the room: deck B plays through both windows and the
+        # master has to stay where it was.
         master_change = abs(after[0]["rmsL"] - before[0]["rmsL"])
-        check(phones_change >= 3.0,
-              f"CUE FX lifted the cued deck in the phones by {phones_change:+.1f} dB")
         check(master_change <= 1.5,
               f"CUE FX left the master alone ({master_change:.1f} dB)")
+
+    # The echo is a crossfade, so a held tone can come out a decibel quieter with the
+    # effect on and the level of a held tone says nothing either way. What the switch
+    # is for is the tail: with CUE FX on, stopping the cued deck leaves its echo in the
+    # phones; with it off the tail is dropped. Same echo setting in both windows.
+    tail_off = by_label.get("cue tail, CUE FX off")
+    tail_on = by_label.get("cue tail, CUE FX on")
+
+    if tail_off and tail_on:
+        tail_lift = tail_on[1]["leftA"] - tail_off[1]["leftA"]
+        check(tail_lift >= 10.0,
+              f"CUE FX left the stopped deck's tail in the phones by {tail_lift:+.1f} dB")
 
     print(f"\nwindows checked: {len(WINDOWS)}")
     print("PASS: the cue path behaves as the checklist says" if not failures

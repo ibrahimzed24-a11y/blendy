@@ -257,7 +257,7 @@ jobs:
             \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
             -delete 2>/dev/null || true
           set -o pipefail
-          "$APP/Contents/MacOS/Blendy" --cueproof 46 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee cue.json
+          "$APP/Contents/MacOS/Blendy" --cueproof 52 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee cue.json
           cp "$HOME/Music/Blendy/"*.wav cueproof/ 2>/dev/null || true
           ls -la cueproof
           # The master must carry deck B and only deck B; the phones must follow the

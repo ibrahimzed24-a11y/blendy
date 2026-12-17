@@ -2524,14 +2524,17 @@ void MainComponent::proofCueStep (int step)
     // Every step is the control a person would touch, not the engine behind it.
     switch (step)
     {
-        case 0: deckA->clickPfl(); break;                                      // cue A on
+        // Set the state rather than toggling it: a toggle whose lit state already
+        // disagrees with the engine turns the cue off and the case then measures the
+        // opposite of what it asked for. That is why this line swung between runs.
+        case 0: deckA->applyPfl (true); break;                                 // cue A on
         case 1: cueMixSlider.setValue (0.0, juce::sendNotificationSync); break; // cue only
         case 2: cueMixSlider.setValue (1.0, juce::sendNotificationSync); break; // master only
         case 3: phonesSlider.setValue (-12.0, juce::sendNotificationSync); break;
         case 4: phonesSlider.setValue (0.0, juce::sendNotificationSync); break;
-        case 5: splitButton.triggerClick(); break;                             // split on
-        case 6: splitButton.triggerClick(); break;                             // split off
-        case 7: deckA->clickPfl(); break;                                      // cue A off
+        case 5: splitButton.setToggleState (true, juce::sendNotificationSync); break;   // split on
+        case 6: splitButton.setToggleState (false, juce::sendNotificationSync); break;  // split off
+        case 7: deckA->applyPfl (false); break;                                // cue A off
         case 8: fxView->turnEchoMix (0.6); break;                              // echo up
         case 9: fxView->clickCueFx(); break;                                   // CUE FX on
         default: break;

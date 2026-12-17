@@ -30,6 +30,18 @@ juce::String kindId (MidiTargetKind kind)
         case MidiTargetKind::reverbMix:  return "reverbMix";
         case MidiTargetKind::reverbDecay: return "reverbDecay";
         case MidiTargetKind::cueFx:      return "cueFx";
+        case MidiTargetKind::tempo:      return "tempo";
+        case MidiTargetKind::jog:        return "jog";
+        case MidiTargetKind::jogTouch:   return "jogTouch";
+        case MidiTargetKind::sync:       return "sync";
+        case MidiTargetKind::loopIn:     return "loopIn";
+        case MidiTargetKind::loopOut:    return "loopOut";
+        case MidiTargetKind::loopHalve:  return "loopHalve";
+        case MidiTargetKind::loopDouble: return "loopDouble";
+        case MidiTargetKind::beatLoop:   return "beatLoop";
+        case MidiTargetKind::browse:     return "browse";
+        case MidiTargetKind::loadTrack:  return "load";
+        case MidiTargetKind::masterLevel: return "master";
         case MidiTargetKind::none:       break;
     }
 
@@ -59,7 +71,25 @@ MidiTargetKind kindFromId (const juce::String& id)
     if (id == "reverbMix")  return MidiTargetKind::reverbMix;
     if (id == "reverbDecay") return MidiTargetKind::reverbDecay;
     if (id == "cueFx")      return MidiTargetKind::cueFx;
+    if (id == "tempo")      return MidiTargetKind::tempo;
+    if (id == "jog")        return MidiTargetKind::jog;
+    if (id == "jogTouch")   return MidiTargetKind::jogTouch;
+    if (id == "sync")       return MidiTargetKind::sync;
+    if (id == "loopIn")     return MidiTargetKind::loopIn;
+    if (id == "loopOut")    return MidiTargetKind::loopOut;
+    if (id == "loopHalve")  return MidiTargetKind::loopHalve;
+    if (id == "loopDouble") return MidiTargetKind::loopDouble;
+    if (id == "beatLoop")   return MidiTargetKind::beatLoop;
+    if (id == "browse")     return MidiTargetKind::browse;
+    if (id == "load")       return MidiTargetKind::loadTrack;
+    if (id == "master")     return MidiTargetKind::masterLevel;
     return MidiTargetKind::none;
+}
+
+juce::String beatLoopName (int index)
+{
+    static const char* names[8] = { "1", "2", "4", "8", "16", "32", "64", "128" };
+    return names[juce::jlimit (0, 7, index)];
 }
 
 juce::String deckLetter (int deck)
@@ -96,6 +126,18 @@ juce::String MidiTarget::name() const
         case MidiTargetKind::reverbMix:  return "REVERB MIX";
         case MidiTargetKind::reverbDecay: return "REVERB DECAY";
         case MidiTargetKind::cueFx:      return "CUE FX";
+        case MidiTargetKind::tempo:      return "DECK " + deckLetter (deck) + " TEMPO";
+        case MidiTargetKind::jog:        return "DECK " + deckLetter (deck) + " JOG";
+        case MidiTargetKind::jogTouch:   return "DECK " + deckLetter (deck) + " JOG TOUCH";
+        case MidiTargetKind::sync:       return "DECK " + deckLetter (deck) + " SYNC";
+        case MidiTargetKind::loopIn:     return "DECK " + deckLetter (deck) + " LOOP IN";
+        case MidiTargetKind::loopOut:    return "DECK " + deckLetter (deck) + " LOOP OUT";
+        case MidiTargetKind::loopHalve:  return "DECK " + deckLetter (deck) + " LOOP HALVE";
+        case MidiTargetKind::loopDouble: return "DECK " + deckLetter (deck) + " LOOP DOUBLE";
+        case MidiTargetKind::beatLoop:   return "DECK " + deckLetter (deck) + " LOOP " + beatLoopName (index);
+        case MidiTargetKind::browse:     return "BROWSE";
+        case MidiTargetKind::loadTrack:  return "LOAD DECK " + deckLetter (deck);
+        case MidiTargetKind::masterLevel: return "MASTER LEVEL";
         case MidiTargetKind::none:       break;
     }
 
@@ -111,7 +153,8 @@ juce::String MidiTarget::id() const
         || kind == MidiTargetKind::splitOutput || kind == MidiTargetKind::echoMix
         || kind == MidiTargetKind::echoDivision || kind == MidiTargetKind::echoFeedback
         || kind == MidiTargetKind::reverbMix || kind == MidiTargetKind::reverbDecay
-        || kind == MidiTargetKind::cueFx)
+        || kind == MidiTargetKind::cueFx || kind == MidiTargetKind::browse
+        || kind == MidiTargetKind::masterLevel)
         return kindId (kind);
 
     if (kind == MidiTargetKind::none)
@@ -119,7 +162,7 @@ juce::String MidiTarget::id() const
 
     juce::String text = kindId (kind) + ":" + juce::String (deck);
 
-    if (kind == MidiTargetKind::hotCue)
+    if (kind == MidiTargetKind::hotCue || kind == MidiTargetKind::beatLoop)
         text << ":" << juce::String (index);
 
     return text;
@@ -153,7 +196,7 @@ MidiTarget MidiTarget::fromId (const juce::String& text)
     const auto rest = text.fromFirstOccurrenceOf (":", false, false);
     target.deck = rest.upToFirstOccurrenceOf (":", false, false).getIntValue();
 
-    if (target.kind == MidiTargetKind::hotCue)
+    if (target.kind == MidiTargetKind::hotCue || target.kind == MidiTargetKind::beatLoop)
         target.index = rest.fromFirstOccurrenceOf (":", false, false).getIntValue();
 
     return target;
@@ -218,10 +261,96 @@ const std::vector<MidiTarget>& midiLearnTargets()
         add (MidiTargetKind::phonesLevel, -1);
         add (MidiTargetKind::splitOutput, -1);
 
+        // Appended, so every number above keeps the meaning it already had.
+        add (MidiTargetKind::masterLevel, -1);
+        add (MidiTargetKind::browse, -1);
+
+        for (int deck = 0; deck < 2; ++deck)
+        {
+            add (MidiTargetKind::tempo, deck);
+            add (MidiTargetKind::jog, deck);
+            add (MidiTargetKind::jogTouch, deck);
+            add (MidiTargetKind::sync, deck);
+            add (MidiTargetKind::loopIn, deck);
+            add (MidiTargetKind::loopOut, deck);
+            add (MidiTargetKind::loopHalve, deck);
+            add (MidiTargetKind::loopDouble, deck);
+            add (MidiTargetKind::loadTrack, deck);
+        }
+
+        for (int deck = 0; deck < 2; ++deck)
+            for (int i = 0; i < 8; ++i)
+                add (MidiTargetKind::beatLoop, deck, i);
+
         return list;
     }();
 
     return targets;
+}
+
+std::vector<MidiBinding> rev1Profile()
+{
+    // Numbers from the DDJ-REV1's own message list, as the community Mixxx mapping
+    // for this controller uses them. Deck A is channel 1 and deck B channel 2 for
+    // transport and mixer; the pad sections sit on channels 8 and 10, and the
+    // browse, load, crossfader and master controls on channel 7.
+    std::vector<MidiBinding> list;
+
+    auto add = [&list] (MidiTargetKind kind, int deck, int index, bool isNote, int channel, int number)
+    {
+        MidiBinding binding;
+        binding.target.kind = kind;
+        binding.target.deck = deck;
+        binding.target.index = index;
+        binding.isNote = isNote;
+        binding.channel = channel;
+        binding.number = number;
+        list.push_back (binding);
+    };
+
+    for (int deck = 0; deck < 2; ++deck)
+    {
+        const int channel = deck + 1;
+
+        add (MidiTargetKind::playPause, deck, 0, true, channel, 0x0B);
+        add (MidiTargetKind::cueTrigger, deck, 0, true, channel, 0x0C);
+        add (MidiTargetKind::sync, deck, 0, true, channel, 0x58);
+        add (MidiTargetKind::pfl, deck, 0, true, channel, 0x54);
+        add (MidiTargetKind::loopToggle, deck, 0, true, channel, 0x14);
+        add (MidiTargetKind::loopIn, deck, 0, true, channel, 0x10);
+        add (MidiTargetKind::loopOut, deck, 0, true, channel, 0x11);
+        add (MidiTargetKind::loopHalve, deck, 0, true, channel, 0x12);
+        add (MidiTargetKind::loopDouble, deck, 0, true, channel, 0x13);
+        add (MidiTargetKind::jogTouch, deck, 0, true, channel, 0x36);
+
+        add (MidiTargetKind::tempo, deck, 0, false, channel, 0x00);
+        add (MidiTargetKind::jog, deck, 0, false, channel, 0x22);
+        add (MidiTargetKind::fader, deck, 0, false, channel, 0x13);
+        add (MidiTargetKind::trim, deck, 0, false, channel, 0x04);
+        add (MidiTargetKind::eqHigh, deck, 0, false, channel, 0x07);
+        add (MidiTargetKind::eqMid, deck, 0, false, channel, 0x0B);
+        add (MidiTargetKind::eqLow, deck, 0, false, channel, 0x0F);
+
+        // The channel filter and the master section share channel 7.
+        add (MidiTargetKind::filter, deck, 0, false, 7, 0x17 + deck);
+        add (MidiTargetKind::loadTrack, deck, 0, true, 7, 0x46 + deck);
+
+        // The pads: hot cues on the low notes, the loop lengths on the high ones.
+        const int padChannel = 8 + deck * 2;
+
+        for (int i = 0; i < 8; ++i)
+        {
+            add (MidiTargetKind::hotCue, deck, i, true, padChannel, 0x00 + i);
+            add (MidiTargetKind::beatLoop, deck, i, true, padChannel, 0x10 + i);
+        }
+    }
+
+    add (MidiTargetKind::crossfader, -1, 0, false, 7, 0x1F);
+    add (MidiTargetKind::masterLevel, -1, 0, false, 7, 0x08);
+    add (MidiTargetKind::phonesLevel, -1, 0, false, 7, 0x0D);
+    add (MidiTargetKind::browse, -1, 0, false, 7, 0x40);
+
+    return list;
 }
 
 MidiTarget midiTargetAt (int index)
@@ -365,8 +494,9 @@ void MidiMapping::fromVar (const juce::var& value)
     if (! list.isArray())
         return;
 
-    bindings.clear();
-
+    // Bindings already in place are kept: the controller profile goes in first and
+    // the saved map is laid over it, so a learned knob wins without the rest of the
+    // profile disappearing.
     for (const auto& item : *list.getArray())
     {
         auto* object = item.getDynamicObject();

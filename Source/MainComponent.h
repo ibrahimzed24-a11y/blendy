@@ -123,6 +123,8 @@ public:
     void proofStartStoppedDeck();
     void proofPrepareCombo();
     juce::String proofState (int combo);
+    juce::String midiProbeJson() const;
+    juce::String midiMapJson() const;
     void proofClickDisplayButton() { displayButton.triggerClick(); }
     void proofClickDisplayCloseButton();
     void proofDeckControl (int step);
@@ -245,6 +247,8 @@ private:
     juce::TextButton splitButton { "SPLIT" };
     juce::Label cueMixLabel { {}, "CUE MIX" };
     juce::Label phonesLabel { {}, "PHONES" };
+    juce::Slider masterSlider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+    juce::Label masterLabel { {}, "MASTER" };
 
     juce::Label wordmark;
     juce::Label masterBpmLabel;
@@ -292,6 +296,15 @@ private:
     juce::File midiFile;
     bool midiLearnArmed = false;
     juce::StringArray midiDeviceNames;
+    juce::StringArray midiOpenDevices;
+    juce::String midiProfileName;
+    juce::String midiLastText;
+    int midiPollTicks = 0;
+    juce::Label midiDevicesLabel;
+    juce::Label midiLastLabel;
+
+    void refreshMidiDevices();
+    void updateMidiStatusLabels();
 
     juce::Label crossfaderLabel { {}, "CROSSFADER" };
     juce::Label beatsLabel { {}, "LENGTH" };

@@ -24,6 +24,7 @@ struct LaunchOptions
     int modeProofSeconds = 0;
     int modeCase = -1;   // one case on its own, in its own recording
     int deckCase = -1;   // one deck control on its own, in its own recording
+    bool midiCheck = false;   // print the MIDI map and quit
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -49,6 +50,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--soak" && i + 1 < tokens.size())
         {
             options.soakMinutes = tokens[++i].getIntValue();
+        }
+        else if (token == "--midicheck")
+        {
+            options.midiCheck = true;
         }
         else if (token == "--proof" && i + 1 < tokens.size())
         {
@@ -103,6 +108,18 @@ public:
 
         lookAndFeel = std::make_unique<BlendyLookAndFeel>();
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
+
+        if (options.midiCheck)
+        {
+            // The controller map is checked without a window and without hardware:
+            // a fixed list of DDJ-REV1 messages goes through the map the app holds.
+            captureComponent = std::make_unique<MainComponent>();
+            captureComponent->setSize (1280, 800);
+            std::printf ("%s\n", captureComponent->proofState (1).toRawUTF8());
+            std::fflush (stdout);
+            quit();
+            return;
+        }
 
         if (options.captureFile != juce::File() || options.soakMinutes > 0 || options.proofSeconds > 0
             || options.cueProofSeconds > 0 || options.modeProofSeconds > 0

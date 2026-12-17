@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Check the controller map against the list of controls the app promises.
+
+Run against the output of `Blendy --midicheck`. This proves the mapping table
+and nothing else: it cannot prove that a real DDJ-REV1 sends these numbers, or
+that a control moves audio. Those need the hardware and the deck proofs.
+"""
+
+import json
+import sys
+
+# Every control the build claims to answer on the DDJ-REV1.
+REQUIRED = [
+    "DECK A PLAY", "DECK B PLAY",
+    "DECK A CUE", "DECK B CUE",
+    "DECK A SYNC", "DECK B SYNC",
+    "DECK A TEMPO", "DECK B TEMPO",
+    "DECK A FADER", "DECK B FADER",
+    "DECK A TRIM", "DECK B TRIM",
+    "CROSSFADER",
+    "DECK A EQ LOW", "DECK A EQ MID", "DECK A EQ HIGH",
+    "DECK B EQ LOW", "DECK B EQ MID", "DECK B EQ HIGH",
+    "DECK A FILTER", "DECK B FILTER",
+    "DECK A JOG", "DECK B JOG",
+    "DECK A JOG TOUCH", "DECK B JOG TOUCH",
+    "DECK A LOOP IN", "DECK A LOOP OUT", "DECK A LOOP HALVE", "DECK A LOOP DOUBLE",
+    "DECK B LOOP IN", "DECK B LOOP OUT", "DECK B LOOP HALVE", "DECK B LOOP DOUBLE",
+    "DECK A LOOP 1", "DECK A LOOP 8", "DECK A LOOP 128",
+    "DECK B LOOP 1", "DECK B LOOP 8", "DECK B LOOP 128",
+    "LOAD DECK A", "LOAD DECK B",
+    "BROWSE",
+    "MASTER LEVEL",
+    "PHONES",
+]
+
+for pad in range(1, 9):
+    REQUIRED.append("DECK A HOT CUE %d" % pad)
+    REQUIRED.append("DECK B HOT CUE %d" % pad)
+
+
+def main(path):
+    state = None
+
+    with open(path, "r", errors="replace") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                parsed = json.loads(line)
+            except ValueError:
+                continue
+            if "proof" in parsed:
+                state = parsed["proof"]
+
+    if state is None:
+        print("FAIL no state line in %s" % path)
+        return 1
+
+    failures = []
+
+    probe = state.get("midiProbe", {})
+    if not probe.get("ok", False):
+        failures.append("probe matched %s of %s" % (probe.get("matched"), probe.get("total")))
+        for case in probe.get("cases", []):
+            if not case.get("ok"):
+                failures.append("  %s -> %s" % (case.get("message"), case.get("target")))
+
+    mapped = set(state.get("midiMap", []))
+    missing = [name for name in REQUIRED if name not in mapped]
+
+    if missing:
+        failures.append("not mapped: " + ", ".join(missing))
+
+    if failures:
+        print("FAIL")
+        for line in failures:
+            print(line)
+        return 1
+
+    print("PASS midi profile %s, %d bindings, probe %d of %d, %d required controls mapped"
+          % (state.get("midiProfile"), state.get("midiBindings"), probe.get("matched"),
+             probe.get("total"), len(REQUIRED)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "midi.out"))

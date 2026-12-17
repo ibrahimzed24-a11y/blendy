@@ -495,6 +495,18 @@ MainComponent::MainComponent()
     phonesSlider.onValueChange = [this] { engine.setPhonesLevelDb (static_cast<float> (phonesSlider.getValue())); };
     addAndMakeVisible (phonesSlider);
 
+    // The master level: the knob the room hears, in front of the limiter.
+    masterSlider.setRange (0.0, 1.5, 0.01);
+    masterSlider.setValue (1.0, juce::dontSendNotification);
+    masterSlider.setDoubleClickReturnValue (true, 1.0);
+    masterSlider.onValueChange = [this]
+    {
+        engine.setMasterGain (static_cast<float> (masterSlider.getValue()));
+        masterLabel.setText (juce::String (juce::roundToInt (masterSlider.getValue() * 100.0)) + "%",
+                             juce::dontSendNotification);
+    };
+    addAndMakeVisible (masterSlider);
+
     splitButton.setClickingTogglesState (true);
     splitButton.setToggleState (true, juce::dontSendNotification);
     splitButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
@@ -507,7 +519,17 @@ MainComponent::MainComponent()
     };
     addAndMakeVisible (splitButton);
 
-    for (auto* label : { &cueMixLabel, &phonesLabel })
+    for (auto* label : { &midiDevicesLabel, &midiLastLabel })
+    {
+        label->setFont (type::label());
+        label->setColour (juce::Label::textColourId, colour::textTertiary);
+        label->setJustificationType (juce::Justification::centredLeft);
+        addAndMakeVisible (*label);
+    }
+
+    updateMidiStatusLabels();
+
+    for (auto* label : { &cueMixLabel, &phonesLabel, &masterLabel })
     {
         label->setFont (type::label());
         label->setColour (juce::Label::textColourId, colour::textSecondary);
@@ -1673,22 +1695,64 @@ MidiTarget MainComponent::selectedMidiTarget() const
 void MainComponent::setUpMidi()
 {
     midiFile = juce::File (MidiMapping::defaultPath());
+    midiMapping.clear();
+
+    // The DDJ-REV1 table is always in place, so the map is ready the instant a
+    // controller appears and the probe in the state line has something to check.
+    for (const auto& binding : rev1Profile())
+        midiMapping.bind (binding);
+
+    midiProfileName = "PIONEER DDJ-REV1";
+
+    // What he learned by hand is laid over the profile and wins.
     midiMapping.load (midiFile);
 
-    const auto devices = juce::MidiInput::getAvailableDevices();
-
-    for (const auto& device : devices)
-    {
-        deviceManager.setMidiInputDeviceEnabled (device.identifier, true);
-        deviceManager.addMidiInputDeviceCallback (device.identifier, this);
-        midiDeviceNames.add (device.name);
-    }
+    refreshMidiDevices();
 
     if (midiDeviceNames.isEmpty())
         setStatus (deviceOpen ? deviceDescription + "   NO MIDI CONTROLLER" : deviceDescription);
     else
         setStatus ((deviceOpen ? deviceDescription + "   " : juce::String())
                    + "MIDI: " + midiDeviceNames.joinIntoString (", ").toUpperCase());
+}
+
+void MainComponent::refreshMidiDevices()
+{
+    const auto devices = juce::MidiInput::getAvailableDevices();
+    juce::StringArray names;
+
+    for (const auto& device : devices)
+    {
+        names.add (device.name);
+
+        // A controller plugged in after the app started still has to reach it.
+        if (! midiOpenDevices.contains (device.identifier))
+        {
+            deviceManager.setMidiInputDeviceEnabled (device.identifier, true);
+            deviceManager.addMidiInputDeviceCallback (device.identifier, this);
+            midiOpenDevices.add (device.identifier);
+        }
+    }
+
+    if (names == midiDeviceNames)
+        return;
+
+    midiDeviceNames = names;
+
+    updateMidiStatusLabels();
+}
+
+void MainComponent::updateMidiStatusLabels()
+{
+    midiDevicesLabel.setText ("MIDI: " + (midiDeviceNames.isEmpty()
+                                              ? juce::String ("NO CONTROLLER FOUND")
+                                              : midiDeviceNames.joinIntoString ("  ").toUpperCase())
+                                         + (midiProfileName.isNotEmpty() ? "  PROFILE " + midiProfileName
+                                                                         : juce::String()),
+                              juce::dontSendNotification);
+
+    midiLastLabel.setText (midiLastText.isEmpty() ? juce::String ("NO MESSAGE YET") : midiLastText,
+                           juce::dontSendNotification);
 }
 
 void MainComponent::handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage& message)
@@ -1712,6 +1776,21 @@ void MainComponent::handleMidiOnMessageThread (const juce::MidiMessage& message)
 
     if (! isNote && ! message.isController())
         return;
+
+    // The panel answers the first question a controller raises: is the app
+    // hearing me, on which channel, and what did it do with it.
+    {
+        const int number = isNote ? message.getNoteNumber() : message.getControllerNumber();
+        const int value = isNote ? (message.isNoteOn() ? message.getVelocity() : 0)
+                                 : message.getControllerValue();
+        const auto target = midiMapping.targetFor (message);
+
+        midiLastText = "CH " + juce::String (message.getChannel()) + "  "
+                       + (isNote ? "NOTE " : "CC ") + juce::String (number) + "  "
+                       + juce::String (value) + "  "
+                       + (target.isValid() ? target.name() : juce::String ("UNMAPPED"));
+        updateMidiStatusLabels();
+    }
 
     if (midiLearnArmed)
     {
@@ -1882,6 +1961,80 @@ void MainComponent::applyMidiTarget (const MidiTarget& target, int rawValue, boo
         case MidiTargetKind::splitOutput:
             if (trigger)
                 splitButton.setToggleState (! splitButton.getToggleState(), juce::sendNotificationSync);
+            break;
+
+        case MidiTargetKind::tempo:
+            (target.deck == 0 ? *deckA : *deckB).applyTempoPercent (
+                midiValueToRange (rawValue, -25.0, 25.0, invert));
+            break;
+
+        case MidiTargetKind::jog:
+        {
+            // A turned jog sends a relative step: one to sixty-three forward and
+            // sixty-five to a hundred and twenty-seven back, which is the two's
+            // complement the controller's message list describes.
+            const int delta = rawValue < 64 ? rawValue : (rawValue > 64 ? rawValue - 128 : 0);
+            (target.deck == 0 ? *deckA : *deckB).applyJogTicks (delta);
+            break;
+        }
+
+        case MidiTargetKind::jogTouch:
+            // A hand on the platter. Blendy has no scratch engine yet, so the press
+            // is reported in the MIDI panel and changes nothing else.
+            break;
+
+        case MidiTargetKind::sync:
+            if (trigger)
+                (target.deck == 0 ? *deckA : *deckB).applySync();
+            break;
+
+        case MidiTargetKind::loopIn:
+            if (trigger)
+                (target.deck == 0 ? *deckA : *deckB).applyLoopIn();
+            break;
+
+        case MidiTargetKind::loopOut:
+            if (trigger)
+                (target.deck == 0 ? *deckA : *deckB).applyLoopOut();
+            break;
+
+        case MidiTargetKind::loopHalve:
+            if (trigger)
+                (target.deck == 0 ? *deckA : *deckB).applyLoopScale (0.5);
+            break;
+
+        case MidiTargetKind::loopDouble:
+            if (trigger)
+                (target.deck == 0 ? *deckA : *deckB).applyLoopScale (2.0);
+            break;
+
+        case MidiTargetKind::beatLoop:
+        {
+            static const int loopBeats[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+
+            if (trigger)
+                (target.deck == 0 ? *deckA : *deckB).applyBeatLoop (
+                    loopBeats[juce::jlimit (0, 7, target.index)]);
+            break;
+        }
+
+        case MidiTargetKind::browse:
+        {
+            const int delta = rawValue < 64 ? rawValue : (rawValue > 64 ? rawValue - 128 : 0);
+
+            if (delta != 0)
+                libraryView->moveSelection (delta > 0 ? 1 : -1);
+            break;
+        }
+
+        case MidiTargetKind::loadTrack:
+            if (trigger && libraryView->getSelectedIndex() >= 0)
+                loadFromLibrary (libraryView->getSelectedIndex(), target.deck);
+            break;
+
+        case MidiTargetKind::masterLevel:
+            masterSlider.setValue (midiValueToRange (rawValue, 0.0, 1.5, invert),
+                                   juce::sendNotificationSync);
             break;
 
         case MidiTargetKind::none:
@@ -2579,6 +2732,69 @@ void MainComponent::proofClickQueueStart()
     queueView->clickStart();
 }
 
+juce::String MainComponent::midiMapJson() const
+{
+    juce::StringArray names;
+
+    for (int i = 0; i < midiMapping.getNumBindings(); ++i)
+    {
+        const auto binding = midiMapping.getBinding (i);
+        names.add (juce::String ("\"") + binding.target.name() + "\"");
+    }
+
+    return "[" + names.joinIntoString (", ") + "]";
+}
+
+juce::String MainComponent::midiProbeJson() const
+{
+    // A fixed list of messages the DDJ-REV1 sends, fed through the map the app is
+    // actually holding. It proves the table, not the hardware: what arrives from a
+    // real controller is what the MIDI panel shows.
+    struct Probe { bool isNote; int channel; int number; const char* expected; };
+
+    static const Probe probes[] =
+    {
+        { true,  1, 0x0B, "DECK A PLAY" },
+        { true,  2, 0x0C, "DECK B CUE" },
+        { true,  2, 0x58, "DECK B SYNC" },
+        { false, 1, 0x00, "DECK A TEMPO" },
+        { false, 2, 0x13, "DECK B FADER" },
+        { false, 1, 0x0B, "DECK A EQ MID" },
+        { false, 7, 0x17, "DECK A FILTER" },
+        { false, 7, 0x1F, "CROSSFADER" },
+        { false, 7, 0x08, "MASTER LEVEL" },
+        { false, 7, 0x40, "BROWSE" },
+        { true,  7, 0x46, "LOAD DECK A" },
+        { true,  8, 0x03, "DECK A HOT CUE 4" },
+        { true,  8, 0x12, "DECK A LOOP 4" },
+        { true, 10, 0x00, "DECK B HOT CUE 1" },
+    };
+
+    juce::StringArray parts;
+    int matched = 0;
+    const int total = static_cast<int> (sizeof (probes) / sizeof (probes[0]));
+
+    for (const auto& probe : probes)
+    {
+        const auto message = probe.isNote ? juce::MidiMessage::noteOn (probe.channel, probe.number, 127)
+                                          : juce::MidiMessage::controllerEvent (probe.channel, probe.number, 127);
+        const auto target = midiMapping.targetFor (message);
+        const bool ok = target.isValid() && target.name() == juce::String (probe.expected);
+
+        if (ok)
+            ++matched;
+
+        parts.add (juce::String ("{\"message\": \"") + (probe.isNote ? "NOTE " : "CC ")
+                   + juce::String (probe.number) + " CH " + juce::String (probe.channel)
+                   + "\", \"target\": \"" + (target.isValid() ? target.name() : juce::String ("UNMAPPED"))
+                   + "\", \"ok\": " + (ok ? "true" : "false") + "}");
+    }
+
+    return "{\"matched\": " + juce::String (matched) + ", \"total\": " + juce::String (total)
+           + ", \"ok\": " + (matched == total ? "true" : "false")
+           + ", \"cases\": [" + parts.joinIntoString (", ") + "]}";
+}
+
 juce::String MainComponent::proofState (int combo)
 {
     const auto deckJson = [] (const Deck& deck)
@@ -2603,6 +2819,11 @@ juce::String MainComponent::proofState (int combo)
       << ", \"crossfader\": " << juce::String (engine.getCrossfader(), 2)
       << ", \"waveformZoom\": " << juce::String (deckA->getWaveformZoom(), 1)
       << ", \"mode\": \"" << modeBox.getText() << "\""
+      << ", \"midiProfile\": \"" << midiProfileName << "\""
+      << ", \"midiDevices\": \"" << midiDeviceNames.joinIntoString ("|") << "\""
+      << ", \"midiBindings\": " << midiMapping.getNumBindings()
+      << ", \"midiProbe\": " << midiProbeJson()
+      << ", \"midiMap\": " << midiMapJson()
       << ", \"beats\": " << currentTransitionBeats
       << ", \"transition\": " << static_cast<int> (engine.getTransitionState())
       << ", \"startSample\": " << engine.getTransitionStartSample()
@@ -2891,6 +3112,14 @@ void MainComponent::updateTransitionUi()
 
 void MainComponent::timerCallback()
 {
+    // A controller plugged in while the app is running has to be found, and the
+    // device list is cheap enough to re-read a couple of times a second.
+    if (++midiPollTicks >= 30)
+    {
+        midiPollTicks = 0;
+        refreshMidiDevices();
+    }
+
     deckA->setPlayingState (engine.deck (0).isPlaying());
     deckB->setPlayingState (engine.deck (1).isPlaying());
 
@@ -3059,6 +3288,12 @@ void MainComponent::resized()
         displayPanel->toFront (false);
     }
 
+    // The controller panel sits above the status bar, where it is read the moment a
+    // cable goes in.
+    auto midiRow = bounds.removeFromBottom (34).reduced (metrics::space4, 0);
+    midiDevicesLabel.setBounds (midiRow.removeFromTop (16));
+    midiLastLabel.setBounds (midiRow);
+
     auto status = bounds.removeFromBottom (metrics::statusBar).reduced (metrics::space4, 0);
     limiterLabel.setBounds (status.removeFromRight (120));
     status.removeFromRight (metrics::space3);
@@ -3127,8 +3362,9 @@ void MainComponent::resized()
     const int lengthBlock = 14 + metrics::controlMin;
     const int modeBlock = 14 + 28;
     const int cueBlock = 52;
+    const int masterBlock = 54;
     const int crossBlock = metrics::controlMin + 18;
-    const int reserved = lengthBlock + modeBlock + cueBlock + crossBlock
+    const int reserved = lengthBlock + modeBlock + cueBlock + masterBlock + crossBlock
                          + metrics::space3 * 3 + metrics::space4 + metrics::space2;
 
     displayBounds = controls.removeFromTop (juce::jmax (84, controls.getHeight() - reserved));
@@ -3168,6 +3404,12 @@ void MainComponent::resized()
 
     placeCueKnob (cueMixSlider, cueMixLabel);
     placeCueKnob (phonesSlider, phonesLabel);
+
+    controls.removeFromTop (metrics::space3);
+
+    auto masterRow = controls.removeFromBottom (masterBlock);
+    masterLabel.setBounds (masterRow.removeFromTop (12));
+    masterSlider.setBounds (masterRow.withSizeKeepingCentre (44, 40));
 
     controls.removeFromTop (metrics::space3);
 

@@ -32,7 +32,19 @@ enum class MidiTargetKind
     echoFeedback,
     reverbMix,
     reverbDecay,
-    cueFx
+    cueFx,
+    tempo,          // the pitch fader
+    jog,            // the platter turned by hand, relative
+    jogTouch,       // a hand resting on the platter
+    sync,
+    loopIn,
+    loopOut,
+    loopHalve,
+    loopDouble,
+    beatLoop,       // index 0-7: one, two, four ... a hundred and twenty-eight beats
+    browse,
+    loadTrack,
+    masterLevel
 };
 
 /** One control, identified without any pointer into the UI. */
@@ -52,7 +64,8 @@ struct MidiTarget
                || kind == MidiTargetKind::cueMix || kind == MidiTargetKind::phonesLevel
                || kind == MidiTargetKind::filter || kind == MidiTargetKind::echoMix
                || kind == MidiTargetKind::echoDivision || kind == MidiTargetKind::echoFeedback
-               || kind == MidiTargetKind::reverbMix || kind == MidiTargetKind::reverbDecay;
+               || kind == MidiTargetKind::reverbMix || kind == MidiTargetKind::reverbDecay
+               || kind == MidiTargetKind::tempo || kind == MidiTargetKind::masterLevel;
     }
 
     /** "CROSSFADER", "DECK A EQ LOW", "DECK A HOT CUE 3". */
@@ -136,6 +149,16 @@ private:
     all, because each binding stores the target's id.
 */
 const std::vector<MidiTarget>& midiLearnTargets();
+
+/**
+    The map Pioneer's DDJ-REV1 sends, taken from the community Mixxx mapping for
+    that controller (the numbers are the controller's own, not a guess).
+
+    Nothing here is a claim that the hardware has been tested: it is a profile
+    that is ready the moment the controller is plugged in, and the MIDI panel
+    shows what actually arrives.
+*/
+std::vector<MidiBinding> rev1Profile();
 
 /** The target at a learn-list index, or an invalid target when there is none. */
 MidiTarget midiTargetAt (int index);

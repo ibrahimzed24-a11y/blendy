@@ -103,6 +103,8 @@ public:
     void applyTempoPercent (double percent);
     void applyJogTicks (int ticks);
     void applyBeatLoop (int beats);
+    void applySync();
+    void applyLoopScale (double factor);
     void applyLoopIn();
     void applyLoopOut();
 
@@ -160,6 +162,7 @@ private:
     // note range, so the hardware's loop bank has something to press.
     std::array<juce::TextButton, 8> loopPads;
     double loopInSeconds = -1.0;
+    int currentLoopBeats = 4;
     std::array<juce::TextButton, Deck::numCuePoints> cuePads;
     juce::Label loopLabel { {}, "BEATS" };
     juce::Label cueLabel { {}, "CUES" };

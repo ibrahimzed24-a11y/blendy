@@ -481,6 +481,7 @@ void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& c
 
 void DeckView::setLoopState (bool active, int beats)
 {
+    currentLoopBeats = juce::jmax (1, beats);
     updateLoopButtons (active, beats);
 
     if (deck != nullptr)
@@ -551,6 +552,18 @@ void DeckView::applyBeatLoop (int beats)
 {
     if (onLoopSet != nullptr)
         onLoopSet (juce::jmax (1, beats));
+}
+
+void DeckView::applySync()
+{
+    if (onSync != nullptr)
+        onSync();
+}
+
+void DeckView::applyLoopScale (double factor)
+{
+    if (onLoopSet != nullptr)
+        onLoopSet (juce::jlimit (1, 128, juce::roundToInt (currentLoopBeats * factor)));
 }
 
 void DeckView::applyLoopIn()

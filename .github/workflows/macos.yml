@@ -95,6 +95,8 @@ jobs:
             guide-*.png
             deckproof/*.json
             modeproof/*.json
+            midi.out
+            midi-check.out
 
       - name: Guide captures, one per area of the app
         run: |
@@ -318,6 +320,15 @@ jobs:
           done
           ls -la deckproof
           python3 tools/deck_check.py deckproof | tee deck.out
+
+      - name: The controller map covers every control the build claims
+        run: |
+          "$APP/Contents/MacOS/Blendy" --midicheck > midi.out 2>&1 || true
+          grep -o '{"proof".*' midi.out | tail -1 > midi-state.json || true
+          cat midi-state.json | head -c 400
+          echo
+          python3 tools/midi_check.py midi.out | tee midi-check.out
+          grep -q '^PASS' midi-check.out
 
       - name: No measurement may fail
         run: |

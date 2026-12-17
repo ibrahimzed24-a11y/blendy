@@ -92,6 +92,11 @@ void MixEngine::setCueMix (float mix) noexcept
     cueMixAtomic.store (juce::jlimit (0.0f, 1.0f, mix), std::memory_order_relaxed);
 }
 
+void MixEngine::setMasterGain (float gain) noexcept
+{
+    masterGainAtomic.store (juce::jlimit (0.0f, 1.5f, gain), std::memory_order_relaxed);
+}
+
 void MixEngine::setPhonesLevelDb (float db) noexcept
 {
     phonesDbAtomic.store (juce::jlimit (-60.0f, 6.0f, db), std::memory_order_relaxed);
@@ -604,6 +609,13 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
                 right[i] = r;
         }
     }
+
+    // The master level is applied before the ceiling, so turning it up is caught by
+    // the limiter rather than pushed past it.
+    const float masterGain = masterGainAtomic.load (std::memory_order_relaxed);
+
+    if (std::abs (masterGain - 1.0f) > 1.0e-4f)
+        output.applyGain (masterGain);
 
     // The ceiling sits on the summed master, which is the buffer both the device
     // and the recorder read.

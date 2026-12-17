@@ -1038,6 +1038,31 @@ const LibraryEntry* LibraryView::getSelectedEntry() const
     return hasSelectedEntryCopy ? &selectedEntryCopy : nullptr;
 }
 
+void LibraryView::moveSelection (int delta)
+{
+    if (visible.empty() || delta == 0)
+        return;
+
+    int position = 0;
+
+    for (int i = 0; i < static_cast<int> (visible.size()); ++i)
+        if (visible[static_cast<size_t> (i)] == selectedIndex)
+            position = i;
+
+    position = juce::jlimit (0, static_cast<int> (visible.size()) - 1, position + delta);
+    selectRow (visible[static_cast<size_t> (position)]);
+
+    // Keep the picked row on screen, or the knob appears to do nothing.
+    const int rowY = position * rowHeight;
+    const auto view = viewport.getViewPositionY();
+    const int viewHeight = viewport.getViewHeight();
+
+    if (rowY < view)
+        viewport.setViewPosition (0, rowY);
+    else if (rowY + rowHeight > view + viewHeight)
+        viewport.setViewPosition (0, rowY + rowHeight - viewHeight);
+}
+
 void LibraryView::updateFilterLabel()
 {
     juce::StringArray parts;

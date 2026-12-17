@@ -56,6 +56,9 @@ public:
     const LibraryEntry* getSelectedEntry() const;
     void selectRow (int index);
 
+    /** Moves the selection down the visible list, for a controller's browse knob. */
+    void moveSelection (int delta);
+
     // ---- crates ---------------------------------------------------------
     /** Creates a crate with this name and selects it. Returns the index, -1 on a
         name that is empty, taken or over the limit. */

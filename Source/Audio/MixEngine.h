@@ -55,6 +55,7 @@ public:
     void setDeckCue (int deck, bool on) noexcept;
     bool isDeckCue (int deck) const noexcept;
     void setCueMix (float mix) noexcept;            // 0 = cue only, 1 = master only
+    void setMasterGain (float gain) noexcept;       // the master level control
     float getCueMix() const noexcept { return cueMixAtomic.load (std::memory_order_relaxed); }
     void setPhonesLevelDb (float db) noexcept;
     float getPhonesLevelDb() const noexcept { return phonesDbAtomic.load (std::memory_order_relaxed); }
@@ -159,6 +160,8 @@ private:
     void beginTransition (juce::int64 sampleIndex) noexcept;
     void finishTransition() noexcept;
     int chooseMasterDeck() const noexcept;
+
+    std::atomic<float> masterGainAtomic { 1.0f };
     double nextBeatFor (int deckIndex) const noexcept;
     double samplesUntilBeat (int deckIndex, double targetBeat) const noexcept;
     void renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer<float>* cue,

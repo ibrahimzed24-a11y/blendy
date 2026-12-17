@@ -50,6 +50,10 @@ public:
 
     /** The row the user last clicked, which is what ADD in the queue panel takes. */
     int getSelectedIndex() const noexcept { return selectedIndex; }
+
+    /** The row the user has picked, or nullptr when nothing is selected. The
+        copy is kept here because the model hands its entries out by value. */
+    const LibraryEntry* getSelectedEntry() const;
     void selectRow (int index);
 
     // ---- crates ---------------------------------------------------------
@@ -111,6 +115,7 @@ public:
     std::function<void()> onImportFolder;
     std::function<void (int index, int deck)> onLoadRequested;   // deck -1: pick one
     std::function<void()> onScanFinished;
+    std::function<void (const LibraryEntry*)> onSelectionChanged;
 
 private:
     class Row;
@@ -142,6 +147,7 @@ private:
     juce::Label titleHeader { {}, "TITLE" };
     juce::Label artistHeader { {}, "ARTIST" };
     juce::Label genreHeader { {}, "GENRE" };
+    juce::Label labelHeader { {}, "LABEL" };
     juce::Label bpmHeader { {}, "BPM" };
     juce::Label keyHeader { {}, "KEY" };
     juce::Label timeHeader { {}, "TIME" };
@@ -167,6 +173,8 @@ private:
 
     juce::Array<int> visible;
     int selectedIndex = -1;
+    LibraryEntry selectedEntryCopy;
+    bool hasSelectedEntryCopy = false;
     int lastAnalysed = -1;
     int lastTotal = -1;
     bool wasScanning = false;

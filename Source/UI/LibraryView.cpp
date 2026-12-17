@@ -17,6 +17,7 @@ constexpr int keyWidth = 104;   // room for the ambiguity marker
 constexpr int durationWidth = 50;
 constexpr int artistWidth = 150;
 constexpr int genreWidth = 90;
+constexpr int labelWidth = 120;   // the record label, as a sleeve would print it
 constexpr int loadButtonWidth = 26;
 constexpr int controlHeight = metrics::libraryHeader - 2;   // the 22 px header control
 constexpr int crateButtonWidth = metrics::libraryCrateChip;
@@ -159,6 +160,7 @@ public:
         row.removeFromRight (metrics::space2);
 
         auto genreArea = row.removeFromRight (genreWidth);
+        auto labelArea = row.removeFromRight (labelWidth);
         auto durationArea = row.removeFromRight (durationWidth);
         auto keyArea = row.removeFromRight (keyWidth);
         auto bpmArea = row.removeFromRight (bpmWidth);
@@ -193,6 +195,9 @@ public:
         g.setFont (type::label());
         g.drawText (entry.artist, artistArea, juce::Justification::centredLeft, true);
         g.drawText (entry.genre, genreArea, juce::Justification::centredLeft, true);
+
+        g.setColour (rowTertiary);
+        g.drawText (entry.label, labelArea, juce::Justification::centredLeft, true);
 
         auto titleArea = row;
 
@@ -311,7 +316,8 @@ LibraryView::LibraryView (LibraryModel& modelToUse, LibraryScanner& scannerToUse
     countLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (countLabel);
 
-    for (auto* header : { &titleHeader, &artistHeader, &bpmHeader, &keyHeader, &timeHeader, &genreHeader })
+    for (auto* header : { &titleHeader, &artistHeader, &bpmHeader, &keyHeader, &timeHeader, &genreHeader,
+                          &labelHeader })
     {
         header->setFont (type::label());
         header->setColour (juce::Label::textColourId, colour::textTertiary);
@@ -324,6 +330,7 @@ LibraryView::LibraryView (LibraryModel& modelToUse, LibraryScanner& scannerToUse
     timeHeader.setJustificationType (juce::Justification::centredRight);
     artistHeader.setJustificationType (juce::Justification::centredLeft);
     genreHeader.setJustificationType (juce::Justification::centredLeft);
+    labelHeader.setJustificationType (juce::Justification::centredLeft);
 
     emptyLabel.setFont (type::label());
     emptyLabel.setColour (juce::Label::textColourId, colour::textTertiary);
@@ -1009,6 +1016,26 @@ void LibraryView::selectRow (int index)
 
     for (int i = 0; i < rows.size() && i < visible.size(); ++i)
         rows[i]->setSelected (visible[i] == selectedIndex);
+
+    hasSelectedEntryCopy = false;
+
+    for (int i = 0; i < static_cast<int> (visible.size()); ++i)
+    {
+        if (visible[static_cast<size_t> (i)] == selectedIndex)
+        {
+            selectedEntryCopy = model.getEntry (selectedIndex);
+            hasSelectedEntryCopy = true;
+            break;
+        }
+    }
+
+    if (onSelectionChanged != nullptr)
+        onSelectionChanged (getSelectedEntry());
+}
+
+const LibraryEntry* LibraryView::getSelectedEntry() const
+{
+    return hasSelectedEntryCopy ? &selectedEntryCopy : nullptr;
 }
 
 void LibraryView::updateFilterLabel()
@@ -1253,6 +1280,7 @@ void LibraryView::resized()
         headerLine.removeFromRight (loadButtonWidth * 3 + metrics::space1 + metrics::space2);
 
         genreHeader.setBounds (headerLine.removeFromRight (genreWidth));
+        labelHeader.setBounds (headerLine.removeFromRight (labelWidth));
         timeHeader.setBounds (headerLine.removeFromRight (durationWidth));
         keyHeader.setBounds (headerLine.removeFromRight (keyWidth));
         bpmHeader.setBounds (headerLine.removeFromRight (bpmWidth));

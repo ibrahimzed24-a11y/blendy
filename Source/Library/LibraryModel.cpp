@@ -261,6 +261,16 @@ bool LibraryModel::analyseEntry (int index)
         // than only a file name.
         entry.artist = reader->metadataValues.getValue ("artist", {});
         entry.genre = reader->metadataValues.getValue ("genre", {});
+
+        // A record's label is what a DJ reads off a sleeve; most files carry it
+        // under one of these keys, and the album is the honest fallback.
+        for (const auto* key : { "label", "publisher", "organization", "album" })
+        {
+            entry.label = reader->metadataValues.getValue (key, {});
+
+            if (entry.label.isNotEmpty())
+                break;
+        }
         entry.bpm = analysis.bpm;
         entry.key = analysis.key;
         entry.durationSeconds = static_cast<double> (reader->lengthInSamples) / reader->sampleRate;
@@ -525,6 +535,7 @@ juce::var LibraryModel::toVar() const
         object->setProperty ("path", entry.path);
         object->setProperty ("artist", entry.artist);
         object->setProperty ("genre", entry.genre);
+        object->setProperty ("label", entry.label);
         object->setProperty ("bpm", entry.bpm);
         object->setProperty ("duration", entry.durationSeconds);
         object->setProperty ("root", entry.key.root);
@@ -599,6 +610,7 @@ void LibraryModel::fromVar (const juce::var& value)
         entry.folder = file.getParentDirectory().getFileName();
         entry.artist = object->getProperty ("artist").toString();
         entry.genre = object->getProperty ("genre").toString();
+        entry.label = object->getProperty ("label").toString();
         entry.bpm = static_cast<double> (object->getProperty ("bpm"));
         entry.durationSeconds = static_cast<double> (object->getProperty ("duration"));
         entry.key.root = static_cast<int> (object->getProperty ("root"));

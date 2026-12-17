@@ -15,6 +15,7 @@
 #include "Queue/AutoMixQueue.h"
 #include "UI/FxView.h"
 #include "UI/QueueView.h"
+#include "UI/PreviewWell.h"
 #include "UI/DeckView.h"
 #include "UI/LibraryView.h"
 
@@ -286,6 +287,7 @@ private:
     // Owned as a plain Component because the panel class lives in the .cpp; the
     // only place that knows its type is the code that creates it.
     std::unique_ptr<juce::Component> displayPanel;
+    PreviewWell previewWell;
     MidiMapping midiMapping;
     juce::File midiFile;
     bool midiLearnArmed = false;

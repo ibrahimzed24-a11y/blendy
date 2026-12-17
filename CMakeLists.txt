@@ -93,6 +93,7 @@ if(BLENDY_BUILD_APP)
         Source/UI/FxView.cpp
         Source/UI/JogWheel.cpp
         Source/UI/LibraryView.cpp
+        Source/UI/PreviewWell.cpp
         Source/UI/LevelMeter.cpp
         Source/UI/QueueView.cpp
         Source/UI/WaveformView.cpp
@@ -210,6 +211,7 @@ if(BLENDY_BUILD_APP)
         Source/UI/FxView.cpp
         Source/UI/JogWheel.cpp
         Source/UI/LibraryView.cpp
+        Source/UI/PreviewWell.cpp
         Source/UI/LevelMeter.cpp
         Source/UI/QueueView.cpp
         Source/UI/WaveformView.cpp

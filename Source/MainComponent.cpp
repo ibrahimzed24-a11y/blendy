@@ -668,6 +668,8 @@ MainComponent::MainComponent()
     };
 
     libraryView->onLoadRequested = [this] (int index, int deck) { loadFromLibrary (index, deck); };
+    libraryView->onSelectionChanged = [this] (const LibraryEntry* entry) { previewWell.setEntry (entry); };
+    addAndMakeVisible (previewWell);
 
     queueView = std::make_unique<QueueView> (queue);
     addChildComponent (*queueView);
@@ -3099,6 +3101,11 @@ void MainComponent::resized()
     queueTab.setBounds (tabs.removeFromTop (metrics::libraryHeader).removeFromLeft (140));
     tabs.removeFromTop (metrics::space1);
     fxTab.setBounds (tabs.removeFromTop (metrics::libraryHeader).removeFromLeft (140));
+
+    // The well under the tabs shows the row he has picked, so the numbers are
+    // readable without loading the track first.
+    tabs.removeFromTop (metrics::space3);
+    previewWell.setBounds (tabs.removeFromTop (juce::jmin (148, tabs.getHeight())).removeFromLeft (140));
 
     const int deckWidth = juce::jmax (metrics::deckMinWidth,
                                       (content.getWidth() - metrics::mixerWidth - metrics::space5 * 2) / 2);

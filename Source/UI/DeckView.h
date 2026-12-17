@@ -100,6 +100,11 @@ public:
     void applyLoopToggle();
     void applyTrimDb (double db);
     void applyPfl (bool on);
+    void applyTempoPercent (double percent);
+    void applyJogTicks (int ticks);
+    void applyBeatLoop (int beats);
+    void applyLoopIn();
+    void applyLoopOut();
 
     std::function<void()> onLoad;
     std::function<void (const juce::File&)> onFileDropped;
@@ -114,6 +119,7 @@ public:
     std::function<void (float)> onFilterChanged;
     std::function<void (int beats)> onLoopSet;
     std::function<void()> onLoopOff;
+    std::function<void (double)> onTempoChanged;   // percent, + means faster
 
     Deck* deck = nullptr;
 
@@ -144,6 +150,16 @@ private:
 
     juce::TextButton loop1 { "1" }, loop2 { "2" }, loop4 { "4" }, loop8 { "8" };
     juce::TextButton loopToggle { "LOOP" };
+
+    // The reference puts a pitch fader beside the jog; the deck cannot be mixed
+    // into a running set without one.
+    juce::Slider tempoFader;
+    juce::Label tempoReadout;
+
+    // The second bank of pads: the eight beat loops the REV1 sends on its own
+    // note range, so the hardware's loop bank has something to press.
+    std::array<juce::TextButton, 8> loopPads;
+    double loopInSeconds = -1.0;
     std::array<juce::TextButton, Deck::numCuePoints> cuePads;
     juce::Label loopLabel { {}, "BEATS" };
     juce::Label cueLabel { {}, "CUES" };

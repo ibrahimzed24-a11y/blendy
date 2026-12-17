@@ -160,6 +160,55 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         addAndMakeVisible (button);
     }
 
+    // The pitch fader. The stretch engine is honest from 0.75x to 1.5x, so the
+    // fader gives a symmetric quarter tone either way and the centre is exact.
+    tempoFader.setSliderStyle (juce::Slider::LinearVertical);
+    tempoFader.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    tempoFader.setRange (-25.0, 25.0, 0.1);
+    tempoFader.setValue (0.0, juce::dontSendNotification);
+    tempoFader.setDoubleClickReturnValue (true, 0.0);
+    tempoFader.onValueChange = [this]
+    {
+        const auto percent = tempoFader.getValue();
+
+        if (deck != nullptr)
+            deck->setRate (1.0 + percent / 100.0);
+
+        tempoReadout.setText ((percent > 0.05 ? "+" : "") + juce::String (percent, 1) + "%",
+                              juce::dontSendNotification);
+        tempoReadout.setColour (juce::Label::textColourId,
+                                std::abs (percent) > 0.05 ? colour::accentSignal : colour::textSecondary);
+
+        if (onTempoChanged != nullptr)
+            onTempoChanged (percent);
+    };
+    addAndMakeVisible (tempoFader);
+
+    tempoReadout.setText ("0.0%", juce::dontSendNotification);
+    tempoReadout.setFont (type::numericSm());
+    tempoReadout.setColour (juce::Label::textColourId, colour::textSecondary);
+    tempoReadout.setJustificationType (juce::Justification::centred);
+    addAndMakeVisible (tempoReadout);
+
+    // The loop bank: the eight lengths the REV1's second pad bank sends.
+    static const int loopBeats[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+    static const char* loopNames[8] = { "1", "2", "4", "8", "16", "32", "64", "128" };
+
+    for (int i = 0; i < 8; ++i)
+    {
+        auto& button = loopPads[static_cast<size_t> (i)];
+        button.setButtonText (loopNames[i]);
+        button.setClickingTogglesState (true);
+        button.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2a2440));
+        button.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+        button.onClick = [this, i]
+        {
+            if (onLoopSet != nullptr)
+                onLoopSet (loopBeats[i]);
+        };
+        addAndMakeVisible (button);
+    }
+
     auto setUpKnob = [this] (juce::Slider& slider, juce::Label& label, juce::Label& value, const juce::String& text)
     {
         slider.setRange (-12.0, 12.0, 0.1);
@@ -441,6 +490,12 @@ void DeckView::setLoopState (bool active, int beats)
 void DeckView::updateLoopButtons (bool active, int beats)
 {
     loopToggle.setToggleState (active, juce::dontSendNotification);
+    static const int loopBeats[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+
+    for (int i = 0; i < 8; ++i)
+        loopPads[static_cast<size_t> (i)].setToggleState (active && beats == loopBeats[i],
+                                                          juce::dontSendNotification);
+
     loop1.setToggleState (active && beats == 1, juce::dontSendNotification);
     loop2.setToggleState (active && beats == 2, juce::dontSendNotification);
     loop4.setToggleState (active && beats == 4, juce::dontSendNotification);
@@ -475,6 +530,54 @@ void DeckView::applyCue (int pad)
 void DeckView::applyTrimDb (double db)
 {
     gainTrim.setValue (juce::jlimit (-12.0, 12.0, db), juce::sendNotificationSync);
+}
+
+void DeckView::applyTempoPercent (double percent)
+{
+    tempoFader.setValue (juce::jlimit (-25.0, 25.0, percent), juce::sendNotificationSync);
+}
+
+void DeckView::applyJogTicks (int ticks)
+{
+    if (deck == nullptr || ticks == 0)
+        return;
+
+    // A turned jog nudges the running deck, the way a hand on the platter does
+    // when it is not scratching.
+    applyBend (static_cast<double> (ticks) * 0.004);
+}
+
+void DeckView::applyBeatLoop (int beats)
+{
+    if (onLoopSet != nullptr)
+        onLoopSet (juce::jmax (1, beats));
+}
+
+void DeckView::applyLoopIn()
+{
+    if (deck == nullptr)
+        return;
+
+    loopInSeconds = deck->getPositionSeconds();
+    setMixOut (false, 0.0);
+}
+
+void DeckView::applyLoopOut()
+{
+    if (deck == nullptr)
+        return;
+
+    const double out = deck->getPositionSeconds();
+
+    if (loopInSeconds < 0.0 || out <= loopInSeconds + 0.05)
+    {
+        // Without an in point there is no region to loop, so the press is spent
+        // making one a quarter second back from where the deck stands.
+        loopInSeconds = juce::jmax (0.0, out - 0.25);
+    }
+
+    deck->setLoop (true, loopInSeconds, out);
+    setLoopState (true, 4);
 }
 
 void DeckView::applyPfl (bool on)
@@ -589,6 +692,13 @@ void DeckView::resized()
     auto jogArea = mainRow.removeFromLeft (juce::jmin (mainRow.getHeight(), mainRow.getWidth()));
     jog.setBounds (jogArea.withSizeKeepingCentre (jogArea.getWidth(), jogArea.getHeight()).reduced (2));
     mainRow.removeFromLeft (metrics::space3);
+
+    // The pitch fader stands beside the jog, where a hand reaches for it.
+    {
+        auto tempoArea = mainRow.removeFromLeft (juce::jmin (46, mainRow.getWidth()));
+        tempoReadout.setBounds (tempoArea.removeFromBottom (14));
+        tempoFader.setBounds (tempoArea.withSizeKeepingCentre (tempoArea.getWidth(), tempoArea.getHeight()));
+    }
     // Whatever is left of the main row stays empty: the pads and the strip below carry
     // the rest of the deck's information.
 
@@ -615,13 +725,13 @@ void DeckView::resized()
 
     bounds.removeFromTop (metrics::space2);
 
-    // Eight pads in a four by two grid, the way the reference lays its banks out,
-    // instead of one row of eight.
+    // Sixteen pads in two banks: the hot cues on top, the eight loop lengths under
+    // them, which is the pair of note ranges the REV1 sends from its pad section.
     auto padArea = bounds.removeFromTop (cueHeight);
     cueLabel.setBounds (padArea.removeFromLeft (36));
 
-    const int padColumns = 4;
-    const int padRows = Deck::numCuePoints / padColumns;
+    const int padColumns = 8;
+    const int padRows = 2;
     const int padWidth = (padArea.getWidth() - metrics::space1 * (padColumns - 1)) / padColumns;
     const int padHeight = (padArea.getHeight() - metrics::space1 * (padRows - 1)) / juce::jmax (1, padRows);
 
@@ -632,9 +742,13 @@ void DeckView::resized()
 
         for (int column = 0; column < padColumns; ++column)
         {
-            const int pad = row * padColumns + column;
-            cuePads[static_cast<size_t> (pad)].setBounds (line.removeFromLeft (padWidth));
+            auto cell = line.removeFromLeft (padWidth);
             line.removeFromLeft (metrics::space1);
+
+            if (row == 0)
+                cuePads[static_cast<size_t> (column)].setBounds (cell);
+            else
+                loopPads[static_cast<size_t> (column)].setBounds (cell);
         }
     }
 

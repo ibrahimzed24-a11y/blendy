@@ -105,6 +105,16 @@ void DeckEcho::updateDelaySamples() noexcept
 
 void DeckEcho::processSample (float& left, float& right) noexcept
 {
+    process (left, right, true, 0.0f);
+}
+
+void DeckEcho::processSendSample (float& left, float& right, float sendAmount) noexcept
+{
+    process (left, right, false, sendAmount);
+}
+
+void DeckEcho::process (float& left, float& right, bool crossfade, float sendAmount) noexcept
+{
     if (mixCurrent != mixTarget)
     {
         const float step = static_cast<float> (1.0 / (mixSmoothingSeconds * sampleRate));
@@ -173,8 +183,16 @@ void DeckEcho::processSample (float& left, float& right) noexcept
 
     writeIndex = (writeIndex + 1) % size;
 
-    left = dryL * (1.0f - mixCurrent) + wetL * mixCurrent;
-    right = dryR * (1.0f - mixCurrent) + wetR * mixCurrent;
+    if (crossfade)
+    {
+        left = dryL * (1.0f - mixCurrent) + wetL * mixCurrent;
+        right = dryR * (1.0f - mixCurrent) + wetR * mixCurrent;
+    }
+    else
+    {
+        left = dryL + wetL * sendAmount;
+        right = dryR + wetR * sendAmount;
+    }
 }
 
 } // namespace blendy

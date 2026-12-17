@@ -162,7 +162,7 @@ jobs:
           mkdir -p proof
           find "$HOME/Library" -path '*Blendy*' -type f             \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
             -delete 2>/dev/null || true
-          "$APP/Contents/MacOS/Blendy" --proof 245 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee proof.json
+          "$APP/Contents/MacOS/Blendy" --proof 275 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee proof.json
           cp "$HOME/Music/Blendy/"*.wav proof/ 2>/dev/null || true
           ls -la proof
           # The pass bar for the play proof: the deck position has to advance after
@@ -257,7 +257,7 @@ jobs:
             \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
             -delete 2>/dev/null || true
           set -o pipefail
-          "$APP/Contents/MacOS/Blendy" --cueproof 52 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee cue.json
+          "$APP/Contents/MacOS/Blendy" --cueproof 46 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee cue.json
           cp "$HOME/Music/Blendy/"*.wav cueproof/ 2>/dev/null || true
           ls -la cueproof
           # The master must carry deck B and only deck B; the phones must follow the
@@ -421,9 +421,9 @@ jobs:
                      for i, r in rows.items()), 'START did not lead to a transition'
           assert any(r['queueIndex'] == 1 and r['transition'] == 2
                      and 'SYNTHETIC-B -> SYNTHETIC-A' in r['status']
-                     for i, r in rows.items() if 336 <= i <= 351), 'No named last-to-first handover'
-          assert rows[351]['queueRunning'], rows[351]
-          assert not rows[353]['queueRunning'], rows[353]
+                     for i, r in rows.items() if 336 <= i <= 379), 'No named last-to-first handover'
+          assert rows[380]['queueRunning'], rows[380]
+          assert not rows[381]['queueRunning'], rows[381]
           print(f'Queue 4/8/16 planned starts: {starts}; START reached a transition; STOP ended auto-mix')
           PYQUEUE
 

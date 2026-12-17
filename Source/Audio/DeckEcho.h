@@ -56,7 +56,18 @@ public:
 
     void processSample (float& left, float& right) noexcept;
 
+    /** The same delay, added to the dry signal instead of replacing part of it.
+
+        A crossfade is right on the master, where the effect is an insert. In the
+        headphones it is not: a cue with the echo up at 0.6 came out seven decibels
+        quieter than the same cue dry, because two thirds of the dry signal was
+        replaced by a delayed copy. A monitor send adds the repeats and leaves the
+        deck he is listening to where it was.
+    */
+    void processSendSample (float& left, float& right, float sendAmount) noexcept;
+
 private:
+    void process (float& left, float& right, bool crossfade, float sendAmount) noexcept;
     void updateDelaySamples() noexcept;
 
     double sampleRate = 48000.0;

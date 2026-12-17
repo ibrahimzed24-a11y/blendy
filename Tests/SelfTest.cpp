@@ -325,7 +325,7 @@ int main (int argc, char** argv)
         };
 
         AutoMixQueue queue;
-        queue.setBars (8);
+        queue.setTransitionBeats (8);
 
         // 124 A min (8A), 128 C maj (8B), 160 F# min (11A), 100 E maj (12B).
         queue.addTrack (makeTrack ("a-124", 124.0, 9, true, 240.0));
@@ -338,9 +338,9 @@ int main (int argc, char** argv)
         const auto planCD = queue.planFor (2);
 
         const double beatA = 60.0 / 124.0;
-        const double expectedLengthA = 32.0 * beatA;
+        const double expectedLengthA = 8.0 * beatA;
 
-        const bool lengthIsBars = std::abs (planAB.lengthSeconds - expectedLengthA) < 1.0e-6;
+        const bool lengthIsBeats = std::abs (planAB.lengthSeconds - expectedLengthA) < 1.0e-6;
         const bool endsAtTrackEnd = std::abs (planAB.startSeconds + planAB.lengthSeconds - 240.0) < 0.02;
         const bool onTheBeatGrid = [&planAB, beatA]
         {
@@ -373,12 +373,12 @@ int main (int argc, char** argv)
         const auto shortPlan = shortQueue.planFor (0);
         const bool shortTrackClamped = shortPlan.startSeconds >= 0.0;
 
-        // Bars: 4, 8 and 16 are accepted, anything else settles on 8.
+        // Beats: 4, 8 and 16 are accepted, anything else settles on 8.
         AutoMixQueue barsQueue;
-        barsQueue.setBars (16);
-        const bool barsSixteen = barsQueue.getBars() == 16;
-        barsQueue.setBars (5);
-        const bool barsFallback = barsQueue.getBars() == 8;
+        barsQueue.setTransitionBeats (16);
+        const bool beatsSixteen = barsQueue.getTransitionBeats() == 16;
+        barsQueue.setTransitionBeats (5);
+        const bool beatsFallback = barsQueue.getTransitionBeats() == 8;
 
         // Advance through the queue and stop at the end.
         queue.setCurrentIndex (0);
@@ -424,29 +424,29 @@ int main (int argc, char** argv)
                                          && std::abs (pathQueue.planFor (0).lengthSeconds - 32.0 * (60.0 / 124.0)) < 1.0e-6;
         const bool markerByPath = markerSetByPath && markerClearedByPath;
 
-        const bool passed = lengthIsBars && endsAtTrackEnd && onTheBeatGrid && tempoMatched && rateIsRatio
+        const bool passed = lengthIsBeats && endsAtTrackEnd && onTheBeatGrid && tempoMatched && rateIsRatio
                             && insideWindow && outsideRefused && sameKey && relativeKey && clashKey
-                            && neighbourKey && shortTrackClamped && barsSixteen && barsFallback
+                            && neighbourKey && shortTrackClamped && beatsSixteen && beatsFallback
                             && wrapsToFirst && advanceOne && advanceTwo && advanceThree && stopsAtEnd
                             && reordered && removed && markerUsed && markerByPath;
 
-        std::printf ("{\"queue\": {\"tracks\": %d, \"bars\": %d, \"planAB\": \"%s\", \"planCD\": \"%s\", "
-                     "\"lengthIsBars\": %s, \"endsAtTrackEnd\": %s, \"onTheBeatGrid\": %s, "
+        std::printf ("{\"queue\": {\"tracks\": %d, \"beats\": %d, \"planAB\": \"%s\", \"planCD\": \"%s\", "
+                     "\"lengthIsBeats\": %s, \"endsAtTrackEnd\": %s, \"onTheBeatGrid\": %s, "
                      "\"tempoMatched\": %s, \"rateIsRatio\": %s, \"insideWindow\": %s, "
                      "\"outsideRefused\": %s, \"sameKey\": %s, \"relativeKey\": %s, \"neighbourKey\": %s, "
-                     "\"clashKey\": %s, \"shortTrackClamped\": %s, \"barsSixteen\": %s, \"barsFallback\": %s, "
+                     "\"clashKey\": %s, \"shortTrackClamped\": %s, \"beatsSixteen\": %s, \"beatsFallback\": %s, "
                      "\"advanceOne\": %s, \"advanceTwo\": %s, \"advanceThree\": %s, \"stopsAtEnd\": %s, "
                      "\"reordered\": %s, \"removed\": %s, \"markerUsed\": %s, \"markerByPath\": %s, "
                      "\"passed\": %s}}\n",
-                     queue.getNumTracks(), queue.getBars(),
+                     queue.getNumTracks(), static_cast<int> (queue.getTransitionBeats()),
                      jsonEscape (planAB.describe()).toRawUTF8(), jsonEscape (planCD.describe()).toRawUTF8(),
-                     lengthIsBars ? "true" : "false", endsAtTrackEnd ? "true" : "false",
+                     lengthIsBeats ? "true" : "false", endsAtTrackEnd ? "true" : "false",
                      onTheBeatGrid ? "true" : "false", tempoMatched ? "true" : "false",
                      rateIsRatio ? "true" : "false", insideWindow ? "true" : "false",
                      outsideRefused ? "true" : "false", sameKey ? "true" : "false",
                      relativeKey ? "true" : "false", neighbourKey ? "true" : "false",
                      clashKey ? "true" : "false", shortTrackClamped ? "true" : "false",
-                     barsSixteen ? "true" : "false", barsFallback ? "true" : "false",
+                     beatsSixteen ? "true" : "false", beatsFallback ? "true" : "false",
                      advanceOne ? "true" : "false", advanceTwo ? "true" : "false",
                      advanceThree ? "true" : "false", stopsAtEnd ? "true" : "false",
                      reordered ? "true" : "false", removed ? "true" : "false",

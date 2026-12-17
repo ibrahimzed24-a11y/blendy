@@ -183,6 +183,7 @@ private:
     void populateMidiTargets();
     void applyMidiTarget (const MidiTarget& target, int rawValue, bool trigger, bool invert);
 
+    void applyTransitionBeats (int beats);
     void startDeck (int deckIndex, bool play);
     void loadIntoDeck (int deckIndex, const juce::File& file);
     void setQueueMixOut();

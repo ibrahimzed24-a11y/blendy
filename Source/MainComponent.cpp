@@ -464,9 +464,9 @@ MainComponent::MainComponent()
     beats8.setToggleState (true, juce::dontSendNotification);
     // The control and the queue are set together: one knob, one length, whether the
     // transition is fired by hand or by the queue.
-    beats4.onClick = [this] { if (beats4.getToggleState()) { currentTransitionBeats = 4; engine.setTransitionBeats (4); queue.setTransitionBeats (4); } };
-    beats8.onClick = [this] { if (beats8.getToggleState()) { currentTransitionBeats = 8; engine.setTransitionBeats (8); queue.setTransitionBeats (8); } };
-    beats16.onClick = [this] { if (beats16.getToggleState()) { currentTransitionBeats = 16; engine.setTransitionBeats (16); queue.setTransitionBeats (16); } };
+    beats4.onClick = [this] { if (beats4.getToggleState()) applyTransitionBeats (4); };
+    beats8.onClick = [this] { if (beats8.getToggleState()) applyTransitionBeats (8); };
+    beats16.onClick = [this] { if (beats16.getToggleState()) applyTransitionBeats (16); };
     engine.setTransitionBeats (8);
 
     modeBox.addItem ("FILTER WASH", 1);
@@ -767,6 +767,7 @@ MainComponent::MainComponent()
     queueView->onStart = [this] { startAutoMix(); };
     queueView->onStop = [this] { stopAutoMix(); };
     queueView->onMixOut = [this] { setQueueMixOut(); };
+    queueView->onBeats = [this] (int beats) { applyTransitionBeats (beats); };
 
     libraryView->onScanFinished = [this]
     {
@@ -817,6 +818,16 @@ MainComponent::MainComponent()
     setUpMidi();
 
     startTimerHz (30);
+}
+
+void MainComponent::applyTransitionBeats (int beats)
+{
+    currentTransitionBeats = beats;
+    engine.setTransitionBeats (beats);
+    queue.setTransitionBeats (beats);
+
+    if (queueView != nullptr)
+        queueView->setLengthDisplay (beats);
 }
 
 MainComponent::~MainComponent()
@@ -2851,7 +2862,7 @@ juce::String MainComponent::proofState (int combo)
     juce::String s;
     s << "{\"proof\": {\"combo\": " << combo
       << ", \"recordedSamples\": " << (engineSource == nullptr ? 0 : engineSource->samplesWritten.load())
-      << ", \"queueBars\": " << queue.getBars()
+      << ", \"queueBeats\": " << queue.getTransitionBeats()
       << ", \"queueIndex\": " << queue.getCurrentIndex()
       << ", \"queueStartSeconds\": " << juce::String (queue.planFor (0).startSeconds, 3)
       << ", \"queueRunning\": " << (autoMixRunning ? "true" : "false")

@@ -187,7 +187,11 @@ QueueView::QueueView (AutoMixQueue& queueToUse) : queue (queueToUse)
             if (! button->getToggleState())
                 return;
 
-            queue.setBars (thisBars);
+            if (onBeats != nullptr)
+                onBeats (thisBars);
+            else
+                queue.setTransitionBeats (thisBars);
+
             refresh();
         };
         addAndMakeVisible (*button);

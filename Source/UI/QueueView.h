@@ -32,15 +32,22 @@ public:
     std::function<void()> onStart;
     std::function<void()> onStop;
     std::function<void()> onMixOut;      // mark the selected row's handover point
+    std::function<void(int)> onBeats;    // 4, 8 or 16 beats: the queue's length follows the LENGTH control
 
     /** Called whenever the rows change, so the panel can be rebuilt. */
     void setRunning (bool running);
 
     /** Presses START the way a mouse does. */
     void clickStart() { startButton.triggerClick(); }
-    void clickBars (int bars)
+    void clickBars (int beats)
     {
-        (bars == 4 ? bars4 : (bars == 16 ? bars16 : bars8)).triggerClick();
+        (beats == 4 ? bars4 : (beats == 16 ? bars16 : bars8)).triggerClick();
+    }
+
+    /** Shows a length chosen elsewhere, without firing the button again. */
+    void setLengthDisplay (int beats)
+    {
+        (beats == 4 ? bars4 : (beats == 16 ? bars16 : bars8)).setToggleState (true, juce::dontSendNotification);
     }
 
     /** The queue's state line. It is drawn by the panel header, not by this tab, so

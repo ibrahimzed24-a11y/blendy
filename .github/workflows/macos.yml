@@ -410,8 +410,8 @@ jobs:
                   row = json.loads(line)['proof']
                   if 300 <= row['combo'] <= 355:
                       rows[row['combo']] = row
-          for combo, bars in [(302, 4), (304, 8), (306, 16), (308, 4)]:
-              assert rows[combo]['queueBars'] == bars, (combo, rows[combo])
+          for combo, beats in [(302, 4), (304, 8), (306, 16), (308, 4)]:
+              assert rows[combo]['queueBeats'] == beats, (combo, rows[combo])
           starts = [rows[i]['queueStartSeconds'] for i in (302, 304, 306)]
           assert starts[0] > starts[1] > starts[2], starts
           assert not rows[308]['queueRunning'], rows[308]

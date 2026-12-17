@@ -48,9 +48,13 @@ public:
     /** A click at a fraction of the width, down the same path a real click takes. */
     void clickSeek (double fraction)
     {
+        // The vertical detail window reads its position down the height, so a click
+        // at a fraction has to travel down it, not across it.
         const auto area = getLocalBounds().toFloat();
-        seekFromPoint ({ area.getX() + area.getWidth() * (float) juce::jlimit (0.0, 1.0, fraction),
-                         area.getCentreY() });
+        const auto f = static_cast<float> (juce::jlimit (0.0, 1.0, fraction));
+
+        seekFromPoint (vertical ? juce::Point<float> (area.getCentreX(), area.getY() + area.getHeight() * f)
+                                : juce::Point<float> (area.getX() + area.getWidth() * f, area.getCentreY()));
     }
 
     void setCues (const std::array<double, numCueMarkers>& cueSeconds);

@@ -2622,6 +2622,19 @@ bool MainComponent::deckReady (int deckIndex)
     return engine.deck (juce::jlimit (0, 1, deckIndex)).getDurationSeconds() > 0.0;
 }
 
+void MainComponent::proofKeepDeckPlaying (int step)
+{
+    const int decks = step == 7 ? 2 : 1;
+
+    for (int index = 0; index < decks; ++index)
+    {
+        auto& deck = engine.deck (index);
+
+        if (deck.getTrack() != nullptr && ! deck.isPlaying())
+            deck.setPlaying (true);
+    }
+}
+
 void MainComponent::proofDeckSetup (int step)
 {
     deckCaseIndex = step;

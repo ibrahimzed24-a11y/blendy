@@ -135,6 +135,10 @@ public:
     bool deckReady (int deckIndex);
 
     void proofDeckSetup (int step);
+
+    /** Keeps the deck running while a case waits to press: a load finishing late
+        stops the deck, and a stopped deck measures silence instead of the control. */
+    void proofKeepDeckPlaying (int step);
     void proofDeckStep (int step);
 
     /** The crossfader moved a quarter of its travel at a time. */

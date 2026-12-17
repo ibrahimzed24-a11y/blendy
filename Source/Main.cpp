@@ -236,6 +236,11 @@ public:
                 std::printf ("{\"deckRecord\": {\"tick\": %d}}\n", tick);
             }
 
+            // A load that finishes after the setup stops the deck. Hold it running
+            // until the press, so the case measures the control and not the race.
+            if (tick >= 2 && tick < 6)
+                component.proofKeepDeckPlaying (caseIndex);
+
             if (tick == 1)
             {
                 component.proofDeckSetup (caseIndex);

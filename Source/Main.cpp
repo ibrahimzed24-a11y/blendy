@@ -428,8 +428,8 @@ public:
                 // back on, which is why that line swung between runs.
                 case 37: component.proofCueStep (0); break;   // cue A on again
                 case 38: component.proofCueStep (1); break;   // cue mix to the phones
-                case 39: component.proofCueStep (8); break;   // echo up on the master
-                case 40: component.proofCueStep (9); break;   // CUE FX on
+                case 40: component.proofCueStep (8); break;   // echo up on the master
+                case 42: component.proofCueStep (9); break;   // CUE FX on
                 default: break;
             }
 

@@ -111,8 +111,10 @@ WINDOWS = [
     ("SPLIT on", 24.5, 28.5),
     ("SPLIT off, mix at master", 31.5, 33.5),
     ("PFL off, mix at master", 34.6, 36.6),
-    ("cue with echo, CUE FX off", 39.4, 40.6),
-    ("cue with echo, CUE FX on", 41.4, 43.4),
+    # Each state gets a window that sits inside it: the CUE FX press is at 42 s,
+    # so the "off" window ends before it and the "on" window starts after it.
+    ("cue with echo, CUE FX off", 40.5, 41.9),
+    ("cue with echo, CUE FX on", 42.6, 44.6),
 ]
 
 

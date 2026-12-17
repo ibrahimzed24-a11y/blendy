@@ -180,7 +180,10 @@ def main():
         elif index == 7:
             # Four windows across the travel: A has to fall and B has to rise, in
             # order, and by enough to be a crossfade rather than a wobble.
-            steps = [(6.2, 7.2), (7.2, 8.2), (8.2, 9.2), (9.2, 10.6)]
+            # The travel happens at 7-10 s, so the claim is measured before it and
+            # after it: A full and B out at 3-5 s, the reverse at 12-14 s. Windows
+            # placed across the travel read the material's own swells.
+            steps = [(3.0, 5.0), (6.2, 7.2), (8.2, 9.2), (12.0, 14.0)]
             # Deck A's own tone: the synthetic A track has nothing at 1 kHz, so
             # measuring the crossfade there read the noise floor and failed a fader
             # that was in fact taking A down by 30 dB.

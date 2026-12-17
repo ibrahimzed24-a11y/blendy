@@ -2635,6 +2635,17 @@ void MainComponent::proofKeepDeckPlaying (int step)
     }
 }
 
+void MainComponent::proofQueueTwoTracks()
+{
+    if (libraryView->getNumEntries() < 2)
+        return;
+
+    libraryView->selectRow (0);
+    addSelectedToQueue();
+    libraryView->selectRow (1);
+    addSelectedToQueue();
+}
+
 void MainComponent::proofDeckSetup (int step)
 {
     deckCaseIndex = step;
@@ -2699,7 +2710,7 @@ void MainComponent::proofDeckStep (int step)
         case 11: deckA->clickLoopLength (1); deckA->clickLoop(); break;
         case 12: deckA->clickLoopLength (2); deckA->clickLoop(); break;
         case 13: deckA->clickLoopLength (8); deckA->clickLoop(); break;
-        case 14: addSelectedToQueue(); queueView->clickStart(); break;   // auto-mix
+        case 14: proofQueueTwoTracks(); queueView->clickStart(); break;   // auto-mix
         default: break;
     }
 }

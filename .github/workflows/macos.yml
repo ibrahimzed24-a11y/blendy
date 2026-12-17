@@ -438,6 +438,7 @@ jobs:
             midi.out
             midi-check.out
             deckproof/*.json
+            deckproof/*.wav
             modeproof/*.json
             cueproof/*.json
             libraryproof/*.json

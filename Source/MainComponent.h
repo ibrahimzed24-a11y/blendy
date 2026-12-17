@@ -136,6 +136,9 @@ public:
 
     void proofDeckSetup (int step);
 
+    /** Queues two tracks, which is the least an auto-mix can be asked to mix. */
+    void proofQueueTwoTracks();
+
     /** Keeps the deck running while a case waits to press: a load finishing late
         stops the deck, and a stopped deck measures silence instead of the control. */
     void proofKeepDeckPlaying (int step);

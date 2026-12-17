@@ -230,8 +230,10 @@ def main():
             first = rows[0] if rows else {}
             last = rows[-1] if rows else {}
             if index == 8:
-                before = first.get("deckAPos", 0.0)
-                after = last.get("deckAPos", 0.0)
+                # The position lives inside the deck object; reading a flat "deckAPos"
+                # returned 0.0 for every sample and failed a click that had worked.
+                before = first.get("deckA", {}).get("pos", 0.0)
+                after = last.get("deckA", {}).get("pos", 0.0)
                 print(f"  measured: the playhead moved {before:.2f} s -> {after:.2f} s after the click at 60%")
                 if after < 10.0:
                     failures.append(f"case 8: the waveform click left the playhead at {after:.2f} s")

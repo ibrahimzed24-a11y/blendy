@@ -2,6 +2,8 @@
 
 #include "Tokens.h"
 
+#include <cmath>
+
 namespace blendy
 {
 

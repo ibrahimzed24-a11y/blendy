@@ -2776,7 +2776,8 @@ juce::String MainComponent::midiProbeJson() const
 
     for (const auto& probe : probes)
     {
-        const auto message = probe.isNote ? juce::MidiMessage::noteOn (probe.channel, probe.number, 127)
+        const auto message = probe.isNote ? juce::MidiMessage::noteOn (probe.channel, probe.number,
+                                                                      (juce::uint8) 127)
                                           : juce::MidiMessage::controllerEvent (probe.channel, probe.number, 127);
         const auto target = midiMapping.targetFor (message);
         const bool ok = target.isValid() && target.name() == juce::String (probe.expected);

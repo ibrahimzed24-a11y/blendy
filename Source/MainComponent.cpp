@@ -691,6 +691,9 @@ MainComponent::MainComponent()
 
     libraryView->onLoadRequested = [this] (int index, int deck) { loadFromLibrary (index, deck); };
     libraryView->onSelectionChanged = [this] (const LibraryEntry* entry) { previewWell.setEntry (entry); };
+    // The library was refreshed before this callback existed, so the well is filled
+    // once here rather than waiting for a click that may never come.
+    previewWell.setEntry (libraryView->getSelectedEntry());
     addAndMakeVisible (previewWell);
 
     queueView = std::make_unique<QueueView> (queue);

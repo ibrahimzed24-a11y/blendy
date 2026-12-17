@@ -426,6 +426,24 @@ jobs:
           print(f'Queue 4/8/16 planned starts: {starts}; START reached a transition; STOP ended auto-mix')
           PYQUEUE
 
+      - name: Upload every proof's raw output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blendy-proofs
+          path: |
+            deck.out
+            mode.out
+            cue.out
+            midi.out
+            midi-check.out
+            deckproof/*.json
+            modeproof/*.json
+            cueproof/*.json
+            libraryproof/*.json
+            structure.json
+          if-no-files-found: warn
+
       - name: Publish pre-release
         if: github.ref != 'refs/heads/feat/performance'
         env:

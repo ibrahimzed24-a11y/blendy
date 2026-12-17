@@ -110,9 +110,9 @@ WINDOWS = [
     ("cue, PHONES -12 dB", 19.5, 21.5),
     ("SPLIT on", 24.5, 28.5),
     ("SPLIT off, mix at master", 31.5, 33.5),
-    ("PFL off, mix at master", 35.5, 38.0),
-    ("cue with echo, CUE FX off", 36.4, 37.8),
-    ("cue with echo, CUE FX on", 38.6, 40.4),
+    ("PFL off, mix at master", 34.6, 36.6),
+    ("cue with echo, CUE FX off", 39.4, 40.6),
+    ("cue with echo, CUE FX on", 41.4, 43.4),
 ]
 
 

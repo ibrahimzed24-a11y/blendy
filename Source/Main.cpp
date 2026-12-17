@@ -423,10 +423,13 @@ public:
                 case 30: component.proofCueStep (2); break;   // master only again
                 case 34: component.proofCueStep (7); break;   // PFL off
                 // CUE FX: the cue bus has to change while the master does not.
-                case 35: component.proofCueStep (0); break;   // cue A on again
-                case 36: component.proofCueStep (1); break;   // cue mix to the phones
-                case 37: component.proofCueStep (8); break;   // echo up on the master
-                case 38: component.proofCueStep (9); break;   // CUE FX on
+                // CUE FX, three seconds after PFL comes off: with only one second
+                // between them the window for "PFL off" caught the cue being turned
+                // back on, which is why that line swung between runs.
+                case 37: component.proofCueStep (0); break;   // cue A on again
+                case 38: component.proofCueStep (1); break;   // cue mix to the phones
+                case 39: component.proofCueStep (8); break;   // echo up on the master
+                case 40: component.proofCueStep (9); break;   // CUE FX on
                 default: break;
             }
 

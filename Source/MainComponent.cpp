@@ -3307,9 +3307,11 @@ void MainComponent::resized()
 
     // The library is docked along the bottom and the decks keep their minimum
     // height, so nothing is ever clipped at the smallest window.
+    // The library takes its share of the window and the decks are laid out in what
+    // is left, rather than the library taking the leftovers.
     const int wantedHeight = juce::jlimit (metrics::libraryMinHeight,
                                            metrics::libraryMaxHeight,
-                                           content.getHeight() - metrics::deckMinHeight - metrics::space4);
+                                           juce::roundToInt (content.getHeight() * metrics::libraryShare));
 
     // The panel is sized to whole rows, so the list never ends in half a row.
     const int chrome = metrics::space3 * 2 + metrics::libraryHeader + metrics::space2;

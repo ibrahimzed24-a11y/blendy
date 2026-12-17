@@ -1000,6 +1000,11 @@ void LibraryView::rebuildRows()
         emptyLabel.toFront (false);
     }
 
+    // With nothing picked, the first track is picked for him: the row is lit, the
+    // well fills, and LOAD has something to load without a click first.
+    if (! visible.isEmpty() && selectedIndex < 0)
+        selectRow (visible[0]);
+
     updateCountLabel();
     updateFilterLabel();
     resized();

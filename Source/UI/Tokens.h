@@ -57,11 +57,13 @@ inline constexpr int mixerWidth = 208;
 inline constexpr int deckMinWidth = 420;
 // Enough for the compact deck layout: waveform, jog, transport, loops, pads and
 // the EQ row all at their smaller sizes, with nothing clipped at the bottom.
-inline constexpr int deckMinHeight = 404;
+inline constexpr int deckMinHeight = 360;
 // The reference gives the library nearly half the window, so it is allowed to take
 // that much and the decks are laid out to fit what is left.
 inline constexpr int libraryMinHeight = 170;
-inline constexpr int libraryMaxHeight = 430;
+inline constexpr int libraryMaxHeight = 470;
+// The library's share of the window, which is what the reference gives it.
+inline constexpr float libraryShare = 0.42f;
 inline constexpr int libraryRow = 34;
 inline constexpr int libraryHeader = 24;
 inline constexpr int libraryChip = 52;          // one order chip in the library strip

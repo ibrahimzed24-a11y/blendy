@@ -691,15 +691,15 @@ void DeckView::resized()
     // Two sizes: the roomy one, and a compact one for when the library has taken
     // its half of the window. Every block shrinks together so nothing is clipped.
     const bool compact = getHeight() < 470;
-    const int headerHeight = compact ? 34 : metrics::deckHeader;
+    const int headerHeight = compact ? 30 : metrics::deckHeader;
     const int stateHeight = compact ? 12 : 14;
-    const int overviewHeight = compact ? 20 : 26;
-    const int transportHeight = compact ? 44 : 64;
-    const int loopHeight = compact ? 24 : 32;
-    const int cueHeight = compact ? 38 : 44;
-    const int eqHeight = compact ? 64 : 88;
-    const int transportButton = compact ? 32 : 48;
-    const int knobSize = compact ? 34 : 44;
+    const int overviewHeight = compact ? 18 : 26;
+    const int transportHeight = compact ? 38 : 64;
+    const int loopHeight = compact ? 22 : 32;
+    const int cueHeight = compact ? 32 : 44;
+    const int eqHeight = compact ? 58 : 88;
+    const int transportButton = compact ? 28 : 48;
+    const int knobSize = compact ? 30 : 44;
 
     auto header = bounds.removeFromTop (headerHeight);
     header.removeFromLeft (52);
@@ -716,7 +716,7 @@ void DeckView::resized()
     overview.setBounds (bounds.removeFromTop (overviewHeight));
     bounds.removeFromTop (metrics::space2);
 
-    auto mainRow = bounds.removeFromTop (juce::jmax (compact ? 88 : 110,
+    auto mainRow = bounds.removeFromTop (juce::jmax (compact ? 84 : 110,
                                                      bounds.getHeight() - transportHeight - loopHeight
                                                      - cueHeight - eqHeight - metrics::space3 * 3));
 

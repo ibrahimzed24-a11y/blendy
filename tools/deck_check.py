@@ -181,7 +181,10 @@ def main():
             # Four windows across the travel: A has to fall and B has to rise, in
             # order, and by enough to be a crossfade rather than a wobble.
             steps = [(6.2, 7.2), (7.2, 8.2), (8.2, 9.2), (9.2, 10.6)]
-            a_levels = [audio.tone(lo, hi, MID) for lo, hi in steps]
+            # Deck A's own tone: the synthetic A track has nothing at 1 kHz, so
+            # measuring the crossfade there read the noise floor and failed a fader
+            # that was in fact taking A down by 30 dB.
+            a_levels = [audio.tone(lo, hi, 220.0) for lo, hi in steps]
             b_levels = [audio.tone(lo, hi, 196.0) for lo, hi in steps]
             print(f"  measured: A {['%.1f' % v for v in a_levels]}  B {['%.1f' % v for v in b_levels]}")
             falls = all(a_levels[i] >= a_levels[i + 1] - 2.0 for i in range(len(a_levels) - 1))
@@ -219,7 +222,7 @@ def main():
 
         elif index == 14:
             running = any(row.get("queueRunning") for row in rows)
-            b_after = audio.tone(12.0, 16.0, 196.0)
+            b_after = audio.tone(17.0, 22.0, 196.0)
             print(f"  measured: the queue ran {running}, deck B sits at {b_after:6.1f} dB late in the case")
             if not running:
                 failures.append("case 14: QUEUE START never ran the queue")

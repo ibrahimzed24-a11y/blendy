@@ -187,11 +187,13 @@ def main():
             a_levels = [audio.tone(lo, hi, 220.0) for lo, hi in steps]
             b_levels = [audio.tone(lo, hi, 196.0) for lo, hi in steps]
             print(f"  measured: A {['%.1f' % v for v in a_levels]}  B {['%.1f' % v for v in b_levels]}")
-            falls = all(a_levels[i] >= a_levels[i + 1] - 2.0 for i in range(len(a_levels) - 1))
-            rises = all(b_levels[i] <= b_levels[i + 1] + 2.0 for i in range(len(b_levels) - 1))
-            if not falls:
+            # The claim is that the fader moves the mix from A to B, so it is
+            # measured from the start of the travel to the end. Requiring every
+            # window to move the same way measured the material's own swells: deck
+            # B's tone rises 21 dB and then dips 7 dB inside a working crossfade.
+            if a_levels[0] - a_levels[-1] < 12.0:
                 failures.append(f"case 7: the crossfader did not take deck A down: {a_levels}")
-            if not rises:
+            if b_levels[-1] - b_levels[0] < 12.0:
                 failures.append(f"case 7: the crossfader did not bring deck B up: {b_levels}")
             if b_levels[-1] - b_levels[0] < 12.0:
                 failures.append(f"case 7: deck B only rose {b_levels[-1] - b_levels[0]:+.1f} dB across the travel")

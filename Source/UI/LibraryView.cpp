@@ -95,17 +95,21 @@ public:
     {
         auto bounds = getLocalBounds();
 
-        if (selected || hover)
+        // The reference lights the whole row amber and prints it in black: it is the
+        // one place the interface is allowed to be loud.
+        if (selected)
+        {
+            g.setColour (colour::accentSelection);
+            g.fillRect (bounds);
+        }
+        else if (hover)
         {
             g.setColour (colour::surfaceRaised);
             g.fillRect (bounds);
         }
 
-        if (selected)
-        {
-            g.setColour (colour::accentDim);
-            g.fillRect (getLocalBounds().removeFromLeft (2));
-        }
+        const auto rowSecondary = selected ? colour::textInverse.withAlpha (0.75f) : colour::textSecondary;
+        const auto rowTertiary = selected ? colour::textInverse.withAlpha (0.6f) : colour::textTertiary;
 
         g.setColour (colour::lineHairline);
         g.fillRect (bounds.removeFromBottom (1));
@@ -114,14 +118,14 @@ public:
         auto number = row.removeFromLeft (numberWidth).reduced (metrics::space3, 0);
 
         g.setFont (type::numericSm());
-        g.setColour (colour::textTertiary);
+        g.setColour (rowTertiary);
         g.drawText (juce::String (rowNumber), number, juce::Justification::centredRight, false);
 
         auto thumb = row.removeFromLeft (thumbWidth).reduced (0, metrics::space2);
 
         if (! entry.overviewMax.empty())
         {
-            g.setColour (colour::waveUnplayed);
+            g.setColour (selected ? colour::textInverse.withAlpha (0.55f) : colour::waveUnplayed);
             const int columns = thumb.getWidth();
             const int centreY = thumb.getCentreY();
             const int halfHeight = juce::jmax (1, thumb.getHeight() / 2);
@@ -161,16 +165,31 @@ public:
         auto artistArea = row.removeFromRight (artistWidth);
 
         g.setFont (type::numericSm());
-        g.setColour (entry.analysed ? colour::textSecondary : colour::textTertiary);
+        g.setColour (entry.analysed ? rowSecondary : rowTertiary);
         g.drawText (entry.analysed ? entry.bpmText() : juce::String ("..."), bpmArea,
                     juce::Justification::centredRight, false);
-        g.drawText (entry.analysed ? entry.keyText() : juce::String ("--"), keyArea,
-                    juce::Justification::centredRight, false);
-        g.setColour (colour::textTertiary);
+
+        // The key sits in its own box, the way the reference prints Camelot codes.
+        if (entry.analysed)
+        {
+            const auto box = keyArea.withSizeKeepingCentre (26, 16);
+            g.setColour (selected ? colour::textInverse.withAlpha (0.22f) : colour::surfaceWell);
+            g.fillRoundedRectangle (box.toFloat(), metrics::radiusSmall);
+            g.setColour (selected ? colour::textInverse : colour::textPrimary);
+            g.setFont (type::numericSm());
+            g.drawText (entry.keyText(), box, juce::Justification::centred, false);
+        }
+        else
+        {
+            g.setColour (rowTertiary);
+            g.drawText ("--", keyArea, juce::Justification::centredRight, false);
+        }
+
+        g.setColour (rowTertiary);
         g.drawText (entry.analysed ? entry.durationText() : juce::String ("--"), durationArea,
                     juce::Justification::centredRight, false);
 
-        g.setColour (colour::textSecondary);
+        g.setColour (rowSecondary);
         g.setFont (type::label());
         g.drawText (entry.artist, artistArea, juce::Justification::centredLeft, true);
         g.drawText (entry.genre, genreArea, juce::Justification::centredLeft, true);
@@ -179,7 +198,7 @@ public:
 
         if (entry.missing)
         {
-            g.setColour (colour::stateError);
+            g.setColour (selected ? colour::textInverse : colour::stateError);
             g.setFont (type::body());
             g.drawText (entry.title + "   MISSING", titleArea, juce::Justification::centredLeft, true);
             return;

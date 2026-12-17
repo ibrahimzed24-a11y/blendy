@@ -462,9 +462,11 @@ MainComponent::MainComponent()
     }
 
     beats8.setToggleState (true, juce::dontSendNotification);
-    beats4.onClick = [this] { if (beats4.getToggleState()) { currentTransitionBeats = 4; engine.setTransitionBeats (4); } };
-    beats8.onClick = [this] { if (beats8.getToggleState()) { currentTransitionBeats = 8; engine.setTransitionBeats (8); } };
-    beats16.onClick = [this] { if (beats16.getToggleState()) { currentTransitionBeats = 16; engine.setTransitionBeats (16); } };
+    // The control and the queue are set together: one knob, one length, whether the
+    // transition is fired by hand or by the queue.
+    beats4.onClick = [this] { if (beats4.getToggleState()) { currentTransitionBeats = 4; engine.setTransitionBeats (4); queue.setTransitionBeats (4); } };
+    beats8.onClick = [this] { if (beats8.getToggleState()) { currentTransitionBeats = 8; engine.setTransitionBeats (8); queue.setTransitionBeats (8); } };
+    beats16.onClick = [this] { if (beats16.getToggleState()) { currentTransitionBeats = 16; engine.setTransitionBeats (16); queue.setTransitionBeats (16); } };
     engine.setTransitionBeats (8);
 
     modeBox.addItem ("FILTER WASH", 1);
@@ -1644,7 +1646,9 @@ void MainComponent::driveAutoMix()
 
             mixWaitTicks = 0;
 
-            engine.setTransitionBeats (juce::roundToInt (queue.getTransitionBeats()));
+            // The LENGTH control governs a queued mix, exactly as it governs a
+            // transition fired by hand.
+            engine.setTransitionBeats (currentTransitionBeats);
             engine.startTransitionFrom (outgoingDeck);
             transitionFired = true;
             mixWaitTicks = 0;
@@ -2080,7 +2084,7 @@ void MainComponent::stageQueueForCapture()
         }
     }
 
-    queue.setBars (8);
+    queue.setTransitionBeats (8);
     startAutoMix();
 
     // The capture shows the FX tab with the queue running behind it, so the panel's

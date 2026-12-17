@@ -92,10 +92,11 @@ void AutoMixQueue::moveTrack (int fromIndex, int toIndex)
     tracks.insert (tracks.begin() + toIndex, track);
 }
 
-void AutoMixQueue::setBars (int newBars)
+void AutoMixQueue::setTransitionBeats (int newBeats)
 {
-    // Four, eight or sixteen: a phrase, two phrases, four phrases.
-    bars = (newBars == 4 || newBars == 16) ? newBars : 8;
+    // Four, eight or sixteen beats: the three choices on the LENGTH control, and
+    // nothing else, so the queue can never disagree with the knob.
+    transitionBeats = (newBeats == 4 || newBeats == 16) ? newBeats : 8;
 }
 
 void AutoMixQueue::setCurrentIndex (int index)

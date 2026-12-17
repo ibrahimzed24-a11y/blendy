@@ -86,10 +86,13 @@ public:
     void removeTrack (int index);
     void moveTrack (int fromIndex, int toIndex);
 
-    /** Transition length in bars: 4, 8 or 16. Default 8. */
-    void setBars (int bars);
-    int getBars() const noexcept { return bars; }
-    double getTransitionBeats() const noexcept { return static_cast<double> (bars) * 4.0; }
+    /** Transition length in beats, which is the LENGTH control on the rack: 4, 8
+        or 16. It used to be counted in bars, so the queue's 8 meant thirty-two
+        beats while the control's 8 meant eight, and a queued mix ran four times
+        longer than the knob said. */
+    void setTransitionBeats (int beats);
+    int getBars() const noexcept { return transitionBeats / 4; }
+    double getTransitionBeats() const noexcept { return static_cast<double> (transitionBeats); }
 
     int getCurrentIndex() const noexcept { return currentIndex; }
     void setCurrentIndex (int index);
@@ -114,7 +117,7 @@ public:
 
 private:
     std::vector<QueueTrack> tracks;
-    int bars = 8;
+    int transitionBeats = 8;
     int currentIndex = -1;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AutoMixQueue)

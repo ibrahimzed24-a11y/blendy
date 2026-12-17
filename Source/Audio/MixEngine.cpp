@@ -361,6 +361,7 @@ void MixEngine::renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer
         return;
 
     float macro = 0.0f;
+    float tailBusGain = 1.0f;
 
     if (state == TransitionState::running)
     {
@@ -387,6 +388,13 @@ void MixEngine::renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer
         const float release = juce::jlimit (0.0f, 1.0f, (tailProgress - 0.1875f) / 0.8125f);
         macro = 1.0f - release;
         effectiveCrossfader = targetCrossfader;
+
+        // The crossfader is on the incoming deck by now, so its gain on the outgoing
+        // bus is zero. Fading that bus with it mutes the rack's own tail along with
+        // the deck, and ECHO OUT's echo vanished the instant the handover completed.
+        // Over the tail the outgoing bus carries the rack's output at a level that
+        // decays to nothing, which is what a tail is.
+        tailBusGain = juce::jlimit (0.0f, 1.0f, 1.0f - tailProgress);
     }
     else
     {
@@ -416,7 +424,11 @@ void MixEngine::renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer
                               0, numSamples);
         }
 
-        const float channelGain = (index == 0) ? gainA : (index == 1 ? gainB : 0.0f);
+        float channelGain = (index == 0) ? gainA : (index == 1 ? gainB : 0.0f);
+
+        if (index == outgoing && state == TransitionState::tailing)
+            channelGain = tailBusGain;
+
         if (channelGain <= 0.0f && index != outgoing)
             continue;
 

@@ -133,11 +133,14 @@ void JogWheel::paint (juce::Graphics& g)
                     juce::Justification::centred, false);
 
         g.setColour (colour::accentSignal);
-        g.setFont (juce::Font (juce::FontOptions (static_cast<float> (radius * 0.34f),
+        g.setFont (juce::Font (juce::FontOptions (static_cast<float> (radius * 0.30f),
                                                   juce::Font::bold)));
-        g.drawText (juce::String (tempoBpm, 1),
-                    hubArea.removeFromTop (radius * 0.40f),
-                    juce::Justification::centred, false);
+
+        // The figure has to fit the hub whatever the tempo is: a clipped "124.0"
+        // that reads as "12" is worse than a smaller number.
+        g.drawFittedText (juce::String (tempoBpm, 1),
+                          hubArea.removeFromTop (radius * 0.40f).toNearestInt(),
+                          juce::Justification::centred, 1, 0.6f);
 
         g.setColour (colour::textTertiary);
         g.setFont (juce::Font (juce::FontOptions (static_cast<float> (radius * 0.15f))));

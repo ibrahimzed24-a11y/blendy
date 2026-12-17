@@ -174,12 +174,14 @@ public:
         // The key sits in its own box, the way the reference prints Camelot codes.
         if (entry.analysed)
         {
-            const auto box = keyArea.withSizeKeepingCentre (26, 16);
+            const auto box = keyArea.withSizeKeepingCentre (38, 16);
             g.setColour (selected ? colour::textInverse.withAlpha (0.22f) : colour::surfaceWell);
             g.fillRoundedRectangle (box.toFloat(), metrics::radiusSmall);
             g.setColour (selected ? colour::textInverse : colour::textPrimary);
             g.setFont (type::numericSm());
-            g.drawText (entry.keyText(), box, juce::Justification::centred, false);
+            // The Camelot code alone: the reference prints the number a DJ mixes
+            // by, and "A min 8A" in a 38 px box is a clipped word.
+            g.drawText (entry.key.camelot(), box, juce::Justification::centred, false);
         }
         else
         {

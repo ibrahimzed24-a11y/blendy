@@ -167,8 +167,10 @@ void BlendyLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& but
     {
         const auto onColour = button.findColour (juce::TextButton::buttonOnColourId);
 
-        if (onColour != colour::accentSignal)
-            textColour = onColour;      // an outlined toggle wears its own colour
+        // A filled toggle is filled in the accent, so its label has to be the dark
+        // inverse or the word disappears into the fill. An outlined toggle wears
+        // its own colour instead.
+        textColour = onColour == colour::accentSignal ? colour::textInverse : onColour;
     }
 
     g.setColour (textColour);

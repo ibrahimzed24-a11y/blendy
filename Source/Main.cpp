@@ -444,7 +444,18 @@ public:
                 case 37: component.proofCueStep (0); break;   // cue A on again
                 case 38: component.proofCueStep (1); break;   // cue mix to the phones
                 case 40: component.proofCueStep (8); break;   // echo up on the master
-                case 42: component.proofCueStep (9); break;   // CUE FX on
+                // CUE FX, proved by its tail. A held tone cannot show the effect: the
+                // echo is added to the dry signal with a delay, so the two interfere and
+                // a steady tone can read a decibel either way. What the switch is for is
+                // the sound that keeps going after the cued deck stops, so the deck is
+                // stopped once with the effect off and once with it on.
+                case 41: component.proofCueStep (11); break;  // deck A from the top
+                case 44: component.proofCueStep (10); break;  // stop deck A, CUE FX off
+                case 46: component.proofCueStep (9); break;   // CUE FX on
+                case 47: component.proofCueStep (11); break;  // deck A from the top again
+                case 50: component.proofCueStep (10); break;  // stop deck A, CUE FX on
+                case 53: component.proofCueStep (11); break;  // deck A back for the end
+                case 54: component.proofCueStep (9); break;   // CUE FX off again
                 default: break;
             }
 

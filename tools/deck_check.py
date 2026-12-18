@@ -246,7 +246,8 @@ def main():
             after = audio.rms(duration - 6.0, duration - 1.0)
             print(f"  measured: deck A holds {track!r} playing {playing}, "
                   f"output after the press {after:6.1f} dB")
-            if track:
+            # The state row writes an empty track as the string "none".
+            if track and track != "none":
                 failures.append(f"case 17: EJECT left the deck holding {track!r}")
             if playing:
                 failures.append("case 17: EJECT left the deck playing")

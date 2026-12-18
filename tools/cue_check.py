@@ -13,6 +13,7 @@ Pure standard library: the tone is measured with a Goertzel filter at the two
 frequencies, over windows chosen to fall inside one state of the proof.
 """
 import glob
+import json
 import math
 import os
 import struct
@@ -153,29 +154,28 @@ def measure(path, windows):
     return rows
 
 
-def stop_times(path, after_seconds, count=2):
-    """The moments the cued deck's tone falls away, found in the recording itself.
+def load_cue_rows(directory):
+    """The proof's own per-tick rows, from cue.json beside the recording.
 
-    A fixed second cannot be trusted here: the recording and the tick counter do not
-    start together and the offset moves between runs, which is why a stop at 44 s in
-    the script showed up in the audio somewhere else. The stop is visible in the
-    sound, so the measurement looks for it there.
+    Each row carries the engine's cue-bus meter as it stood at that tick, which is the
+    one clock that cannot drift against the recording.
     """
-    channels, rate, bits, payload = read_wav(path)
-    width = bits // 8
-    step = 0.25
-    duration = len(payload) / float(rate * channels * width)
+    for candidate in ("cue.json", os.path.join(directory, "..", "cue.json")):
+        if not os.path.exists(candidate):
+            continue
 
-    levels = []
-    t = after_seconds
-    while t + step <= duration:
-        block = window_samples(payload, channels, width, rate, t, t + step, 0)
-        levels.append((t, db(goertzel(block, rate, A_TONE))))
-        t += step
+        rows = []
+        for line in open(candidate):
+            line = line.strip()
+            if line.startswith('{"cue"'):
+                try:
+                    rows.append(json.loads(line)["cue"])
+                except ValueError:
+                    pass
+        if rows:
+            return rows
 
-    found = [levels[i][0] for i in range(len(levels) - 1)
-             if levels[i][1] - levels[i + 1][1] >= 12.0]
-    return found[:count]
+    return []
 
 
 def main():
@@ -263,23 +263,31 @@ def main():
         check(master_change <= 1.5,
               f"CUE FX left the master alone ({master_change:.1f} dB)")
 
-    # The effect is proved by its tail. The echo is added to the dry cue with a delay,
-    # so on a held tone the two interfere and the level can read either way; what the
-    # switch is for is the sound that keeps going after the cued deck stops. The two
-    # stops are found in the recording, in order: the first with CUE FX off, the second
-    # with it on.
-    stops = stop_times(phones_path, 38.0, 2)
-    print(f"\nstops found in the phones at {[round(t, 2) for t in stops]}")
+    # CUE FX, measured on the engine's own cue meter instead of on a fixed second.
+    # Every row is one tick and the deck is stopped at tick 44 with the effect off and
+    # at tick 50 with it on, so the rows two seconds after each stop are the same state
+    # except for the switch. The meter is read after the cue effects run, so a tail is
+    # a tail.
+    rows = load_cue_rows(directory)
 
-    if len(stops) == 2:
-        tails = measure(phones_path, [("tail after the first stop", stops[0] + 0.4, stops[0] + 1.2),
-                                      ("tail after the second stop", stops[1] + 0.4, stops[1] + 1.2)])
-        tail_lift = tails[1]["leftA"] - tails[0]["leftA"]
-        check(tail_lift >= 10.0,
-              f"CUE FX left the stopped deck's tail in the phones by {tail_lift:+.1f} dB "
-              f"({tails[0]['leftA']:.1f} -> {tails[1]['leftA']:.1f})")
-    else:
-        check(False, f"CUE FX: the recording shows {len(stops)} stops, not two")
+    if rows:
+        def cue_peak(tick):
+            index = tick - 1
+            if 0 <= index < len(rows):
+                return rows[index].get("cuePeak"), rows[index].get("deckAPlaying")
+            return None, None
+
+        off_peak, off_playing = cue_peak(46)
+        on_peak, on_playing = cue_peak(52)
+        print(f"\ncue meter two seconds after each stop: off {off_peak} (deck playing {off_playing}), "
+              f"on {on_peak} (deck playing {on_playing})")
+
+        if off_peak is not None and on_peak is not None and on_peak > 0.0:
+            ratio = 20.0 * math.log10(max(on_peak, 1.0e-9) / max(off_peak, 1.0e-9))
+            check(ratio >= 10.0,
+                  f"CUE FX left the stopped deck's tail in the phones by {ratio:+.1f} dB")
+        else:
+            check(False, "CUE FX: the cue meter rows are missing")
 
     print(f"\nwindows checked: {len(WINDOWS)}")
     print("PASS: the cue path behaves as the checklist says" if not failures

@@ -2596,6 +2596,7 @@ juce::String MainComponent::proofCueState()
            + ", \"deckBPlaying\": " + juce::String (engine.deck (1).isPlaying() ? "true" : "false")
            + ", \"deckAPos\": " + juce::String (engine.deck (0).getPositionSeconds(), 2)
            + ", \"deckBPos\": " + juce::String (engine.deck (1).getPositionSeconds(), 2)
+           + ", \"cuePeak\": " + juce::String (engine.getCuePeak(), 6)
            + ", \"phonesFile\": \"" + phonesRecordingFile.getFileName() + "\""
            + ", \"phonesSamples\": " + juce::String (engineSource != nullptr
                                                        ? engineSource->phonesSamplesWritten.load (std::memory_order_relaxed) : 0)

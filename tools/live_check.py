@@ -70,6 +70,16 @@ def main(path):
               % (state.get("state"), state.get("deckAPeak"), state.get("deckBPeak"),
                  state.get("progress"), state.get("status")))
 
+    # The strip along the bottom is read as often as the panel. It said the
+    # transition was armed while it was running and while it rang out, which is the
+    # same kind of small lie as a device box naming a device that is not open.
+    by_state = {state.get("state"): state for state in states}
+    for wanted, word in (("RUNNING", "RUNNING"), ("TAIL", "TAIL")):
+        status = (by_state.get(wanted) or {}).get("status", "")
+        if word not in status:
+            failures.append("the status strip does not say %s while it is %s: %r"
+                            % (word, wanted, status))
+
     if failures:
         for failure in failures:
             print("FAIL %s" % failure)

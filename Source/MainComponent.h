@@ -349,6 +349,9 @@ private:
     int loadsA = 0;
     int loadsB = 0;
 
+    /** The transition state the status strip was last written for. */
+    MixEngine::TransitionState lastTransitionState = MixEngine::TransitionState::idle;
+
     /** The last few tap times the tap handler saw, so a proof can compare the tempo
         the app worked out with the intervals that actually reached it. */
     std::vector<double> recentTapSeconds;

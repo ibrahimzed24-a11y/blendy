@@ -3537,6 +3537,26 @@ void MainComponent::updateTransitionUi()
     transitionButton.setColour (juce::TextButton::buttonColourId,
                                 armed ? colour::accentDim : colour::surfaceRaised);
 
+    // The strip along the bottom is read as often as the panel, and it was still
+    // saying the transition was armed while it was running and while it rang out.
+    // One line per change of state, not per frame.
+    if (state != lastTransitionState)
+    {
+        const juce::String modeName = modeBox.getText().isNotEmpty() ? modeBox.getText()
+                                                                    : juce::String ("FILTER WASH");
+
+        if (state == MixEngine::TransitionState::running)
+            setStatus ("TRANSITION RUNNING  " + modeName + "  "
+                       + juce::String (engine.getTransitionBeats()) + " BEATS");
+        else if (state == MixEngine::TransitionState::tailing)
+            setStatus ("TRANSITION TAIL  " + modeName);
+        else if (state == MixEngine::TransitionState::idle
+                 && lastTransitionState == MixEngine::TransitionState::tailing)
+            setStatus ("TRANSITION COMPLETE");
+
+        lastTransitionState = state;
+    }
+
     repaint();
 }
 

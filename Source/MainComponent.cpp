@@ -1006,6 +1006,18 @@ void MainComponent::importFolder (const juce::File& folder)
     setStatus ("ANALYSING " + juce::String (queued.size()) + " OF " + juce::String (files.size()) + " FILES");
 }
 
+juce::String MainComponent::deckTrackName (int deckIndex) const
+{
+    const auto track = engine.deck (deckIndex).getTrack();
+    return track != nullptr ? juce::File (track->info.filePath).getFileName() : juce::String();
+}
+
+juce::String MainComponent::libraryEntryFileName (int index) const
+{
+    const auto entry = libraryModel.getEntry (index);
+    return entry.path.isEmpty() ? juce::String() : juce::File (entry.path).getFileName();
+}
+
 void MainComponent::loadFromLibrary (int libraryIndex, int deckIndex)
 {
     const auto entry = libraryModel.getEntry (libraryIndex);

@@ -73,6 +73,12 @@ public:
     /** Loads a library row onto a deck. deckIndex -1 picks a free deck. */
     void loadFromLibrary (int libraryIndex, int deckIndex);
 
+    /** The file name of the track a deck is holding, or an empty string. */
+    juce::String deckTrackName (int deckIndex) const;
+
+    /** The file name of a library row, by model index. */
+    juce::String libraryEntryFileName (int index) const;
+
     /** True once both decks hold an analysed track and no load is running. */
     bool isReadyForCapture();
 

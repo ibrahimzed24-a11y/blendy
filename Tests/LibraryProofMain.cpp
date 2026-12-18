@@ -230,6 +230,7 @@ private:
     {
         waitForLibrary,
         loadDecks,
+        loadRowToDeck,
         captureDefaultOrder,
         orderByBpm,
         makeCrate,
@@ -471,6 +472,37 @@ private:
                 }
 
                 add ("decks/ready", true, "two tracks loaded and analysed");
+                advance (Step::loadRowToDeck);
+                return;
+            }
+
+            case Step::loadRowToDeck:
+            {
+                // The row's own A button, the way a hand loads a track mid-set: pick a
+                // row the model holds, press its A, and see that deck A holds that file.
+                auto* library = view();
+
+                if (library == nullptr || library->getNumVisibleRows() < 2)
+                {
+                    add ("load/row-to-deck", false, "no library rows to load");
+                    advance (Step::captureDefaultOrder);
+                    return;
+                }
+
+                if (stepTicks == 1)
+                {
+                    expectedLoad = component->libraryEntryFileName (1);
+                    pressedRowLoad = library->activateRowLoad (1, 0);
+                    return;
+                }
+
+                if (stepTicks < 12)
+                    return;
+
+                const auto held = component->deckTrackName (0);
+                add ("load/row-to-deck", pressedRowLoad && held == expectedLoad && held.isNotEmpty(),
+                     "pressed " + juce::String (pressedRowLoad ? "true" : "false")
+                     + ", deck A holds '" + held + "', wanted '" + expectedLoad + "'");
                 advance (Step::captureDefaultOrder);
                 return;
             }
@@ -879,6 +911,8 @@ private:
 
     Step step = Step::waitForLibrary;
     int stepTicks = 0;
+    bool pressedRowLoad = false;
+    juce::String expectedLoad;
     int quietStartListings = 0;
     int quietStartPolls = 0;
     bool quietStartRecorded = false;

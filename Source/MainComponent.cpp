@@ -569,6 +569,9 @@ MainComponent::MainComponent()
                               });
     };
 
+    deckA->onEject = [this] { ejectDeck (0); };
+    deckB->onEject = [this] { ejectDeck (1); };
+
     deckA->onFileDropped = [this] (const juce::File& file) { loadIntoDeck (0, file); };
     deckB->onFileDropped = [this] (const juce::File& file) { loadIntoDeck (1, file); };
 
@@ -1056,6 +1059,25 @@ void MainComponent::startDeck (int deckIndex, bool play)
     if (play)
         setStatus (name + " PLAYING  " + (deviceDescription.isNotEmpty() ? deviceDescription.toUpperCase()
                                                                         : juce::String ("NO AUDIO DEVICE")));
+}
+
+void MainComponent::ejectDeck (int deckIndex)
+{
+    auto& deck = engine.deck (deckIndex);
+
+    deck.setPlaying (false);
+    deck.setLoop (false, 0.0, 0.0);
+    deck.setRate (1.0);
+    deck.setTrack (std::shared_ptr<const Deck::LoadedTrack>());
+
+    auto& view = deckIndex == 0 ? *deckA : *deckB;
+    view.setPlayingState (false);
+    view.setTrackInfo ({}, nullptr, nullptr, nullptr, nullptr, nullptr);
+    view.setCueState ({});
+    view.setLoopState (false, 4);
+    view.setMixOut (false, 0.0);
+
+    setStatus ("DECK " + juce::String (deckIndex == 0 ? "A" : "B") + " EJECTED");
 }
 
 void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
@@ -2736,6 +2758,10 @@ void MainComponent::proofDeckStep (int step)
         case 12: deckA->clickLoopLength (2); deckA->clickLoop(); break;
         case 13: deckA->clickLoopLength (8); deckA->clickLoop(); break;
         case 14: proofQueueTwoTracks(); queueView->clickStart(); break;   // auto-mix
+        // The hot cue row: the first press sets a cue at the playhead, the second
+        // jumps back to it, so this case is pressed twice (tick 6 and tick 12).
+        case 16: deckA->clickCue (2); break;
+        case 17: deckA->clickEject(); break;
         default: break;
     }
 }

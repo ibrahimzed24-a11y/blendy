@@ -251,6 +251,13 @@ public:
                 component.proofDeckStep (caseIndex);
                 std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", caseIndex, tick);
             }
+            else if (caseIndex == 16 && tick == 12)
+            {
+                // The second press on the same pad: the cue set at six seconds has to
+                // pull the playhead back to it.
+                component.proofDeckStep (caseIndex);
+                std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", caseIndex, tick);
+            }
             else if (caseIndex == 7 && tick >= 7 && tick <= 10)
             {
                 // The crossfader travels a quarter at a time, so the recording shows a

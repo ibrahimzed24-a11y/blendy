@@ -80,6 +80,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     };
 
     loadButton.onClick = [this] { if (onLoad != nullptr) onLoad(); };
+    ejectButton.onClick = [this] { if (onEject != nullptr) onEject(); };
     // JUCE updates the toggle before sending the click notification. Read the
     // new state here. onStateChange also fires for hover and button-down changes.
     playButton.onClick = [this] { if (onPlayPause != nullptr) onPlayPause (playButton.getToggleState()); };
@@ -97,7 +98,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     };
     addAndMakeVisible (pflButton);
 
-    for (auto* button : { &loadButton, &playButton, &syncButton })
+    for (auto* button : { &loadButton, &ejectButton, &playButton, &syncButton })
     {
         button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
         addAndMakeVisible (*button);
@@ -751,9 +752,9 @@ void DeckView::resized()
 
     bounds.removeFromTop (metrics::space3);
     auto transportRow = bounds.removeFromTop (transportHeight);
-    const int buttonWidth = juce::jmin (96, (transportRow.getWidth() - metrics::space3 * 3) / 4);
+    const int buttonWidth = juce::jmin (96, (transportRow.getWidth() - metrics::space3 * 4) / 5);
 
-    for (auto* button : { &loadButton, &playButton, &syncButton, &pflButton })
+    for (auto* button : { &loadButton, &ejectButton, &playButton, &syncButton, &pflButton })
     {
         button->setBounds (transportRow.removeFromLeft (buttonWidth)
                                .withSizeKeepingCentre (buttonWidth, transportButton));

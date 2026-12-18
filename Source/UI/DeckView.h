@@ -55,6 +55,7 @@ public:
     void clickPfl() { pflButton.triggerClick(); }
     void clickLoop() { loopToggle.triggerClick(); }
     void clickCue (int pad) { if (juce::isPositiveAndBelow (pad, Deck::numCuePoints)) cuePads[(size_t) pad].triggerClick(); }
+    void clickEject() { ejectButton.triggerClick(); }
 
     /** The loop length buttons, pressed the way a mouse presses them. */
     void clickLoopLength (int beats)
@@ -109,6 +110,7 @@ public:
     void applyLoopOut();
 
     std::function<void()> onLoad;
+    std::function<void()> onEject;
     std::function<void (const juce::File&)> onFileDropped;
     std::function<void (int libraryIndex)> onLibraryDropped;
     std::function<void (bool)> onPlayPause;
@@ -147,6 +149,7 @@ private:
     LevelMeter meter;
 
     juce::TextButton loadButton { "LOAD" };
+    juce::TextButton ejectButton { "EJECT" };
     juce::TextButton playButton { "PLAY" };
     juce::TextButton syncButton { "SYNC" };
 

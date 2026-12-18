@@ -31,6 +31,8 @@ CASES = [
     "LOOP 8 beats",
     "QUEUE START",
     "RECORD",
+    "HOT CUE 3",
+    "EJECT",
 ]
 
 # The app's own crossovers: a low shelf at 200 Hz, a peak at 1 kHz, a high shelf at
@@ -215,6 +217,38 @@ def main():
                   f"at {best_at:.1f} s (period {period:.2f} s)")
             if best < 0.5:
                 failures.append(f"case {index}: the {beats}-beat loop did not repeat ({best:+.2f})")
+
+        elif index == 16:
+            # Pressed twice: the first press sets a cue at the playhead, the second has
+            # to pull the playhead back to it. The position is the evidence, so it comes
+            # from the deck object in every row, not from the recording.
+            positions = [row.get("deckA", {}).get("pos") for row in rows]
+            positions = [p for p in positions if p is not None]
+            peak = max(positions) if positions else 0.0
+            last = positions[-1] if positions else 0.0
+            print(f"  measured: the playhead reached {peak:.2f} s and sits at {last:.2f} s "
+                  f"after the second press")
+            if peak < 8.0:
+                failures.append(f"case 16: the deck never played past the cue ({peak:.2f} s)")
+            if last > peak - 2.0:
+                failures.append(f"case 16: the cue pad did not jump back ({peak:.2f} -> {last:.2f} s)")
+            if not (3.0 <= last <= 8.0):
+                failures.append(f"case 16: the jump landed at {last:.2f} s, not at the cue")
+
+        elif index == 17:
+            last = rows[-1] if rows else {}
+            track = last.get("deckA", {}).get("track")
+            playing = last.get("deckA", {}).get("playing")
+            duration = audio.frames / audio.rate
+            after = audio.rms(duration - 6.0, duration - 1.0)
+            print(f"  measured: deck A holds {track!r} playing {playing}, "
+                  f"output after the press {after:6.1f} dB")
+            if track:
+                failures.append(f"case 17: EJECT left the deck holding {track!r}")
+            if playing:
+                failures.append("case 17: EJECT left the deck playing")
+            if after > -50.0:
+                failures.append(f"case 17: the deck still sounds after EJECT ({after:6.1f} dB)")
 
         elif index == 15:
             duration = audio.frames / audio.rate

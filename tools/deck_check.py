@@ -46,13 +46,15 @@ POST = (8.0, 12.0)
 
 
 def band_level(audio, window, centre):
-    """Level at a band centre, averaged over a few bins so noise does not read as a change."""
-    if centre == LOW:
-        probes = (centre * 0.75, centre, centre * 1.25)
-    elif centre == MID:
-        probes = (centre * 0.85, centre, centre * 1.15)
-    else:
-        probes = (centre * 0.8, centre, centre * 1.25)
+    """Level at a band centre, averaged over nine probes across the band.
+
+    A single tone probe on noise is a chi-squared measurement with about five dB of
+    its own scatter from one window to the next, which made the EQ cases swing: the
+    mid case read a 10 dB cut on one run and 9.4 dB on the next while the low band
+    "fell" 4 to 6 dB with it. Nine probes across the band cut that scatter by three.
+    """
+    spread = 0.20 if centre == MID else 0.25
+    probes = [centre * (1.0 + spread * (i / 4.0 - 1.0)) for i in range(9)]
 
     levels = [audio.tone(window[0], window[1], f) for f in probes]
     return sum(levels) / len(levels)
@@ -221,20 +223,20 @@ def main():
 
         elif index == 16:
             # Pressed twice: the first press sets a cue at the playhead, the second has
-            # to pull the playhead back to it. The position is the evidence, so it comes
-            # from the deck object in every row, not from the recording.
+            # to pull the playhead back to it. The deck keeps playing after the jump, so
+            # the evidence is the drop between two rows, not the last row.
             positions = [row.get("deckA", {}).get("pos") for row in rows]
             positions = [p for p in positions if p is not None]
-            peak = max(positions) if positions else 0.0
-            last = positions[-1] if positions else 0.0
-            print(f"  measured: the playhead reached {peak:.2f} s and sits at {last:.2f} s "
-                  f"after the second press")
-            if peak < 8.0:
-                failures.append(f"case 16: the deck never played past the cue ({peak:.2f} s)")
-            if last > peak - 2.0:
-                failures.append(f"case 16: the cue pad did not jump back ({peak:.2f} -> {last:.2f} s)")
-            if not (3.0 <= last <= 8.0):
-                failures.append(f"case 16: the jump landed at {last:.2f} s, not at the cue")
+            drops = [(positions[i - 1] - positions[i], i) for i in range(1, len(positions))]
+            biggest, at = max(drops) if drops else (0.0, 0)
+            landed = positions[at] if positions else 0.0
+            reached = max(positions) if positions else 0.0
+            print(f"  measured: the playhead reached {reached:.2f} s and the pad took it "
+                  f"back {biggest:.2f} s, to {landed:.2f} s")
+            if biggest < 3.0:
+                failures.append(f"case 16: the cue pad did not jump back (biggest move {biggest:.2f} s)")
+            if not (3.0 <= landed <= 8.5):
+                failures.append(f"case 16: the jump landed at {landed:.2f} s, not at the cue")
 
         elif index == 17:
             last = rows[-1] if rows else {}

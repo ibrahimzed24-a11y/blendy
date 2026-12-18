@@ -200,6 +200,12 @@ double Deck::getCuePoint (int index) const noexcept
 
 std::shared_ptr<const Deck::LoadedTrack> Deck::getTrack() const
 {
+    // The live pointer, not the last thing the deck ever held: after an eject the deck
+    // holds nothing, and anything that asks it whether a track is loaded has to hear
+    // that. keepAlive only keeps the audio thread's tracks alive.
+    if (liveTrack.load (std::memory_order_acquire) == nullptr)
+        return nullptr;
+
     return keepAlive.empty() ? nullptr : keepAlive.back();
 }
 

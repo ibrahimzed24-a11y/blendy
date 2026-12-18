@@ -117,8 +117,6 @@ WINDOWS = [
     # deck playing with the effect off and then on.
     ("cue with echo, CUE FX off", 40.5, 41.9),
     ("cue with echo, CUE FX on", 47.5, 49.5),
-    ("cue tail, CUE FX off", 45.0, 46.0),
-    ("cue tail, CUE FX on", 51.0, 52.0),
 ]
 
 
@@ -153,6 +151,31 @@ def measure(path, windows):
         })
 
     return rows
+
+
+def stop_times(path, after_seconds, count=2):
+    """The moments the cued deck's tone falls away, found in the recording itself.
+
+    A fixed second cannot be trusted here: the recording and the tick counter do not
+    start together and the offset moves between runs, which is why a stop at 44 s in
+    the script showed up in the audio somewhere else. The stop is visible in the
+    sound, so the measurement looks for it there.
+    """
+    channels, rate, bits, payload = read_wav(path)
+    width = bits // 8
+    step = 0.25
+    duration = len(payload) / float(rate * channels * width)
+
+    levels = []
+    t = after_seconds
+    while t + step <= duration:
+        block = window_samples(payload, channels, width, rate, t, t + step, 0)
+        levels.append((t, db(goertzel(block, rate, A_TONE))))
+        t += step
+
+    found = [levels[i][0] for i in range(len(levels) - 1)
+             if levels[i][1] - levels[i + 1][1] >= 12.0]
+    return found[:count]
 
 
 def main():
@@ -242,14 +265,21 @@ def main():
 
     # The effect is proved by its tail. The echo is added to the dry cue with a delay,
     # so on a held tone the two interfere and the level can read either way; what the
-    # switch is for is the sound that keeps going after the cued deck stops.
-    tail_off = by_label.get("cue tail, CUE FX off")
-    tail_on = by_label.get("cue tail, CUE FX on")
+    # switch is for is the sound that keeps going after the cued deck stops. The two
+    # stops are found in the recording, in order: the first with CUE FX off, the second
+    # with it on.
+    stops = stop_times(phones_path, 38.0, 2)
+    print(f"\nstops found in the phones at {[round(t, 2) for t in stops]}")
 
-    if tail_off and tail_on:
-        tail_lift = tail_on[1]["leftA"] - tail_off[1]["leftA"]
+    if len(stops) == 2:
+        tails = measure(phones_path, [("tail after the first stop", stops[0] + 0.4, stops[0] + 1.2),
+                                      ("tail after the second stop", stops[1] + 0.4, stops[1] + 1.2)])
+        tail_lift = tails[1]["leftA"] - tails[0]["leftA"]
         check(tail_lift >= 10.0,
-              f"CUE FX left the stopped deck's tail in the phones by {tail_lift:+.1f} dB")
+              f"CUE FX left the stopped deck's tail in the phones by {tail_lift:+.1f} dB "
+              f"({tails[0]['leftA']:.1f} -> {tails[1]['leftA']:.1f})")
+    else:
+        check(False, f"CUE FX: the recording shows {len(stops)} stops, not two")
 
     print(f"\nwindows checked: {len(WINDOWS)}")
     print("PASS: the cue path behaves as the checklist says" if not failures

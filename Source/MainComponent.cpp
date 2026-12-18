@@ -2942,7 +2942,12 @@ void MainComponent::runAudioDeviceProof()
         juce::Thread::sleep (250);
     }
 
+    // Reopening the device resets the engine, so the count starts again from zero.
+    // What has to be shown is that it keeps climbing afterwards, which is the thing
+    // that would fail if the selector left the app silent.
     const juce::int64 samplesAfter = engine.getRenderedSamples();
+    juce::Thread::sleep (300);
+    const juce::int64 samplesLater = engine.getRenderedSamples();
 
     auto* reopened = deviceManager.getCurrentAudioDevice();
 
@@ -2954,6 +2959,7 @@ void MainComponent::runAudioDeviceProof()
                            + ", \"status\": \"" + deviceDescription + "\""
                            + ", \"samplesBefore\": " + juce::String (samplesBefore)
                            + ", \"samplesAfter\": " + juce::String (samplesAfter)
+                           + ", \"samplesLater\": " + juce::String (samplesLater)
                            + "}";
 }
 

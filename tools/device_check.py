@@ -38,7 +38,9 @@ def main(path):
     else:
         offered = [name for name in (device.get("offered") or "").split("|") if name]
         named = device.get("namedDevice") or ""
-        grew = (device.get("samplesAfter") or 0) - (device.get("samplesBefore") or 0)
+        # Reopening the device resets the engine's counter, so the growth that matters
+        # is the growth after the reopen, not across it.
+        grew = (device.get("samplesLater") or 0) - (device.get("samplesAfter") or 0)
 
         if len(offered) < 2:
             failures.append("the selector offers %s" % offered)

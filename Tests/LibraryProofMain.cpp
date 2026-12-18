@@ -236,6 +236,7 @@ private:
         makeCrate,
         fillCrate,
         filterByKey,
+        searchBox,
         watchAdd,
         watchQuiet,
         watchRemove,
@@ -681,6 +682,44 @@ private:
 
                 if (auto* box = dynamic_cast<juce::ComboBox*> (findDeep (*library, "filter-bpm")))
                     box->setSelectedId (1, juce::sendNotificationSync);
+
+                advance (Step::searchBox);
+                return;
+            }
+
+            case Step::searchBox:
+            {
+                // The search box, typed into the way a person types: the list has to
+                // narrow to the rows whose title carries the word, and to fewer rows
+                // than the whole library, or the box did nothing.
+                const int before = library->getNumVisibleRows();
+                const juce::String term = "deep";
+
+                library->setSearchText (term);
+
+                const int after = library->getNumVisibleRows();
+                juce::StringArray shown;
+                bool allMatch = after > 0;
+
+                for (int i = 0; i < after; ++i)
+                {
+                    const auto entry = library->getVisibleEntry (i);
+                    shown.add (entry.title);
+
+                    if (! entry.title.containsIgnoreCase (term))
+                        allMatch = false;
+                }
+
+                add ("search/narrows-the-list", allMatch && after < before,
+                     "'" + term + "': " + juce::String (before) + " rows to "
+                         + juce::String (after) + " - " + shown.joinIntoString (" | "));
+
+                capture ("09-library-search-1440x900.png");
+
+                library->setSearchText ({});
+                add ("search/clearing-restores-the-list", library->getNumVisibleRows() == before,
+                     juce::String (library->getNumVisibleRows()) + " rows after clearing, "
+                         + juce::String (before) + " before");
 
                 advance (Step::watchAdd);
                 return;

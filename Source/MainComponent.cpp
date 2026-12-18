@@ -2821,6 +2821,9 @@ void MainComponent::proofDeckStep (int step)
         // The stop both echo cases press at twelve seconds: the tail is what proves
         // either effect, and it only exists once the transport is off.
         case 20: deckA->clickPlay(); break;
+        // The loop released by the same button that set it: the case presses this
+        // twelve seconds in, and the recording has to stop repeating.
+        case 21: deckA->clickLoop(); break;
         default: break;
     }
 }

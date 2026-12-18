@@ -171,6 +171,20 @@ def main():
             if best < 0.5:
                 failures.append(f"case 5: LOOP did not repeat at 4 beats ({best:+.2f})")
 
+            # The same button pressed again has to release the loop: after twelve
+            # seconds the material plays straight on, so the periodicity is gone.
+            released, released_at, t = -1.0, 13.5, 13.5
+            while t + 1.5 + period <= 17.0:
+                r = correlation_at(audio, t, 1.5, period)
+                if r > released:
+                    released, released_at = r, t
+                t += 0.5
+            print(f"  measured: after the second press the correlation at the loop period "
+                  f"is {released:+.2f} at {released_at:.1f} s")
+            if released >= 0.3:
+                failures.append(f"case 5: the loop kept repeating after the release "
+                                f"({released:+.2f})")
+
         elif index == 6:
             rate = None
             for row in reversed(rows):

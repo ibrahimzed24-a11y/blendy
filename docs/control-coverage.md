@@ -1,0 +1,87 @@
+# Blendy: where each row of the control checklist is proved
+
+One row per control from `Blendy - Control Checklist.md`, with the pass that presses
+it and the check that measures the result. A row is listed here only when the press
+goes through the control itself; setup that the proof does (a seek, a mode chosen in
+a dropdown, a track loaded before a case starts) is named where it matters.
+
+Artifacts are the ones each CI run uploads: `blendy-proofs` for the check output,
+`blendy-captures`, `blendy-library-captures` and `blendy-late-captures` for the stills.
+
+## Decks (A and B)
+
+| Control | Pressed by | Measured by |
+|---|---|---|
+| LOAD | `--loadtap`: both decks ejected, then the deck's own LOAD button | `loadtap-check.out`: the deck holds the file the picker returned, with tempo, key and length, and the other deck is untouched. The macOS dialog itself is not driven. |
+| Library row double-click / A / B | library proof, the row's own A button | `library-proof.json` `load/row-to-deck` |
+| PLAY / PAUSE | deck case 20, from a stopped deck with nothing forcing the transport | `deck.out` case 20: silent before, sounding while playing, silent after the second press |
+| SYNC | deck case 6 | `deck.out` case 6: deck A's rate becomes the ratio of the two tempos |
+| PFL | cue proof, PFL on deck A | `cue.out`: the cue bus carries deck A and not deck B |
+| Cue pads 1-8 | `--cuepadsproof`, all eight pads, set then recalled | `cuepads-check.out`: each pad set at the playhead and took it back there |
+| LOOP on/off | deck case 5: engaged at six seconds, pressed again at twelve | `deck.out` case 5: the recording repeats at four beats, then stops repeating after the second press |
+| LOOP 1 / 2 / 4 / 8 | deck cases 11, 12, 13, 5 | `deck.out`: the period of the recording equals the chosen length at the track tempo |
+| GAIN | deck case 0 | `deck.out` case 0: level moves by the amount the readout shows |
+| LOW / MID / HIGH | deck cases 1, 2, 3 | `deck.out`: that band falls and the others do not |
+| FILTER | deck case 4 | `deck.out` case 4: the top falls while the low stays |
+| LEVEL meter | `--liveproof`, deck A playing | `live-check.out` peaks plus the stills: the meter is lit while the deck sounds |
+| Jog / waveform click and drag | deck case 8 | `deck.out` case 8: the playhead lands where the click was |
+| Zoom | deck case 9 | `deck.out` case 9: the window becomes 30 s |
+| EJECT | deck case 17 | `deck.out` case 17: the deck holds nothing, is stopped and is silent |
+
+## Transition rack
+
+| Control | Pressed by | Measured by |
+|---|---|---|
+| TRANSITION | mode proof and `--liveproof`, the transition button | `mode.out` per mode; `live-check.out` for the state line |
+| Length 4 / 8 / 16 | mode proof at two lengths, the queue and the live pass at eight | `mode.out`: the crossfade duration follows the length |
+| Mode: FILTER WASH / ECHO OUT / TAPE DROP / BASS SWAP / CLUB TENSION | mode proof, one case per mode | `mode.out`: each mode's own signature in the recording |
+| CUE MIX | cue proof | `cue.out`: cue-only material appears in the master |
+| PHONES level | cue proof | `cue.out`: the cue bus moves, the master does not |
+| SPLIT | cue proof | `cue.out`: measured separation between the two outputs |
+| Crossfader | deck case 7 | `deck.out` case 7: A falls and B rises across the travel |
+| Transition state line | `--liveproof`, the transition button | `live-check.out`: READY, ARMED, RUNNING and TAIL in order, with the strip saying RUNNING and TAIL; four stills |
+
+## Bottom panel
+
+| Control | Pressed by | Measured by |
+|---|---|---|
+| LIBRARY / QUEUE / FX tabs | capture passes per tab | `capture-library-1440x900.png`, `capture-1440x900.png`, `guide-*.png` |
+| IMPORT FOLDER | library proof | `library-proof.json` `library/import`, plus `capture/01-...` |
+| Search box | library proof, typed into the search box | `library-proof.json` `search/narrows-the-list`, `search/clearing-restores-the-list` |
+| Sort (column + ASC/DESC) | library proof, the BPM chip and the direction chip | `order/bpm-ascending`, `order/bpm-descending` |
+| BPM / key filter bands | library proof, the two combos | `filter/key-matches-every-row`, `filter/bpm-band` and the strip lines |
+| Crate + / - | library proof, the crate button and the row buttons | `crate/*` |
+| Crate buttons (saved crates) | library proof | `crate/view-shows-crate`, `crate/chip-shows-count` |
+| Queue START / STOP | deck case 14 and the queue evidence | `deck.out` case 14: the queue runs, the rack fires, deck B takes over |
+| Queue bars 4 / 8 / 16 | queue evidence, the bars buttons | planned starts at 22.256, 20.321 and 16.45 s for 4, 8 and 16 |
+| Queue row click | queue capture | `capture-1440x900.png` with the queue running |
+| CUE FX | cue proof, the CUE FX button | `cue.out`: the cue bus keeps sounding after the deck stops, the master does not |
+
+## Top bar
+
+| Control | Pressed by | Measured by |
+|---|---|---|
+| RECORD | deck case 15, the RECORD button | `deck.out` case 15: the file exists, is not silent, and matches the time it ran |
+| MIDI LEARN | `--midicheck` | `midi-check.out`: an unbound CC learned onto the chosen control, the button disarmed itself, the fader travelled |
+| MIDI target box | capture pass | `guide-midi.png` |
+| TAP TEMPO | `--loadtap`, five presses on the TAP button | `loadtap-check.out`: the tempo matches the intervals the app's handler saw, and reaches the readout, the echo override and the delay |
+| Master BPM readout | any still | the number in the top right of every capture |
+
+## Audio status and device selection
+
+| Control | Pressed by | Measured by |
+|---|---|---|
+| Output device selector | `--deviceproof`, the selector itself | `device-check.out`: the list, the open device, and the engine still rendering across the reopen |
+| Audio status line | `--deviceproof` and `--nodeviceproof` | both states: device name, rate and buffer; and the refusal line with the box reading NO OUTPUT DEVICE |
+| Play with no device | `--nodeviceproof`, PLAY on deck A | `nodevice-check.out`: the refusal names the deck, the deck stays stopped, nothing renders |
+
+## What no pass can show
+
+- The macOS file dialog opening: LOAD is proved from the press onward, with the
+  picker stood in for.
+- A real controller: the map is proved against the messages a DDJ-REV1 sends, not
+  against the hardware, and there is no light feedback.
+- Two physical outputs: the device proof reopens one device and shows the engine
+  keeps rendering; it cannot switch between two interfaces on a runner with one.
+- How any of it sounds: every level in this document is measured from the app's own
+  recording, and nobody has listened to it.

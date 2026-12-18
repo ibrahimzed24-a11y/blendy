@@ -337,6 +337,19 @@ jobs:
           python3 tools/device_check.py device.out | tee device-check.out
           grep -q '^PASS' device-check.out
 
+      - name: The state line and the deck meters, photographed as a transition runs
+        continue-on-error: true
+        run: |
+          # Deck A started with its own PLAY button and ECHO OUT chosen, because its
+          # tail is the one that lasts long enough to be caught. One still per state.
+          rm -rf "$HOME/Music/Blendy"
+          "$APP/Contents/MacOS/Blendy" --liveproof 20 --library soak-music \
+            soak-music/synthetic-a.wav soak-music/synthetic-b.wav > live.out 2>&1 || true
+          tail -c 3000 live.out
+          sips -g pixelWidth -g pixelHeight live-idle.png live-armed.png live-running.png live-tail.png || true
+          python3 tools/live_check.py live.out | tee live-check.out
+          grep -q '^PASS' live-check.out
+
       - name: The eight cue pads, set and recalled
         continue-on-error: true
         run: |
@@ -391,6 +404,10 @@ jobs:
             loadtap-deck.png
             loadtap-fx.png
             nodevice.png
+            live-idle.png
+            live-armed.png
+            live-running.png
+            live-tail.png
           if-no-files-found: warn
 
       - name: No measurement may fail
@@ -419,6 +436,9 @@ jobs:
           fi
           if grep -q '^FAIL' cuepads-check.out; then
             echo "a cue pad measurement failed"; failed=1
+          fi
+          if grep -q '^FAIL' live-check.out; then
+            echo "the state line or meter measurement failed"; failed=1
           fi
           exit $failed
 
@@ -518,6 +538,8 @@ jobs:
             nodevice-check.out
             cuepads.out
             cuepads-check.out
+            live.out
+            live-check.out
             deckproof/*.json
             deckproof/*.wav
             modeproof/*.json

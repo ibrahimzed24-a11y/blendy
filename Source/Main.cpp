@@ -26,6 +26,7 @@ struct LaunchOptions
     int loadTapSeconds = 0;   // LOAD and TAP TEMPO, each through its own control
     int noDeviceProofSeconds = 0;   // PLAY with no output device open
     int cuePadProofSeconds = 0;     // the eight cue pads, one press each way
+    int liveProofSeconds = 0;       // IDLE, ARMED, RUNNING and TAIL stills
     int modeCase = -1;   // one case on its own, in its own recording
     int deckCase = -1;   // one deck control on its own, in its own recording
     bool midiCheck = false;   // print the MIDI map and quit
@@ -74,6 +75,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--modecase" && i + 1 < tokens.size())
         {
             options.modeCase = tokens[++i].getIntValue();
+        }
+        else if (token == "--liveproof" && i + 1 < tokens.size())
+        {
+            options.liveProofSeconds = tokens[++i].getIntValue();
         }
         else if (token == "--cuepadsproof" && i + 1 < tokens.size())
         {
@@ -152,7 +157,7 @@ public:
             || options.cueProofSeconds > 0 || options.modeProofSeconds > 0
             || options.deckCase >= 0 || options.modeCase >= 0 || options.deviceProofSeconds > 0
             || options.loadTapSeconds > 0 || options.noDeviceProofSeconds > 0
-            || options.cuePadProofSeconds > 0)
+            || options.cuePadProofSeconds > 0 || options.liveProofSeconds > 0)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -171,6 +176,8 @@ public:
                 deviceProof = std::make_unique<DeviceProofRunner> (*this, *captureComponent, options.deviceProofSeconds);
             else if (options.cueProofSeconds > 0)
                 cueProof = std::make_unique<CueProofRunner> (*this, *captureComponent, options.cueProofSeconds);
+            else if (options.liveProofSeconds > 0)
+                liveProof = std::make_unique<LiveProofRunner> (*this, *captureComponent, options.liveProofSeconds);
             else if (options.cuePadProofSeconds > 0)
                 cuePadProof = std::make_unique<CuePadProofRunner> (*this, *captureComponent);
             else if (options.noDeviceProofSeconds > 0)
@@ -201,6 +208,7 @@ public:
         loadTapProof = nullptr;
         noDeviceProof = nullptr;
         cuePadProof = nullptr;
+        liveProof = nullptr;
         soak = nullptr;
         capture = nullptr;
         captureComponent = nullptr;
@@ -737,6 +745,142 @@ public:
     };
 
     /**
+        The state line and the meters, photographed as a transition proceeds.
+
+        Deck A is started with its own PLAY button and ECHO OUT is chosen, because its
+        tail is the one that lasts long enough to be caught. One still at each state:
+        READY, ARMED, RUNNING and TAIL, with the transition state and the deck's own
+        peak printed beside each, so a still that shows an empty meter can be told
+        from one taken while the deck had gone quiet.
+    */
+    class LiveProofRunner final : private juce::Timer
+    {
+    public:
+        LiveProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, int secondsToUse)
+            : owner (ownerToUse), component (componentToUse), seconds (secondsToUse)
+        {
+            startTimer (250);
+        }
+
+        ~LiveProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            ++tick;
+
+            if (! started)
+            {
+                if (component.deckTrackName (0).isEmpty() || component.deckTrackName (1).isEmpty())
+                {
+                    if (tick > 120)
+                    {
+                        std::printf ("{\"liveFailed\": \"the decks never loaded\"}\n");
+                        finish();
+                    }
+                    return;
+                }
+
+                component.proofSetMode (1);        // ECHO OUT: the tail that can be caught
+                component.proofPressPlay (0);      // deck A playing, so the meters move
+                started = true;
+                wait = 10;                         // two and a half seconds of playback
+                return;
+            }
+
+            if (wait > 0)
+            {
+                --wait;
+                return;
+            }
+
+            const int state = component.proofTransitionState();
+
+            switch (phase)
+            {
+                case 0:
+                    shoot ("live-idle.png");
+                    component.proofClickTransition();
+                    std::printf ("{\"livePress\": \"TRANSITION\"}\n");
+                    phase = 1;
+                    break;
+
+                case 1:
+                    if (state == 1)
+                    {
+                        shoot ("live-armed.png");
+                        phase = 2;
+                    }
+                    else if (state != 0)
+                    {
+                        phase = 2;                 // missed the armed window; the check says so
+                    }
+                    break;
+
+                case 2:
+                    if (state == 2)
+                    {
+                        shoot ("live-running.png");
+                        phase = 3;
+                    }
+                    break;
+
+                case 3:
+                    if (state == 3)
+                    {
+                        shoot ("live-tail.png");
+                        finish();
+                    }
+                    break;
+
+                default:
+                    break;
+            }
+
+            if (tick > seconds * 4)
+            {
+                std::printf ("{\"liveTimeout\": {\"state\": %d}}\n", state);
+                finish();
+            }
+        }
+
+        void shoot (const juce::String& name)
+        {
+            std::printf ("%s\n", component.proofLiveState().toRawUTF8());
+
+            const auto file = juce::File::getCurrentWorkingDirectory().getChildFile (name);
+            const auto image = component.createComponentSnapshot (component.getLocalBounds(), true);
+            file.deleteFile();
+
+            if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
+            {
+                juce::PNGImageFormat png;
+                png.writeImageToStream (image, *stream);
+                std::printf ("{\"capture\": \"%s\", \"width\": %d, \"height\": %d}\n",
+                             name.toRawUTF8(), image.getWidth(), image.getHeight());
+            }
+
+            std::fflush (stdout);
+        }
+
+        void finish()
+        {
+            std::printf ("{\"liveProofDone\": true, \"ticks\": %d}\n", tick);
+            std::fflush (stdout);
+            stopTimer();
+            owner.systemRequestedQuit();
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        int seconds = 20;
+        int tick = 0;
+        int phase = 0;
+        int wait = 0;
+        bool started = false;
+    };
+
+    /**
         The eight cue pads, one after another on deck A.
 
         The playhead is placed by the proof - the pad is the control under test - and
@@ -1191,6 +1335,7 @@ private:
     std::unique_ptr<LoadTapProofRunner> loadTapProof;
     std::unique_ptr<NoDeviceProofRunner> noDeviceProof;
     std::unique_ptr<CuePadProofRunner> cuePadProof;
+    std::unique_ptr<LiveProofRunner> liveProof;
     std::unique_ptr<CaptureRunner> capture;
 };
 

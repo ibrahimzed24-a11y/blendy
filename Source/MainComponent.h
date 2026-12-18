@@ -169,6 +169,12 @@ public:
     void proofStopDeckA();
     void proofPressCuePad (int pad);
     juce::String proofCuePadState (int pad, bool afterRecall) const;
+
+    /** A transition driven from the button, for the stills of IDLE, ARMED, RUNNING and
+        TAIL and for the deck meters while the deck is actually playing. */
+    void proofPressPlay (int deckIndex);
+    int proofTransitionState() const { return static_cast<int> (engine.getTransitionState()); }
+    juce::String proofLiveState() const;
     juce::String midiMapJson() const;
     void proofClickDisplayButton() { displayButton.triggerClick(); }
     void proofClickDisplayCloseButton();
@@ -251,6 +257,11 @@ private:
     // status line and the play gate all read the same state.
     void openAudioDevice (const juce::String& preferredName);
     void refreshAudioDevices();
+
+    /** The selector says no device when nothing is open. A device name left sitting
+        in the box while no output is running is a small lie, and the box is read
+        before the status line. */
+    void showNoDeviceInSelector();
 
     void showDisplaySettings();
     bool isDisplayPanelOpen() const;

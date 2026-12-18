@@ -59,8 +59,15 @@ def main(path):
             failures.append("the engine kept rendering with no device (%s to %s samples)"
                             % (state.get("samplesBefore"), state.get("samplesAfter")))
 
-        print("no device: status %r, deck A %s playing, %s samples rendered"
+        # The box is read before the status line, so it has to say there is no device
+        # rather than keeping the name of the one that used to be open.
+        selector = state.get("selector", "")
+        if "NO OUTPUT DEVICE" not in selector:
+            failures.append("the device box still names a device with none open: %r" % selector)
+
+        print("no device: status %r, box %r, deck A %s playing, %s samples rendered"
               % (state.get("status", ""),
+                 selector,
                  "kept" if state.get("deckAPlaying") else "not",
                  (state.get("samplesAfter") or 0) - (state.get("samplesBefore") or 0)))
 

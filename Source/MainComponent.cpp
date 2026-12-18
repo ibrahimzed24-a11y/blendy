@@ -3049,6 +3049,29 @@ juce::String MainComponent::proofLoadState() const
          + ", \"status\": \"" + statusLabel.getText() + "\"}}";
 }
 
+void MainComponent::proofPressPlay (int deckIndex)
+{
+    (deckIndex == 0 ? *deckA : *deckB).clickPlay();
+}
+
+juce::String MainComponent::proofLiveState() const
+{
+    const auto state = engine.getTransitionState();
+    const char* name = state == MixEngine::TransitionState::idle ? "IDLE"
+                     : (state == MixEngine::TransitionState::armed ? "ARMED"
+                     : (state == MixEngine::TransitionState::running ? "RUNNING" : "TAIL"));
+
+    return juce::String ("{\"live\": {\"state\": \"") + name
+         + "\", \"stateIndex\": " + juce::String (static_cast<int> (state))
+         + ", \"progress\": " + juce::String (engine.getTransitionProgress(), 3)
+         + ", \"deckAPeak\": " + juce::String (engine.deck (0).getPeakLevel(), 4)
+         + ", \"deckBPeak\": " + juce::String (engine.deck (1).getPeakLevel(), 4)
+         + ", \"deckAPlaying\": " + (engine.deck (0).isPlaying() ? "true" : "false")
+         + ", \"deckBPlaying\": " + (engine.deck (1).isPlaying() ? "true" : "false")
+         + ", \"mode\": \"" + modeBox.getText() + "\""
+         + ", \"status\": \"" + statusLabel.getText() + "\"}}";
+}
+
 void MainComponent::proofPlacePlayhead (double seconds)
 {
     // Setup, not a control: the pad is what this proof measures, and a playhead placed
@@ -3106,6 +3129,7 @@ void MainComponent::runNoDeviceProof()
     deviceDescription = {};
     deviceFormat = {};
     setStatus ("NO AUDIO OUTPUT: the system reports no output device", true);
+    refreshAudioDevices();
 
     const bool noDevice = deviceManager.getCurrentAudioDevice() == nullptr;
     const juce::int64 samplesBefore = engine.getRenderedSamples();
@@ -3124,6 +3148,7 @@ void MainComponent::runNoDeviceProof()
                         + ", \"status\": \"" + statusLabel.getText() + "\""
                         + ", \"deckAPlaying\": " + juce::String (engine.deck (0).isPlaying() ? "true" : "false")
                         + ", \"deckAHasTrack\": " + juce::String (engine.deck (0).hasTrack() ? "true" : "false")
+                        + ", \"selector\": \"" + audioDeviceBox.getText() + "\""
                         + ", \"samplesBefore\": " + juce::String (samplesBefore)
                         + ", \"samplesAfter\": " + juce::String (samplesAfter)
                         + "}";
@@ -3302,6 +3327,13 @@ void MainComponent::openAudioDevice (const juce::String& preferredName)
     setStatus (deviceDescription);
 }
 
+void MainComponent::showNoDeviceInSelector()
+{
+    audioDeviceBox.setSelectedId (0, juce::dontSendNotification);
+    audioDeviceBox.setText ("NO OUTPUT DEVICE", juce::dontSendNotification);
+    audioDeviceBox.setColour (juce::ComboBox::textColourId, colour::stateError);
+}
+
 void MainComponent::refreshAudioDevices()
 {
     audioDeviceBox.clear (juce::dontSendNotification);
@@ -3309,6 +3341,16 @@ void MainComponent::refreshAudioDevices()
 
     auto* current = deviceManager.getCurrentAudioDevice();
     const auto currentName = current != nullptr ? current->getName() : juce::String();
+
+    // Nothing is open, so nothing is selected: the box says so rather than naming a
+    // device the app is not running.
+    if (current == nullptr)
+    {
+        showNoDeviceInSelector();
+        return;
+    }
+
+    audioDeviceBox.setColour (juce::ComboBox::textColourId, colour::textSecondary);
 
     int id = 2;
     int selected = 1;

@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Check the transition state line and the deck meters.
+
+Run against the output of `Blendy --liveproof N`. Deck A is started with its own PLAY
+button, ECHO OUT is chosen, and a still is taken at each state the transition passes
+through: READY, ARMED, RUNNING and TAIL. The state and the deck's own peak are printed
+beside each still, so a still with an empty meter can be told from one taken while the
+deck had gone quiet. The stills themselves are looked at by eye as well.
+"""
+
+import json
+import os
+import sys
+
+ORDER = ["IDLE", "ARMED", "RUNNING", "TAIL"]
+FILES = {
+    "IDLE": "live-idle.png",
+    "ARMED": "live-armed.png",
+    "RUNNING": "live-running.png",
+    "TAIL": "live-tail.png",
+}
+
+
+def main(path):
+    states = []
+    failures = []
+
+    with open(path, "r", errors="replace") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                parsed = json.loads(line)
+            except ValueError:
+                continue
+            if "live" in parsed:
+                states.append(parsed["live"])
+
+    if not states:
+        print("FAIL no state line in %s" % path)
+        return 1
+
+    seen = [state.get("state") for state in states]
+    print("states seen, in order: %s" % ", ".join(seen))
+
+    for wanted in ORDER:
+        if wanted not in seen:
+            failures.append("the stills never caught %s" % wanted)
+
+    # The order matters: a state line that jumps from READY to TAIL would be showing
+    # the wrong thing at the wrong time even if every name appeared once.
+    indices = [ORDER.index(name) for name in seen if name in ORDER]
+    if indices != sorted(indices):
+        failures.append("the states came out of order: %s" % seen)
+
+    for name, filename in FILES.items():
+        if not os.path.exists(filename) or os.path.getsize(filename) < 10000:
+            failures.append("%s is missing or too small to be a still" % filename)
+
+    # The meter row needs a deck that is actually sounding. Two of the four stills are
+    # enough: the tail is taken after the outgoing deck has stopped.
+    loud = [state for state in states if (state.get("deckAPeak") or 0.0) > 0.01]
+    if len(loud) < 2:
+        failures.append("deck A's meter never moved (peaks %s)"
+                        % [state.get("deckAPeak") for state in states])
+
+    for state in states:
+        print("%-8s deck A peak %-7s deck B peak %-7s progress %-6s status %r"
+              % (state.get("state"), state.get("deckAPeak"), state.get("deckBPeak"),
+                 state.get("progress"), state.get("status")))
+
+    if failures:
+        for failure in failures:
+            print("FAIL %s" % failure)
+        return 1
+
+    print("PASS the state line shows READY, ARMED, RUNNING and TAIL in order, with the "
+          "deck meter moving while it plays")
+    return 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2:
+        print("usage: live_check.py <live.out>")
+        raise SystemExit(2)
+
+    raise SystemExit(main(sys.argv[1]))

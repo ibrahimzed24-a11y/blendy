@@ -161,6 +161,14 @@ public:
         saw so the readout can be checked against the taps that made it. */
     void proofPressTap();
     juce::String proofTapState() const;
+
+    /** The eight cue pads on deck A, pressed in turn: set at the playhead, move the
+        playhead away, press again, and the playhead has to come back to the cue.
+        The playhead is placed by the proof; the pads are the controls under test. */
+    void proofPlacePlayhead (double seconds);
+    void proofStopDeckA();
+    void proofPressCuePad (int pad);
+    juce::String proofCuePadState (int pad, bool afterRecall) const;
     juce::String midiMapJson() const;
     void proofClickDisplayButton() { displayButton.triggerClick(); }
     void proofClickDisplayCloseButton();

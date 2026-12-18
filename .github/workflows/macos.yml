@@ -305,7 +305,7 @@ jobs:
           # Flat noise for the tone controls: the synthetic tracks have almost
           # nothing at 1 kHz or 8 kHz, so an EQ cut there would measure the material.
           python3 tools/make_noise.py deckproof/noise.wav
-          for n in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19; do
+          for n in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
             rm -rf "$HOME/Music/Blendy"
             if [ "$n" -le 4 ]; then
               first="deckproof/noise.wav"
@@ -339,6 +339,20 @@ jobs:
           tail -c 2000 device.out
           python3 tools/device_check.py device.out | tee device-check.out
           grep -q '^PASS' device-check.out
+
+      - name: The eight cue pads, set and recalled
+        continue-on-error: true
+        run: |
+          # The playhead is placed by the proof; the pads are the controls under test.
+          # Cue data is wiped first, so every pad starts unset and the first press of
+          # each pair sets a cue rather than jumping to one.
+          rm -rf "$HOME/Music/Blendy"
+          find "$HOME/Library" -path '*Blendy*' -type f -name 'cues.json' -delete 2>/dev/null || true
+          "$APP/Contents/MacOS/Blendy" --cuepadsproof 30 --library soak-music \
+            soak-music/synthetic-a.wav soak-music/synthetic-b.wav > cuepads.out 2>&1 || true
+          tail -c 3000 cuepads.out
+          python3 tools/cuepads_check.py cuepads.out | tee cuepads-check.out
+          grep -q '^PASS' cuepads-check.out
 
       - name: PLAY with no output device
         continue-on-error: true
@@ -394,6 +408,9 @@ jobs:
           fi
           if grep -q '^FAIL' nodevice-check.out; then
             echo "the no-device refusal measurement failed"; failed=1
+          fi
+          if grep -q '^FAIL' cuepads-check.out; then
+            echo "a cue pad measurement failed"; failed=1
           fi
           exit $failed
 
@@ -491,6 +508,8 @@ jobs:
             loadtap-check.out
             nodevice.out
             nodevice-check.out
+            cuepads.out
+            cuepads-check.out
             deckproof/*.json
             deckproof/*.wav
             modeproof/*.json

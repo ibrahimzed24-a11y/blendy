@@ -35,6 +35,7 @@ CASES = [
     "EJECT",
     "ECHO tail",
     "DECK FX tail",
+    "PLAY / PAUSE",
 ]
 
 # The app's own crossovers: a low shelf at 200 Hz, a peak at 1 kHz, a high shelf at
@@ -221,6 +222,23 @@ def main():
                   f"at {best_at:.1f} s (period {period:.2f} s)")
             if best < 0.5:
                 failures.append(f"case {index}: the {beats}-beat loop did not repeat ({best:+.2f})")
+
+        elif index == 20:
+            # The deck starts stopped: nothing in this case presses PLAY before six
+            # seconds, so the silence before the press is the deck's own state rather
+            # than a control that failed. The press at six has to start it and the
+            # press at twelve has to stop it again.
+            before = audio.rms(2.5, 4.5)
+            playing = audio.rms(8.0, 11.0)
+            after = audio.rms(13.5, 17.0)
+            print(f"  measured: {before:6.1f} dB before the press, {playing:6.1f} dB while "
+                  f"playing, {after:6.1f} dB after the second press")
+            if before > -50.0:
+                failures.append(f"case 20: the deck was already sounding before PLAY ({before:6.1f} dB)")
+            if playing < -50.0:
+                failures.append(f"case 20: PLAY did not start the deck ({playing:6.1f} dB)")
+            if after > -50.0:
+                failures.append(f"case 20: the second press did not pause the deck ({after:6.1f} dB)")
 
         elif index == 16:
             # Pressed twice: the first press sets a cue at the playhead, the second has

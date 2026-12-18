@@ -2749,6 +2749,17 @@ void MainComponent::proofDeckSetup (int step)
 
     engine.deck (0).seekSeconds (0.0);
 
+    // The PLAY case is the one case that starts stopped: if the setup pressed the
+    // button, the press at six seconds would pause a running deck instead of starting
+    // it, and the case would measure the opposite of what it asked for.
+    if (deckCaseIndex == 20)
+    {
+        engine.deck (0).setPlaying (false);
+        deckA->setPlayingState (false);
+        engine.deck (0).seekSeconds (0.0);
+        return;
+    }
+
     // Press the button, then make sure the transport actually started. A click on a
     // button whose lit state disagrees with the engine toggles it off, and the case
     // then measures a silent deck: that is how the crossfader and jog cases failed.
@@ -3034,6 +3045,32 @@ juce::String MainComponent::proofLoadState() const
          + ", \"deckB\": " + describe (1)
          + ", \"loadsA\": " + juce::String (loadsA)
          + ", \"loadsB\": " + juce::String (loadsB)
+         + ", \"status\": \"" + statusLabel.getText() + "\"}}";
+}
+
+void MainComponent::proofPlacePlayhead (double seconds)
+{
+    // Setup, not a control: the pad is what this proof measures, and a playhead placed
+    // by the proof is a playhead in a known place.
+    engine.deck (0).seekSeconds (seconds);
+}
+
+void MainComponent::proofStopDeckA()
+{
+    engine.deck (0).setPlaying (false);
+    deckA->setPlayingState (false);
+}
+
+void MainComponent::proofPressCuePad (int pad)
+{
+    deckA->clickCue (pad);
+}
+
+juce::String MainComponent::proofCuePadState (int pad, bool afterRecall) const
+{
+    return juce::String ("{\"cuePad\": {\"pad\": ") + juce::String (pad + 1)
+         + ", \"phase\": \"" + (afterRecall ? "recall" : "set") + "\""
+         + ", \"pos\": " + juce::String (engine.deck (0).getPositionSeconds(), 4)
          + ", \"status\": \"" + statusLabel.getText() + "\"}}";
 }
 

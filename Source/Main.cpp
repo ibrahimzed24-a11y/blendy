@@ -25,6 +25,7 @@ struct LaunchOptions
     int deviceProofSeconds = 0;
     int loadTapSeconds = 0;   // LOAD and TAP TEMPO, each through its own control
     int noDeviceProofSeconds = 0;   // PLAY with no output device open
+    int cuePadProofSeconds = 0;     // the eight cue pads, one press each way
     int modeCase = -1;   // one case on its own, in its own recording
     int deckCase = -1;   // one deck control on its own, in its own recording
     bool midiCheck = false;   // print the MIDI map and quit
@@ -73,6 +74,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--modecase" && i + 1 < tokens.size())
         {
             options.modeCase = tokens[++i].getIntValue();
+        }
+        else if (token == "--cuepadsproof" && i + 1 < tokens.size())
+        {
+            options.cuePadProofSeconds = tokens[++i].getIntValue();
         }
         else if (token == "--nodeviceproof" && i + 1 < tokens.size())
         {
@@ -146,7 +151,8 @@ public:
         if (options.captureFile != juce::File() || options.soakMinutes > 0 || options.proofSeconds > 0
             || options.cueProofSeconds > 0 || options.modeProofSeconds > 0
             || options.deckCase >= 0 || options.modeCase >= 0 || options.deviceProofSeconds > 0
-            || options.loadTapSeconds > 0 || options.noDeviceProofSeconds > 0)
+            || options.loadTapSeconds > 0 || options.noDeviceProofSeconds > 0
+            || options.cuePadProofSeconds > 0)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -165,6 +171,8 @@ public:
                 deviceProof = std::make_unique<DeviceProofRunner> (*this, *captureComponent, options.deviceProofSeconds);
             else if (options.cueProofSeconds > 0)
                 cueProof = std::make_unique<CueProofRunner> (*this, *captureComponent, options.cueProofSeconds);
+            else if (options.cuePadProofSeconds > 0)
+                cuePadProof = std::make_unique<CuePadProofRunner> (*this, *captureComponent);
             else if (options.noDeviceProofSeconds > 0)
                 noDeviceProof = std::make_unique<NoDeviceProofRunner> (*this, *captureComponent, options.noDeviceProofSeconds);
             else if (options.loadTapSeconds > 0)
@@ -192,6 +200,7 @@ public:
         proof = nullptr;
         loadTapProof = nullptr;
         noDeviceProof = nullptr;
+        cuePadProof = nullptr;
         soak = nullptr;
         capture = nullptr;
         captureComponent = nullptr;
@@ -269,7 +278,9 @@ public:
 
             // A load that finishes after the setup stops the deck. Hold it running
             // until the press, so the case measures the control and not the race.
-            if (tick >= 2 && tick < 6)
+            // The PLAY case is held stopped on purpose: its silence before the press
+            // is the evidence that the press started the deck.
+            if (caseIndex != 20 && tick >= 2 && tick < 6)
                 component.proofKeepDeckPlaying (caseIndex);
 
             if (tick == 1)
@@ -287,6 +298,13 @@ public:
                 // The second press on the same pad: the cue set at six seconds has to
                 // pull the playhead back to it.
                 component.proofDeckStep (caseIndex);
+                std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", caseIndex, tick);
+            }
+            else if (caseIndex == 20 && tick == 12)
+            {
+                // The second press on the same button: PAUSE. The recording has to go
+                // quiet, or the button only starts decks and never stops them.
+                component.proofDeckStep (20);
                 std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", caseIndex, tick);
             }
             else if ((caseIndex == 18 || caseIndex == 19) && tick == 12)
@@ -719,6 +737,118 @@ public:
     };
 
     /**
+        The eight cue pads, one after another on deck A.
+
+        The playhead is placed by the proof - the pad is the control under test - and
+        the deck is stopped, because a seek while paused still publishes its position
+        and a playhead that is not moving makes the landing exact. For each pad: place
+        the playhead, press the pad to set a cue, move the playhead most of a track
+        away, press the same pad again, and read where the playhead is.
+    */
+    class CuePadProofRunner final : private juce::Timer
+    {
+    public:
+        CuePadProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse)
+            : owner (ownerToUse), component (componentToUse)
+        {
+            startTimer (250);
+        }
+
+        ~CuePadProofRunner() override { stopTimer(); }
+
+    private:
+        static double cuePosition (int pad) { return 2.0 + pad * 2.0; }
+        static constexpr double awayPosition = 21.0;
+
+        void timerCallback() override
+        {
+            ++tick;
+
+            if (! ready)
+            {
+                if (component.deckTrackName (0).isEmpty())
+                {
+                    if (tick > 120)
+                    {
+                        std::printf ("{\"cuePadsFailed\": \"deck A never loaded\"}\n");
+                        finish();
+                    }
+                    return;
+                }
+
+                component.proofStopDeckA();
+                ready = true;
+                wait = 2;
+                return;
+            }
+
+            if (wait > 0)
+            {
+                --wait;
+                return;
+            }
+
+            switch (phase)
+            {
+                case 0:
+                    component.proofPlacePlayhead (cuePosition (pad));
+                    phase = 1;
+                    wait = 2;
+                    break;
+
+                case 1:
+                    component.proofPressCuePad (pad);
+                    std::printf ("{\"cuePress\": {\"pad\": %d, \"phase\": \"set\"}}\n", pad + 1);
+                    phase = 2;
+                    wait = 2;
+                    break;
+
+                case 2:
+                    std::printf ("%s\n", component.proofCuePadState (pad, false).toRawUTF8());
+                    component.proofPlacePlayhead (awayPosition);
+                    phase = 3;
+                    wait = 2;
+                    break;
+
+                case 3:
+                    component.proofPressCuePad (pad);
+                    std::printf ("{\"cuePress\": {\"pad\": %d, \"phase\": \"recall\"}}\n", pad + 1);
+                    phase = 4;
+                    wait = 2;
+                    break;
+
+                case 4:
+                    std::printf ("%s\n", component.proofCuePadState (pad, true).toRawUTF8());
+
+                    if (++pad >= 8)
+                        finish();
+                    else
+                        phase = 0;
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        void finish()
+        {
+            std::printf ("{\"cuePadsDone\": true, \"ticks\": %d}\n", tick);
+            std::fflush (stdout);
+            stopTimer();
+            owner.systemRequestedQuit();
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        int tick = 0;
+        int phase = 0;
+        int wait = 0;
+        int pad = 0;
+        bool ready = false;
+    };
+
+    /**
         PLAY with no output device open.
 
         A runner has a device, so the app is put into the state a machine with no
@@ -1060,6 +1190,7 @@ private:
     std::unique_ptr<DeviceProofRunner> deviceProof;
     std::unique_ptr<LoadTapProofRunner> loadTapProof;
     std::unique_ptr<NoDeviceProofRunner> noDeviceProof;
+    std::unique_ptr<CuePadProofRunner> cuePadProof;
     std::unique_ptr<CaptureRunner> capture;
 };
 

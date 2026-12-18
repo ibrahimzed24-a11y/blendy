@@ -458,6 +458,7 @@ MainComponent::MainComponent()
         button->setClickingTogglesState (true);
         button->setRadioGroupId (7001);
         button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+        button->setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
         addAndMakeVisible (*button);
     }
 

@@ -12,6 +12,11 @@ BlendyLookAndFeel::BlendyLookAndFeel()
     setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     setColour (juce::TextButton::textColourOffId, colour::textSecondary);
     setColour (juce::TextButton::textColourOnId, colour::textInverse);
+    // A toggle that does not set its own "on" colour is outlined in this one, and its
+    // label wears it too. Left at the inherited default the outline and the word were
+    // both the same dark grey as the button, so the selected transition length read as
+    // an empty box: every length button showed its number except the one in force.
+    setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
     setColour (juce::ComboBox::backgroundColourId, colour::surfaceRaised);
     setColour (juce::ComboBox::textColourId, colour::textPrimary);
     setColour (juce::ComboBox::outlineColourId, colour::lineStrong);

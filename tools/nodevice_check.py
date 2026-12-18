@@ -46,6 +46,10 @@ def main(path):
         if "NO AUDIO OUTPUT" not in state.get("status", ""):
             failures.append("the status line does not say there is no output: %r"
                             % state.get("status", ""))
+        # The press has to be refused for the device, not for an empty deck: the line
+        # has to name the deck it would not start.
+        if "CANNOT PLAY" not in state.get("status", ""):
+            failures.append("PLAY was not refused with a reason: %r" % state.get("status", ""))
         if not state.get("deckAHasTrack"):
             failures.append("the deck was empty, so PLAY would have been refused for the "
                             "wrong reason")

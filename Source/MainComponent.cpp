@@ -3109,7 +3109,10 @@ void MainComponent::runNoDeviceProof()
     const bool noDevice = deviceManager.getCurrentAudioDevice() == nullptr;
     const juce::int64 samplesBefore = engine.getRenderedSamples();
 
-    // PLAY pressed the way a hand presses it, with nothing to play through.
+    // PLAY pressed the way a hand presses it, with nothing to play through. The
+    // button is put in its not-playing state first, so the click asks to start rather
+    // than toggling a lit button off and never reaching the gate.
+    deckA->setPlayingState (false);
     deckA->clickPlay();
     juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
 

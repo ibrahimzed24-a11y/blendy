@@ -5,3 +5,4 @@ dist/
 selftest-out/
 *.wav
 *.o
+__pycache__/

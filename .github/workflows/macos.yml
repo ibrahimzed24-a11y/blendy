@@ -97,6 +97,7 @@ jobs:
             modeproof/*.json
             loadtap-deck.png
             loadtap-fx.png
+            nodevice.png
             midi.out
             midi-check.out
 
@@ -339,6 +340,20 @@ jobs:
           python3 tools/device_check.py device.out | tee device-check.out
           grep -q '^PASS' device-check.out
 
+      - name: PLAY with no output device
+        continue-on-error: true
+        run: |
+          # A runner has a device, so the app is put into the state a machine with no
+          # output leaves it in: the device is closed, then PLAY is pressed on the
+          # deck's own button and has to refuse with a reason.
+          rm -rf "$HOME/Music/Blendy"
+          "$APP/Contents/MacOS/Blendy" --nodeviceproof 8 --library soak-music \
+            soak-music/synthetic-a.wav soak-music/synthetic-b.wav > nodevice.out 2>&1 || true
+          tail -c 2000 nodevice.out
+          sips -g pixelWidth -g pixelHeight nodevice.png || true
+          python3 tools/nodevice_check.py nodevice.out | tee nodevice-check.out
+          grep -q '^PASS' nodevice-check.out
+
       - name: LOAD and TAP TEMPO, through their own controls
         continue-on-error: true
         run: |
@@ -376,6 +391,9 @@ jobs:
           fi
           if grep -q '^FAIL' loadtap-check.out; then
             echo "the LOAD or TAP TEMPO measurement failed"; failed=1
+          fi
+          if grep -q '^FAIL' nodevice-check.out; then
+            echo "the no-device refusal measurement failed"; failed=1
           fi
           exit $failed
 
@@ -471,6 +489,8 @@ jobs:
             device-check.out
             loadtap.out
             loadtap-check.out
+            nodevice.out
+            nodevice-check.out
             deckproof/*.json
             deckproof/*.wav
             modeproof/*.json

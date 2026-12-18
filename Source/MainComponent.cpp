@@ -3055,6 +3055,39 @@ juce::String MainComponent::proofTapState() const
          + ", \"status\": \"" + statusLabel.getText() + "\"}}";
 }
 
+void MainComponent::runNoDeviceProof()
+{
+    // A machine with no audio hardware cannot be conjured on a CI runner, so the app
+    // is put into the state such a machine leaves it in: no output device open at
+    // all, and nothing rendering.
+    deviceManager.removeAudioCallback (&sourcePlayer);
+    sourcePlayer.setSource (nullptr);
+    deviceManager.closeAudioDevice();
+
+    deviceOpen = false;
+    deviceDescription = {};
+    deviceFormat = {};
+    setStatus ("NO AUDIO OUTPUT: the system reports no output device", true);
+
+    const bool noDevice = deviceManager.getCurrentAudioDevice() == nullptr;
+    const juce::int64 samplesBefore = engine.getRenderedSamples();
+
+    // PLAY pressed the way a hand presses it, with nothing to play through.
+    deckA->clickPlay();
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+
+    const juce::int64 samplesAfter = engine.getRenderedSamples();
+
+    noDeviceProofJson = "{\"noDevice\": " + juce::String (noDevice ? "true" : "false")
+                        + ", \"deviceOpen\": " + juce::String (deviceOpen ? "true" : "false")
+                        + ", \"status\": \"" + statusLabel.getText() + "\""
+                        + ", \"deckAPlaying\": " + juce::String (engine.deck (0).isPlaying() ? "true" : "false")
+                        + ", \"deckAHasTrack\": " + juce::String (engine.deck (0).hasTrack() ? "true" : "false")
+                        + ", \"samplesBefore\": " + juce::String (samplesBefore)
+                        + ", \"samplesAfter\": " + juce::String (samplesAfter)
+                        + "}";
+}
+
 juce::String MainComponent::midiProbeJson() const
 {
     // A fixed list of messages the DDJ-REV1 sends, fed through the map the app is
@@ -3136,6 +3169,7 @@ juce::String MainComponent::proofState (int combo)
       << ", \"midiProbe\": " << midiProbeJson()
       << ", \"midiLearn\": " << (midiLearnProofJson.isNotEmpty() ? midiLearnProofJson : juce::String ("{}"))
       << ", \"audioDevice\": " << (audioDeviceProofJson.isNotEmpty() ? audioDeviceProofJson : juce::String ("{}"))
+      << ", \"noDevice\": " << (noDeviceProofJson.isNotEmpty() ? noDeviceProofJson : juce::String ("{}"))
       << ", \"midiMap\": " << midiMapJson()
       << ", \"beats\": " << currentTransitionBeats
       << ", \"transition\": " << static_cast<int> (engine.getTransitionState())

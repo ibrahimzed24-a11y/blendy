@@ -142,6 +142,10 @@ public:
     /** The output device selector, exercised through the control itself. */
     void runAudioDeviceProof();
 
+    /** PLAY with no output device open: the app has to refuse and say why rather
+        than doing nothing. Run once by the --nodeviceproof pass. */
+    void runNoDeviceProof();
+
     /** LOAD, pressed on the deck's own button. The macOS file dialog cannot be
         clicked from a headless run, so a run may stand in for the picker itself:
         the button, its handler and the load path are the app's own, and only the
@@ -352,6 +356,7 @@ private:
     juce::String midiLastText;
     juce::String midiLearnProofJson;
     juce::String audioDeviceProofJson;
+    juce::String noDeviceProofJson;
     int midiPollTicks = 0;
     juce::Label midiDevicesLabel;
     juce::Label midiLastLabel;

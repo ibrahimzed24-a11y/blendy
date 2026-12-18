@@ -24,6 +24,7 @@ struct LaunchOptions
     int modeProofSeconds = 0;
     int deviceProofSeconds = 0;
     int loadTapSeconds = 0;   // LOAD and TAP TEMPO, each through its own control
+    int noDeviceProofSeconds = 0;   // PLAY with no output device open
     int modeCase = -1;   // one case on its own, in its own recording
     int deckCase = -1;   // one deck control on its own, in its own recording
     bool midiCheck = false;   // print the MIDI map and quit
@@ -72,6 +73,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--modecase" && i + 1 < tokens.size())
         {
             options.modeCase = tokens[++i].getIntValue();
+        }
+        else if (token == "--nodeviceproof" && i + 1 < tokens.size())
+        {
+            options.noDeviceProofSeconds = tokens[++i].getIntValue();
         }
         else if (token == "--loadtap" && i + 1 < tokens.size())
         {
@@ -141,7 +146,7 @@ public:
         if (options.captureFile != juce::File() || options.soakMinutes > 0 || options.proofSeconds > 0
             || options.cueProofSeconds > 0 || options.modeProofSeconds > 0
             || options.deckCase >= 0 || options.modeCase >= 0 || options.deviceProofSeconds > 0
-            || options.loadTapSeconds > 0)
+            || options.loadTapSeconds > 0 || options.noDeviceProofSeconds > 0)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -160,6 +165,8 @@ public:
                 deviceProof = std::make_unique<DeviceProofRunner> (*this, *captureComponent, options.deviceProofSeconds);
             else if (options.cueProofSeconds > 0)
                 cueProof = std::make_unique<CueProofRunner> (*this, *captureComponent, options.cueProofSeconds);
+            else if (options.noDeviceProofSeconds > 0)
+                noDeviceProof = std::make_unique<NoDeviceProofRunner> (*this, *captureComponent, options.noDeviceProofSeconds);
             else if (options.loadTapSeconds > 0)
                 loadTapProof = std::make_unique<LoadTapProofRunner> (*this, *captureComponent, options.files);
             else if (options.deckCase >= 0)
@@ -184,6 +191,7 @@ public:
     {
         proof = nullptr;
         loadTapProof = nullptr;
+        noDeviceProof = nullptr;
         soak = nullptr;
         capture = nullptr;
         captureComponent = nullptr;
@@ -711,6 +719,65 @@ public:
     };
 
     /**
+        PLAY with no output device open.
+
+        A runner has a device, so the app is put into the state a machine with no
+        output leaves it in: the device is closed, the status line says so, and PLAY
+        is then pressed on the deck's own button. What is measured is the refusal:
+        the line, the deck staying stopped, and the engine rendering nothing. The
+        still is of that line.
+    */
+    class NoDeviceProofRunner final : private juce::Timer
+    {
+    public:
+        NoDeviceProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, int secondsToUse)
+            : owner (ownerToUse), component (componentToUse), seconds (secondsToUse)
+        {
+            startTimer (1000);
+        }
+
+        ~NoDeviceProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            ++tick;
+
+            // The tracks load after the component is built, so the refusal is asked
+            // for once the deck holds one: a PLAY on an empty deck is refused for a
+            // different reason and would prove the wrong line.
+            if (tick == 3)
+                component.runNoDeviceProof();
+
+            if (tick >= seconds)
+            {
+                std::printf ("%s\n", component.proofState (1).toRawUTF8());
+
+                const auto file = juce::File::getCurrentWorkingDirectory().getChildFile ("nodevice.png");
+                const auto image = component.createComponentSnapshot (component.getLocalBounds(), true);
+                file.deleteFile();
+
+                if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
+                {
+                    juce::PNGImageFormat png;
+                    png.writeImageToStream (image, *stream);
+                    std::printf ("{\"capture\": \"nodevice.png\", \"width\": %d, \"height\": %d}\n",
+                                 image.getWidth(), image.getHeight());
+                }
+
+                std::fflush (stdout);
+                stopTimer();
+                owner.systemRequestedQuit();
+            }
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        int seconds = 6;
+        int tick = 0;
+    };
+
+    /**
         LOAD and TAP TEMPO, each driven through its own control.
 
         LOAD opens the macOS file dialog, which a headless run cannot click, so the
@@ -992,6 +1059,7 @@ private:
     std::unique_ptr<DeckCaseRunner> deckProof;
     std::unique_ptr<DeviceProofRunner> deviceProof;
     std::unique_ptr<LoadTapProofRunner> loadTapProof;
+    std::unique_ptr<NoDeviceProofRunner> noDeviceProof;
     std::unique_ptr<CaptureRunner> capture;
 };
 

@@ -45,6 +45,8 @@ public:
     void reset() noexcept;
 
     Deck& deck (int index) noexcept { return decks[static_cast<size_t> (juce::jlimit (0, maxDecks - 1, index))]; }
+    /** The same deck, for a read-only question: what it holds, its tempo, its level. */
+    const Deck& deck (int index) const noexcept { return decks[static_cast<size_t> (juce::jlimit (0, maxDecks - 1, index))]; }
     int getNumActiveDecks() const noexcept { return activeDecks; }
 
     // ---- message thread -------------------------------------------------

@@ -57,6 +57,10 @@ public:
     void clickCue (int pad) { if (juce::isPositiveAndBelow (pad, Deck::numCuePoints)) cuePads[(size_t) pad].triggerClick(); }
     void clickEject() { ejectButton.triggerClick(); }
 
+    /** Presses LOAD the way a mouse does: the button, its handler and the file
+        picker it opens, not a load called behind them. */
+    void clickLoad() { loadButton.triggerClick(); }
+
     /** The loop length buttons, pressed the way a mouse presses them. */
     void clickLoopLength (int beats)
     {

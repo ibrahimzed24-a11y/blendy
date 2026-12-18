@@ -39,6 +39,10 @@ public:
 
     /** The controls pressed the way a mouse presses them, for the proofs. */
     void clickCueFx() { cueFxButton.triggerClick(); }
+    void clickTap() { tapButton.triggerClick(); }
+
+    /** What the tap readout says, so a proof can check the number a person reads. */
+    juce::String tapCaptionText() const { return tapCaption.getText(); }
     void turnEchoMix (double mix) { echoMixKnob.setValue (mix, juce::sendNotificationSync); }
 
     /** The tempo a tap sequence produced, and whether it is in force. */

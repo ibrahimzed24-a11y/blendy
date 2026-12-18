@@ -6,7 +6,9 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <array>
+#include <functional>
 #include <memory>
+#include <vector>
 
 #include "Audio/MixEngine.h"
 #include "Library/LibraryModel.h"
@@ -139,6 +141,22 @@ public:
 
     /** The output device selector, exercised through the control itself. */
     void runAudioDeviceProof();
+
+    /** LOAD, pressed on the deck's own button. The macOS file dialog cannot be
+        clicked from a headless run, so a run may stand in for the picker itself:
+        the button, its handler and the load path are the app's own, and only the
+        dialog that would return a file is replaced. Empty in the app, where the
+        real dialog opens. */
+    std::function<juce::File (int)> proofFilePicker;
+
+    void proofPressLoad (int deckIndex);
+    void proofPressEject (int deckIndex);
+    juce::String proofLoadState() const;
+
+    /** TAP, pressed on the FX panel's own button, with the times the app's handler
+        saw so the readout can be checked against the taps that made it. */
+    void proofPressTap();
+    juce::String proofTapState() const;
     juce::String midiMapJson() const;
     void proofClickDisplayButton() { displayButton.triggerClick(); }
     void proofClickDisplayCloseButton();
@@ -200,6 +218,7 @@ private:
 
     void applyTransitionBeats (int beats);
     void ejectDeck (int deckIndex);
+    void requestLoad (int deckIndex);
     void startDeck (int deckIndex, bool play);
     void loadIntoDeck (int deckIndex, const juce::File& file);
     void setQueueMixOut();
@@ -306,6 +325,10 @@ private:
     int mixWaitTicks = 0;
     int loadsA = 0;
     int loadsB = 0;
+
+    /** The last few tap times the tap handler saw, so a proof can compare the tempo
+        the app worked out with the intervals that actually reached it. */
+    std::vector<double> recentTapSeconds;
     int startCalls = 0;
     bool autoMixLooping = false;
     int lastIncoming = -1;

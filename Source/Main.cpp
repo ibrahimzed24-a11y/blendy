@@ -23,6 +23,7 @@ struct LaunchOptions
     int cueProofSeconds = 0;
     int modeProofSeconds = 0;
     int deviceProofSeconds = 0;
+    int loadTapSeconds = 0;   // LOAD and TAP TEMPO, each through its own control
     int modeCase = -1;   // one case on its own, in its own recording
     int deckCase = -1;   // one deck control on its own, in its own recording
     bool midiCheck = false;   // print the MIDI map and quit
@@ -71,6 +72,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--modecase" && i + 1 < tokens.size())
         {
             options.modeCase = tokens[++i].getIntValue();
+        }
+        else if (token == "--loadtap" && i + 1 < tokens.size())
+        {
+            options.loadTapSeconds = tokens[++i].getIntValue();
         }
         else if (token == "--deviceproof" && i + 1 < tokens.size())
         {
@@ -135,7 +140,8 @@ public:
 
         if (options.captureFile != juce::File() || options.soakMinutes > 0 || options.proofSeconds > 0
             || options.cueProofSeconds > 0 || options.modeProofSeconds > 0
-            || options.deckCase >= 0 || options.modeCase >= 0 || options.deviceProofSeconds > 0)
+            || options.deckCase >= 0 || options.modeCase >= 0 || options.deviceProofSeconds > 0
+            || options.loadTapSeconds > 0)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -154,6 +160,8 @@ public:
                 deviceProof = std::make_unique<DeviceProofRunner> (*this, *captureComponent, options.deviceProofSeconds);
             else if (options.cueProofSeconds > 0)
                 cueProof = std::make_unique<CueProofRunner> (*this, *captureComponent, options.cueProofSeconds);
+            else if (options.loadTapSeconds > 0)
+                loadTapProof = std::make_unique<LoadTapProofRunner> (*this, *captureComponent, options.files);
             else if (options.deckCase >= 0)
                 deckProof = std::make_unique<DeckCaseRunner> (*this, *captureComponent, options.deckCase);
             else if (options.modeProofSeconds > 0 || options.modeCase >= 0)
@@ -175,6 +183,7 @@ public:
     void shutdown() override
     {
         proof = nullptr;
+        loadTapProof = nullptr;
         soak = nullptr;
         capture = nullptr;
         captureComponent = nullptr;
@@ -701,6 +710,158 @@ public:
         bool staged = false;
     };
 
+    /**
+        LOAD and TAP TEMPO, each driven through its own control.
+
+        LOAD opens the macOS file dialog, which a headless run cannot click, so the
+        picker itself is stood in for: the button, its handler and the load path are
+        the app's own, and only the dialog that would return a file is replaced by one
+        that returns the file this run was given. TAP TEMPO is pressed on the run's own
+        tick schedule, so the readout has to agree with the intervals the presses
+        actually made rather than with an interval the harness meant to make.
+
+        Both stills are written from here: the decks after the loads, and the FX panel
+        after the taps.
+    */
+    class LoadTapProofRunner final : private juce::Timer
+    {
+    public:
+        LoadTapProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse,
+                            const juce::StringArray& filesToUse)
+            : owner (ownerToUse), component (componentToUse), files (filesToUse)
+        {
+            startTimer (250);
+        }
+
+        ~LoadTapProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            ++tick;
+
+            // Both decks are filled from the command line, so the run waits for that
+            // load and then ejects: a deck that fills after the press filled because
+            // of the press.
+            if (phase == 0)
+            {
+                if (component.deckTrackName (0).isEmpty() || component.deckTrackName (1).isEmpty())
+                {
+                    if (tick > 120)      // 30 s
+                    {
+                        std::printf ("{\"loadTapFailed\": \"the decks never loaded\"}\n");
+                        finish();
+                    }
+                    return;
+                }
+
+                component.proofPressEject (0);
+                component.proofPressEject (1);
+                phase = 1;
+                wait = 4;
+                return;
+            }
+
+            if (wait > 0)
+            {
+                --wait;
+                return;
+            }
+
+            switch (phase)
+            {
+                case 1:
+                    // Both decks empty before anything is pressed, printed so the check
+                    // has the before as well as the after.
+                    std::printf ("%s\n", component.proofLoadState().toRawUTF8());
+                    component.proofFilePicker = [this] (int deck)
+                    {
+                        return deck < files.size() ? juce::File (files[deck]) : juce::File();
+                    };
+                    component.proofPressLoad (0);
+                    std::printf ("{\"loadPress\": {\"deck\": 0}}\n");
+                    phase = 2;
+                    wait = 24;           // six seconds: a 24 s file is read and in the deck
+                    break;
+
+                case 2:
+                    std::printf ("%s\n", component.proofLoadState().toRawUTF8());
+                    component.proofPressLoad (1);
+                    std::printf ("{\"loadPress\": {\"deck\": 1}}\n");
+                    phase = 3;
+                    wait = 24;
+                    break;
+
+                case 3:
+                    std::printf ("%s\n", component.proofLoadState().toRawUTF8());
+                    component.proofFilePicker = nullptr;
+                    writeSnapshot ("loadtap-deck.png");
+                    component.stageFxForCapture();
+                    phase = 4;
+                    wait = 8;
+                    break;
+
+                case 4:
+                {
+                    component.proofPressTap();
+                    std::printf ("{\"tapPress\": {\"tick\": %d}}\n", tick);
+
+                    if (++tapsPressed < 5)
+                        wait = 1;        // the next press lands half a second later
+                    else
+                    {
+                        phase = 5;
+                        wait = 6;
+                    }
+                    break;
+                }
+
+                case 5:
+                    std::printf ("%s\n", component.proofTapState().toRawUTF8());
+                    writeSnapshot ("loadtap-fx.png");
+                    finish();
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        void writeSnapshot (const juce::String& name)
+        {
+            const auto file = juce::File::getCurrentWorkingDirectory().getChildFile (name);
+            const auto image = component.createComponentSnapshot (component.getLocalBounds(), true);
+
+            file.deleteFile();
+
+            if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
+            {
+                juce::PNGImageFormat png;
+                png.writeImageToStream (image, *stream);
+                std::printf ("{\"capture\": \"%s\", \"width\": %d, \"height\": %d}\n",
+                             name.toRawUTF8(), image.getWidth(), image.getHeight());
+            }
+
+            std::fflush (stdout);
+        }
+
+        void finish()
+        {
+            std::printf ("{\"loadTapProofDone\": true, \"ticks\": %d}\n", tick);
+            std::fflush (stdout);
+            stopTimer();
+            owner.systemRequestedQuit();
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        juce::StringArray files;
+        int tick = 0;
+        int phase = 0;
+        int wait = 0;
+        int tapsPressed = 0;
+    };
+
     /** Waits for both decks, snapshots the window, writes a PNG, then quits. */
     class CaptureRunner final : private juce::Timer
     {
@@ -830,6 +991,7 @@ private:
     std::unique_ptr<ModeProofRunner> modeProof;
     std::unique_ptr<DeckCaseRunner> deckProof;
     std::unique_ptr<DeviceProofRunner> deviceProof;
+    std::unique_ptr<LoadTapProofRunner> loadTapProof;
     std::unique_ptr<CaptureRunner> capture;
 };
 

@@ -548,26 +548,8 @@ MainComponent::MainComponent()
     };
     addAndMakeVisible (crossfader);
 
-    deckA->onLoad = [this] { 
-        auto chooser = std::make_shared<juce::FileChooser> ("Load a track into deck A", juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif;*.ogg;*.m4a");
-        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                              [this, chooser] (const juce::FileChooser& fc)
-                              {
-                                  const auto file = fc.getResult();
-                                  if (file.existsAsFile())
-                                      loadIntoDeck (0, file);
-                              });
-    };
-    deckB->onLoad = [this] {
-        auto chooser = std::make_shared<juce::FileChooser> ("Load a track into deck B", juce::File(), "*.wav;*.mp3;*.flac;*.aiff;*.aif;*.ogg;*.m4a");
-        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                              [this, chooser] (const juce::FileChooser& fc)
-                              {
-                                  const auto file = fc.getResult();
-                                  if (file.existsAsFile())
-                                      loadIntoDeck (1, file);
-                              });
-    };
+    deckA->onLoad = [this] { requestLoad (0); };
+    deckB->onLoad = [this] { requestLoad (1); };
 
     deckA->onDeckFxChanged = [this] (float mix) { engine.setDeckEchoMix (0, mix); };
     deckB->onDeckFxChanged = [this] (float mix) { engine.setDeckEchoMix (1, mix); };
@@ -720,7 +702,16 @@ MainComponent::MainComponent()
     fxView->onFeedbackChanged = [this] (float feedback) { engine.setEchoFeedback (feedback); };
     fxView->onTap = [this]
     {
-        tapTempo.tap (juce::Time::getMillisecondCounterHiRes() / 1000.0);
+        const double now = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+        tapTempo.tap (now);
+
+        // The times the handler itself saw. The tap proof checks the tempo the app
+        // worked out against these intervals, so a slow message loop shows up as a
+        // slow tap rather than as a wrong number.
+        recentTapSeconds.push_back (now);
+
+        if (recentTapSeconds.size() > 16)
+            recentTapSeconds.erase (recentTapSeconds.begin());
 
         if (! tapTempo.hasTempo())
         {
@@ -1093,6 +1084,36 @@ void MainComponent::ejectDeck (int deckIndex)
     view.setMixOut (false, 0.0);
 
     setStatus ("DECK " + juce::String (deckIndex == 0 ? "A" : "B") + " EJECTED");
+}
+
+void MainComponent::requestLoad (int deckIndex)
+{
+    const juce::String name = deckIndex == 0 ? "A" : "B";
+
+    // A proof run stands in for the file dialog and nothing else: the file comes
+    // back the way the dialog returns it, and the load underneath is the one the
+    // button has always done.
+    if (proofFilePicker != nullptr)
+    {
+        const auto picked = proofFilePicker (deckIndex);
+
+        if (picked.existsAsFile())
+            loadIntoDeck (deckIndex, picked);
+        else
+            setStatus ("LOAD CANCELLED, DECK " + name + " UNCHANGED");
+
+        return;
+    }
+
+    auto chooser = std::make_shared<juce::FileChooser> ("Load a track into deck " + name, juce::File(),
+                                                        "*.wav;*.mp3;*.flac;*.aiff;*.aif;*.ogg;*.m4a");
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [this, chooser, deckIndex] (const juce::FileChooser& fc)
+                          {
+                              const auto file = fc.getResult();
+                              if (file.existsAsFile())
+                                  loadIntoDeck (deckIndex, file);
+                          });
 }
 
 void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
@@ -2975,6 +2996,63 @@ void MainComponent::runAudioDeviceProof()
                            + ", \"samplesAfter\": " + juce::String (samplesAfter)
                            + ", \"samplesLater\": " + juce::String (samplesLater)
                            + "}";
+}
+
+void MainComponent::proofPressLoad (int deckIndex)
+{
+    (deckIndex == 0 ? *deckA : *deckB).clickLoad();
+}
+
+void MainComponent::proofPressEject (int deckIndex)
+{
+    (deckIndex == 0 ? *deckA : *deckB).clickEject();
+}
+
+void MainComponent::proofPressTap()
+{
+    fxView->clickTap();
+}
+
+juce::String MainComponent::proofLoadState() const
+{
+    const auto describe = [this] (int deckIndex)
+    {
+        const auto& deck = engine.deck (deckIndex);
+        const auto track = deck.getTrack();
+        const auto key = track != nullptr ? track->info.key : KeySignature();
+
+        return juce::String ("{\"name\": \"") + deckTrackName (deckIndex)
+             + "\", \"hasTrack\": " + (deck.hasTrack() ? "true" : "false")
+             + ", \"bpm\": " + juce::String (deck.getBpm(), 2)
+             + ", \"duration\": " + juce::String (deck.getDurationSeconds(), 2)
+             + ", \"keyValid\": " + (key.isValid() ? "true" : "false")
+             + ", \"keyRoot\": " + juce::String (key.root)
+             + ", \"keyMinor\": " + (key.isMinor ? "true" : "false") + "}";
+    };
+
+    return juce::String ("{\"loadState\": {\"deckA\": ") + describe (0)
+         + ", \"deckB\": " + describe (1)
+         + ", \"loadsA\": " + juce::String (loadsA)
+         + ", \"loadsB\": " + juce::String (loadsB)
+         + ", \"status\": \"" + statusLabel.getText() + "\"}}";
+}
+
+juce::String MainComponent::proofTapState() const
+{
+    juce::String intervals;
+
+    for (size_t i = 1; i < recentTapSeconds.size(); ++i)
+        intervals << (i > 1 ? ", " : "")
+                  << juce::String (recentTapSeconds[i] - recentTapSeconds[i - 1], 4);
+
+    return juce::String ("{\"tapState\": {\"taps\": ") + juce::String (tapTempo.getTapCount())
+         + ", \"intervals\": [" + intervals + "]"
+         + ", \"bpm\": " + juce::String (tapTempo.getBpm(), 3)
+         + ", \"override\": " + juce::String (engine.getEchoTempoOverride(), 3)
+         + ", \"divisionBeats\": " + juce::String (DeckEcho::beatsForDivision (engine.getEchoDivision()), 4)
+         + ", \"delaySeconds\": " + juce::String (engine.getEchoDelaySeconds(), 4)
+         + ", \"readout\": \"" + fxView->tapCaptionText() + "\""
+         + ", \"status\": \"" + statusLabel.getText() + "\"}}";
 }
 
 juce::String MainComponent::midiProbeJson() const

@@ -95,6 +95,8 @@ jobs:
             guide-*.png
             deckproof/*.json
             modeproof/*.json
+            loadtap-deck.png
+            loadtap-fx.png
             midi.out
             midi-check.out
 
@@ -337,6 +339,23 @@ jobs:
           python3 tools/device_check.py device.out | tee device-check.out
           grep -q '^PASS' device-check.out
 
+      - name: LOAD and TAP TEMPO, through their own controls
+        continue-on-error: true
+        run: |
+          # LOAD opens the macOS file dialog, which a headless run cannot click, so
+          # the run stands in for the picker and nothing else: the button, its
+          # handler, the load, the deck's track, tempo and key, and the still are the
+          # app's. TAP is pressed five times half a second apart on the run's own
+          # schedule, and the tempo is checked against the intervals the app's own
+          # handler saw.
+          rm -rf "$HOME/Music/Blendy"
+          "$APP/Contents/MacOS/Blendy" --loadtap 20 --library soak-music \
+            soak-music/synthetic-a.wav soak-music/synthetic-b.wav > loadtap.out 2>&1 || true
+          tail -c 2000 loadtap.out
+          sips -g pixelWidth -g pixelHeight loadtap-deck.png loadtap-fx.png || true
+          python3 tools/loadtap_check.py loadtap.out synthetic-a.wav synthetic-b.wav | tee loadtap-check.out
+          grep -q '^PASS' loadtap-check.out
+
       - name: No measurement may fail
         run: |
           failed=0
@@ -354,6 +373,9 @@ jobs:
           fi
           if grep -q '^FAIL' cue.out; then
             echo "the cue measurement failed"; failed=1
+          fi
+          if grep -q '^FAIL' loadtap-check.out; then
+            echo "the LOAD or TAP TEMPO measurement failed"; failed=1
           fi
           exit $failed
 
@@ -447,6 +469,8 @@ jobs:
             midi-check.out
             device.out
             device-check.out
+            loadtap.out
+            loadtap-check.out
             deckproof/*.json
             deckproof/*.wav
             modeproof/*.json

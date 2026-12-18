@@ -2845,6 +2845,107 @@ juce::String MainComponent::midiMapJson() const
     return "[" + names.joinIntoString (", ") + "]";
 }
 
+void MainComponent::runMidiLearnProof()
+{
+    // CC 90 on channel 5 is not in the DDJ-REV1 profile, so it starts unbound and the
+    // only way it can end up driving anything is through LEARN.
+    const int channel = 5;
+    const int number = 90;
+    const auto move = [channel, number] (int value)
+    {
+        return juce::MidiMessage::controllerEvent (channel, number, value);
+    };
+
+    // Pick the control to learn, the way a hand picks it in the list.
+    const auto& targets = midiLearnTargets();
+    bool choseTarget = false;
+
+    for (size_t i = 0; i < targets.size(); ++i)
+        if (targets[i].name() == "DECK A FADER")
+        {
+            midiTargetBox.setSelectedId (static_cast<int> (i) + 1, juce::dontSendNotification);
+            choseTarget = true;
+            break;
+        }
+
+    const bool wasBound = midiMapping.targetFor (move (0)).isValid();
+
+    if (! midiLearnArmed)
+        midiLearnButton.triggerClick();
+
+    const bool armed = midiLearnArmed;
+
+    handleMidiOnMessageThread (move (0));      // the first move is the one it learns
+
+    const auto learned = midiMapping.targetFor (move (0));
+    const bool disarmed = ! midiLearnArmed;
+
+    handleMidiOnMessageThread (move (127));
+    const double gainHigh = engine.deck (0).getGainDb();
+
+    handleMidiOnMessageThread (move (0));
+    const double gainLow = engine.deck (0).getGainDb();
+
+    midiLearnProofJson = "{\"choseTarget\": " + juce::String (choseTarget ? "true" : "false")
+                         + ", \"wasBound\": " + juce::String (wasBound ? "true" : "false")
+                         + ", \"armed\": " + juce::String (armed ? "true" : "false")
+                         + ", \"disarmed\": " + juce::String (disarmed ? "true" : "false")
+                         + ", \"learned\": \"" + (learned.isValid() ? learned.name() : juce::String ("UNMAPPED")) + "\""
+                         + ", \"gainHigh\": " + juce::String (gainHigh, 2)
+                         + ", \"gainLow\": " + juce::String (gainLow, 2)
+                         + "}";
+}
+
+void MainComponent::runAudioDeviceProof()
+{
+    const int samplesBefore = engineSource != nullptr
+                                  ? engineSource->samplesWritten.load (std::memory_order_relaxed) : 0;
+
+    // The list the selector actually offers, read from the control rather than from the
+    // device manager: what a person sees in the menu is what has to be right.
+    juce::StringArray offered;
+
+    for (int i = 0; i < audioDeviceBox.getNumItems(); ++i)
+        offered.add (audioDeviceBox.getItemText (i));
+
+    auto* current = deviceManager.getCurrentAudioDevice();
+    const juce::String currentName = current != nullptr ? current->getName() : juce::String();
+
+    int deviceId = 0;
+
+    for (int i = 0; i < audioDeviceBox.getNumItems(); ++i)
+        if (audioDeviceBox.getItemText (i) == currentName)
+            deviceId = i + 1;
+
+    // Move the selector twice, the way a hand does: to the system default and then to
+    // the named device. Two physical outputs would be needed to prove a switch between
+    // two different ones; what this proves is that the control reopens audio and that
+    // the engine keeps rendering across the reopen.
+    audioDeviceBox.setSelectedId (1, juce::sendNotificationSync);
+    juce::Thread::sleep (150);
+
+    if (deviceId > 0)
+    {
+        audioDeviceBox.setSelectedId (deviceId, juce::sendNotificationSync);
+        juce::Thread::sleep (250);
+    }
+
+    const int samplesAfter = engineSource != nullptr
+                                 ? engineSource->samplesWritten.load (std::memory_order_relaxed) : 0;
+
+    auto* reopened = deviceManager.getCurrentAudioDevice();
+
+    audioDeviceProofJson = "{\"offered\": \"" + offered.joinIntoString ("|") + "\""
+                           + ", \"namedDevice\": \"" + currentName + "\""
+                           + ", \"selectedId\": " + juce::String (deviceId)
+                           + ", \"deviceOpen\": " + juce::String (deviceOpen ? "true" : "false")
+                           + ", \"reopenedName\": \"" + (reopened != nullptr ? reopened->getName() : juce::String()) + "\""
+                           + ", \"status\": \"" + deviceDescription + "\""
+                           + ", \"samplesBefore\": " + juce::String (samplesBefore)
+                           + ", \"samplesAfter\": " + juce::String (samplesAfter)
+                           + "}";
+}
+
 juce::String MainComponent::midiProbeJson() const
 {
     // A fixed list of messages the DDJ-REV1 sends, fed through the map the app is
@@ -2924,6 +3025,8 @@ juce::String MainComponent::proofState (int combo)
       << ", \"midiDevices\": \"" << midiDeviceNames.joinIntoString ("|") << "\""
       << ", \"midiBindings\": " << midiMapping.getNumBindings()
       << ", \"midiProbe\": " << midiProbeJson()
+      << ", \"midiLearn\": " << (midiLearnProofJson.isNotEmpty() ? midiLearnProofJson : juce::String ("{}"))
+      << ", \"audioDevice\": " << (audioDeviceProofJson.isNotEmpty() ? audioDeviceProofJson : juce::String ("{}"))
       << ", \"midiMap\": " << midiMapJson()
       << ", \"beats\": " << currentTransitionBeats
       << ", \"transition\": " << static_cast<int> (engine.getTransitionState())

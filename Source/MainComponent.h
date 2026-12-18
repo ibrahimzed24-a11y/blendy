@@ -125,6 +125,14 @@ public:
     void proofPrepareCombo();
     juce::String proofState (int combo);
     juce::String midiProbeJson() const;
+
+    /** MIDI LEARN, driven the way a performer drives it: pick the control, arm LEARN,
+        move a control the map does not know, then move it again and watch the control
+        follow. Run once by the --midicheck pass. */
+    void runMidiLearnProof();
+
+    /** The output device selector, exercised through the control itself. */
+    void runAudioDeviceProof();
     juce::String midiMapJson() const;
     void proofClickDisplayButton() { displayButton.triggerClick(); }
     void proofClickDisplayCloseButton();
@@ -313,6 +321,8 @@ private:
     juce::StringArray midiOpenDevices;
     juce::String midiProfileName;
     juce::String midiLastText;
+    juce::String midiLearnProofJson;
+    juce::String audioDeviceProofJson;
     int midiPollTicks = 0;
     juce::Label midiDevicesLabel;
     juce::Label midiLastLabel;

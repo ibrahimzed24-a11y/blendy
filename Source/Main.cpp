@@ -115,6 +115,10 @@ public:
             // a fixed list of DDJ-REV1 messages goes through the map the app holds.
             captureComponent = std::make_unique<MainComponent>();
             captureComponent->setSize (1280, 800);
+            // Learn is driven once here, not on every state line: it arms the button,
+            // learns an unmapped control and moves it.
+            captureComponent->runMidiLearnProof();
+            captureComponent->runAudioDeviceProof();
             std::printf ("%s\n", captureComponent->proofState (1).toRawUTF8());
             std::fflush (stdout);
             quit();

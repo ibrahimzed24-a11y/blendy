@@ -72,6 +72,57 @@ def main(path):
     if missing:
         failures.append("not mapped: " + ", ".join(missing))
 
+    # MIDI LEARN, proved by using it: pick a control, arm the button, move a message
+    # the profile does not contain, then move it again and watch the control follow.
+    learn = state.get("midiLearn", {})
+
+    if not learn:
+        failures.append("learn: the proof did not run")
+    else:
+        if not learn.get("choseTarget"):
+            failures.append("learn: DECK A FADER is not in the learn list")
+        if learn.get("wasBound"):
+            failures.append("learn: CC 90 ch 5 was already bound, so the case proves nothing")
+        if not learn.get("armed"):
+            failures.append("learn: the LEARN button did not arm")
+        if learn.get("learned") != "DECK A FADER":
+            failures.append("learn: the message learned %s, not DECK A FADER" % learn.get("learned"))
+        if not learn.get("disarmed"):
+            failures.append("learn: the button stayed armed after the message")
+
+        moved = (learn.get("gainHigh") or 0.0) - (learn.get("gainLow") or 0.0)
+        if moved < 20.0:
+            failures.append("learn: the learned control moved the fader %.1f dB, not the fader range" % moved)
+        print("learn: DECK A FADER learned from CC 90 ch 5, fader %.1f dB -> %.1f dB"
+              % (learn.get("gainLow"), learn.get("gainHigh")))
+
+    # The output device selector, exercised through the control: the menu has to list
+    # the system default plus the devices the machine reports, the named device has to
+    # be one of them, and moving the selector has to leave audio running.
+    device = state.get("audioDevice", {})
+
+    if not device:
+        failures.append("device: the proof did not run")
+    else:
+        offered = [name for name in (device.get("offered") or "").split("|") if name]
+        named = device.get("namedDevice") or ""
+
+        if len(offered) < 2:
+            failures.append("device: the selector offers %s" % offered)
+        if named and named not in offered:
+            failures.append("device: the open device %r is not in the selector" % named)
+        if not device.get("deviceOpen"):
+            failures.append("device: no audio output is open after the selector moved")
+        if device.get("selectedId", 0) <= 0:
+            failures.append("device: the open device is not selectable in the menu")
+
+        grew = (device.get("samplesAfter") or 0) - (device.get("samplesBefore") or 0)
+        if grew <= 0:
+            failures.append("device: the engine stopped rendering across the switch (%s samples)" % grew)
+
+        print("device: %d entries offered, open device %r, %d samples rendered across the switch"
+              % (len(offered), named, grew))
+
     if failures:
         print("FAIL")
         for line in failures:

@@ -2904,8 +2904,9 @@ void MainComponent::runMidiLearnProof()
 
 void MainComponent::runAudioDeviceProof()
 {
-    const int samplesBefore = engineSource != nullptr
-                                  ? engineSource->samplesWritten.load (std::memory_order_relaxed) : 0;
+    // The engine's own render count, not the recorder's: nothing is being written to
+    // disk in this pass, and samplesWritten only moves while a file is open.
+    const juce::int64 samplesBefore = engine.getRenderedSamples();
 
     // The list the selector actually offers, read from the control rather than from the
     // device manager: what a person sees in the menu is what has to be right.
@@ -2936,8 +2937,7 @@ void MainComponent::runAudioDeviceProof()
         juce::Thread::sleep (250);
     }
 
-    const int samplesAfter = engineSource != nullptr
-                                 ? engineSource->samplesWritten.load (std::memory_order_relaxed) : 0;
+    const juce::int64 samplesAfter = engine.getRenderedSamples();
 
     auto* reopened = deviceManager.getCurrentAudioDevice();
 

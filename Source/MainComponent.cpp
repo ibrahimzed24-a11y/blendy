@@ -2762,6 +2762,11 @@ void MainComponent::proofDeckStep (int step)
         // jumps back to it, so this case is pressed twice (tick 6 and tick 12).
         case 16: deckA->clickCue (2); break;
         case 17: deckA->clickEject(); break;
+        // The master echo: the mix is turned up, then the deck is stopped. What the
+        // echo is for is the tail that keeps sounding after the source has gone, so
+        // that is what gets measured. Step 19 is the stop, pressed at tick 12.
+        case 18: fxView->turnEchoMix (0.7); break;
+        case 19: deckA->clickPlay(); break;
         default: break;
     }
 }

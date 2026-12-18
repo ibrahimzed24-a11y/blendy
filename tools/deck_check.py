@@ -33,6 +33,7 @@ CASES = [
     "RECORD",
     "HOT CUE 3",
     "EJECT",
+    "ECHO tail",
 ]
 
 # The app's own crossovers: a low shelf at 200 Hz, a peak at 1 kHz, a high shelf at
@@ -249,6 +250,21 @@ def main():
                 failures.append("case 17: EJECT left the deck playing")
             if after > -50.0:
                 failures.append(f"case 17: the deck still sounds after EJECT ({after:6.1f} dB)")
+
+        elif index == 18:
+            # The echo is the tail: the deck stops at twelve seconds and the recording
+            # has to keep sounding, then decay. A crossfaded echo on a steady tone can
+            # read quieter with the effect on, so the level while the deck plays is not
+            # the evidence; the sound after the transport stops is.
+            stop_at = 12.0
+            just_after = audio.rms(stop_at + 0.15, stop_at + 1.0)
+            later = audio.rms(stop_at + 2.5, stop_at + 3.5)
+            print(f"  measured: after the stop the deck sits at {just_after:6.1f} dB "
+                  f"and {later:6.1f} dB two and a half seconds on")
+            if just_after < -55.0:
+                failures.append(f"case 18: ECHO left nothing after the deck stopped ({just_after:6.1f} dB)")
+            if just_after - later < 6.0:
+                failures.append(f"case 18: ECHO did not decay ({just_after:6.1f} -> {later:6.1f} dB)")
 
         elif index == 15:
             duration = audio.frames / audio.rate

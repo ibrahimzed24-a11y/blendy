@@ -258,6 +258,12 @@ public:
                 component.proofDeckStep (caseIndex);
                 std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", caseIndex, tick);
             }
+            else if (caseIndex == 18 && tick == 12)
+            {
+                // Stop the deck with the echo up: the recording should keep sounding.
+                component.proofDeckStep (19);
+                std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", caseIndex, tick);
+            }
             else if (caseIndex == 7 && tick >= 7 && tick <= 10)
             {
                 // The crossfader travels a quarter at a time, so the recording shows a

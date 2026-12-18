@@ -95,9 +95,6 @@ jobs:
             guide-*.png
             deckproof/*.json
             modeproof/*.json
-            loadtap-deck.png
-            loadtap-fx.png
-            nodevice.png
             midi.out
             midi-check.out
 
@@ -384,6 +381,17 @@ jobs:
           sips -g pixelWidth -g pixelHeight loadtap-deck.png loadtap-fx.png || true
           python3 tools/loadtap_check.py loadtap.out synthetic-a.wav synthetic-b.wav | tee loadtap-check.out
           grep -q '^PASS' loadtap-check.out
+
+      - name: Upload the stills the late passes wrote
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blendy-late-captures
+          path: |
+            loadtap-deck.png
+            loadtap-fx.png
+            nodevice.png
+          if-no-files-found: warn
 
       - name: No measurement may fail
         run: |

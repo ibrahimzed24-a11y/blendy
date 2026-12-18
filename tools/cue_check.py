@@ -274,20 +274,29 @@ def main():
         def cue_peak(tick):
             index = tick - 1
             if 0 <= index < len(rows):
-                return rows[index].get("cuePeak"), rows[index].get("deckAPlaying")
-            return None, None
+                return rows[index].get("cuePeak"), rows[index].get("deckAPlaying"), rows[index].get("cueFxOn")
+            return None, None, None
 
-        off_peak, off_playing = cue_peak(46)
-        on_peak, on_playing = cue_peak(52)
-        print(f"\ncue meter two seconds after each stop: off {off_peak} (deck playing {off_playing}), "
-              f"on {on_peak} (deck playing {on_playing})")
+        # One second after each stop, not two: the echo is a 363 ms repeat at 0.45
+        # feedback, so its tail is gone within a second and a half. Measuring later
+        # reads silence with the effect on and off alike, which is what happened when
+        # this first ran.
+        off_peaks = [cue_peak(t)[0] for t in (45, 46)]
+        on_peaks = [cue_peak(t)[0] for t in (51, 52)]
+        off_state = cue_peak(45)
+        on_state = cue_peak(51)
+        off_peak = max([p for p in off_peaks if p is not None] or [0.0])
+        on_peak = max([p for p in on_peaks if p is not None] or [0.0])
+        print(f"\ncue meter after each stop: off {off_peak:.6f} (deck playing {off_state[1]}, "
+              f"effect {off_state[2]}), on {on_peak:.6f} (deck playing {on_state[1]}, "
+              f"effect {on_state[2]})")
 
-        if off_peak is not None and on_peak is not None and on_peak > 0.0:
+        if on_peak > 0.0:
             ratio = 20.0 * math.log10(max(on_peak, 1.0e-9) / max(off_peak, 1.0e-9))
             check(ratio >= 10.0,
                   f"CUE FX left the stopped deck's tail in the phones by {ratio:+.1f} dB")
         else:
-            check(False, "CUE FX: the cue meter rows are missing")
+            check(False, "CUE FX: the cue meter shows nothing after the stop")
 
     print(f"\nwindows checked: {len(WINDOWS)}")
     print("PASS: the cue path behaves as the checklist says" if not failures

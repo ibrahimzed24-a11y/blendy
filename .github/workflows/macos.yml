@@ -409,7 +409,7 @@ jobs:
           for line in open('proof.json'):
               if line.startswith('{"proof":'):
                   row = json.loads(line)['proof']
-                  if 300 <= row['combo'] <= 355:
+                  if 300 <= row['combo'] <= 385:
                       rows[row['combo']] = row
           for combo, beats in [(302, 4), (304, 8), (306, 16), (308, 4)]:
               assert rows[combo]['queueBeats'] == beats, (combo, rows[combo])

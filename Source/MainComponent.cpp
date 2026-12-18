@@ -569,6 +569,9 @@ MainComponent::MainComponent()
                               });
     };
 
+    deckA->onDeckFxChanged = [this] (float mix) { engine.setDeckEchoMix (0, mix); };
+    deckB->onDeckFxChanged = [this] (float mix) { engine.setDeckEchoMix (1, mix); };
+
     deckA->onEject = [this] { ejectDeck (0); };
     deckB->onEject = [this] { ejectDeck (1); };
 
@@ -2768,6 +2771,8 @@ void MainComponent::proofDeckStep (int step)
         // echo is for is the tail that keeps sounding after the source has gone, so
         // that is what gets measured. Step 19 is the stop, pressed at tick 12.
         case 18: fxView->turnEchoMix (0.7); break;
+        // The deck's own echo, on the deck rather than on the room.
+        case 20: deckA->turnDeckFx (0.7); break;
         case 19: deckA->clickPlay(); break;
         default: break;
     }

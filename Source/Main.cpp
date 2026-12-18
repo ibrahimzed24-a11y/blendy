@@ -266,7 +266,7 @@ public:
                 component.proofDeckStep (caseIndex);
                 std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", caseIndex, tick);
             }
-            else if (caseIndex == 18 && tick == 12)
+            else if ((caseIndex == 18 || caseIndex == 19) && tick == 12)
             {
                 // Stop the deck with the echo up: the recording should keep sounding.
                 component.proofDeckStep (19);

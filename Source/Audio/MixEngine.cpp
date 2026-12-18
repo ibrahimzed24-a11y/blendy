@@ -19,6 +19,22 @@ inline float equalPowerA (float x) noexcept { return std::cos (x * juce::MathCon
 inline float equalPowerB (float x) noexcept { return std::sin (x * juce::MathConstants<float>::halfPi); }
 }
 
+void MixEngine::setDeckEchoMix (int deck, float mix) noexcept
+{
+    if (deck < 0 || deck >= maxDecks)
+        return;
+
+    deckEchoMix[deck].store (juce::jlimit (0.0f, 1.0f, mix), std::memory_order_relaxed);
+}
+
+float MixEngine::getDeckEchoMix (int deck) const noexcept
+{
+    if (deck < 0 || deck >= maxDecks)
+        return 0.0f;
+
+    return deckEchoMix[deck].load (std::memory_order_relaxed);
+}
+
 void MixEngine::prepare (double newSampleRate, int maxBlockSize)
 {
     sampleRate = newSampleRate > 0.0 ? newSampleRate : 48000.0;
@@ -33,6 +49,9 @@ void MixEngine::prepare (double newSampleRate, int maxBlockSize)
     reverb.prepare (sampleRate);
     cueEcho.prepare (sampleRate);
     cueReverb.prepare (sampleRate);
+
+    for (auto& deckFx : deckEcho)
+        deckFx.prepare (sampleRate);
 
     scratch.setSize (2, blockSize, false, true, true);
     deckBus.setSize (2, blockSize, false, true, true);
@@ -441,6 +460,41 @@ void MixEngine::renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer
 
         if (index == outgoing && (state == TransitionState::running || state == TransitionState::tailing))
             rack.process (deckBus, macro, transitionBpm);
+
+        // The deck's own echo sits inside that deck's path, after its fader and the
+        // rack, so what the room hears is the deck with its effect on it. It runs on
+        // silence too, which is what lets the tail ring out after the transport stops.
+        const float deckFxMix = deckEchoMix[index].load (std::memory_order_relaxed);
+
+        if (deckFxMix > 0.0001f && deckBus.getNumChannels() > 0)
+        {
+            auto& deckFx = deckEcho[static_cast<size_t> (index)];
+            deckFx.setTempo (d.getBpm());
+            deckFx.setDivision (echoDivisionAtomic.load (std::memory_order_relaxed));
+            deckFx.setFeedback (echoFeedbackAtomic.load (std::memory_order_relaxed));
+            deckFx.setMix (deckFxMix);
+
+            if (deckBus.getNumChannels() > 1)
+            {
+                float* left = deckBus.getWritePointer (0);
+                float* right = deckBus.getWritePointer (1);
+
+                for (int i = 0; i < numSamples; ++i)
+                    deckFx.processSample (left[i], right[i]);
+            }
+            else
+            {
+                float* mono = deckBus.getWritePointer (0);
+
+                for (int i = 0; i < numSamples; ++i)
+                {
+                    float left = mono[i];
+                    float right = left;
+                    deckFx.processSample (left, right);
+                    mono[i] = left;
+                }
+            }
+        }
 
         for (int ch = 0; ch < output.getNumChannels(); ++ch)
         {

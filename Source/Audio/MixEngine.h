@@ -111,6 +111,10 @@ public:
     /** When on, the cued signal carries the same echo and reverb the master does,
         so the tail can be heard before the room hears it. The master path is not
         touched either way. */
+    /** A deck's own echo, in that deck's signal path: the room keeps the mix, this
+        is the effect a performer works on one deck at a time. */
+    void setDeckEchoMix (int deck, float mix) noexcept;
+    float getDeckEchoMix (int deck) const noexcept;
     void setCueEffectsEnabled (bool on) noexcept { cueEffectsAtomic.store (on, std::memory_order_relaxed); }
     bool isCueEffectsEnabled() const noexcept { return cueEffectsAtomic.load (std::memory_order_relaxed); }
 
@@ -183,6 +187,8 @@ private:
 
     std::atomic<float> crossfader { 0.0f };
     std::atomic<bool> cueEnabled[maxDecks] { { false }, { false }, { false }, { false } };
+    std::atomic<float> deckEchoMix[maxDecks] { { 0.0f }, { 0.0f }, { 0.0f }, { 0.0f } };
+    std::array<DeckEcho, maxDecks> deckEcho;
     std::atomic<float> cueMixAtomic { 0.0f };
     std::atomic<float> phonesDbAtomic { 0.0f };
     std::atomic<bool> splitAtomic { true };

@@ -74,6 +74,7 @@ public:
         slider.setValue (db, juce::sendNotificationSync);
     }
     void turnFilter (double amount) { filterKnob.setValue (amount, juce::sendNotificationSync); }
+    void turnDeckFx (double mix) { fxKnob.setValue (mix, juce::sendNotificationSync); }
 
     /** A click on the detail window at a fraction of its length: the seek a person gets. */
     void clickWaveform (double fraction) { detail.clickSeek (fraction); }
@@ -121,6 +122,7 @@ public:
     std::function<void (bool)> onPflToggled;
     std::function<void (float)> onTrimChanged;
     std::function<void (float)> onFilterChanged;
+    std::function<void (float)> onDeckFxChanged;
     std::function<void (int beats)> onLoopSet;
     std::function<void()> onLoopOff;
     std::function<void (double)> onTempoChanged;   // percent, + means faster
@@ -185,6 +187,10 @@ private:
 
     juce::Label eqLowLabel, eqMidLabel, eqHighLabel;
     juce::Label filterLabel, filterValue;
+    // The deck's own echo: the reference gives each deck an effect of its own, and a
+    // performer works one deck at a time rather than the whole room.
+    juce::Slider fxKnob { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
+    juce::Label fxLabel, fxValue;
     juce::Label eqLowValue, eqMidValue, eqHighValue;
     juce::Label levelLabel;
     juce::Label levelValue;

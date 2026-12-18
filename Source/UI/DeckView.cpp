@@ -300,6 +300,32 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
             onFilterChanged (amount);
     };
 
+    // The deck's own echo, from nothing to fully wet.
+    fxKnob.setRange (0.0, 1.0, 0.01);
+    fxKnob.setValue (0.0, juce::dontSendNotification);
+    fxKnob.setDoubleClickReturnValue (true, 0.0);
+    for (auto* label : { &fxLabel, &fxValue })
+    {
+        label->setJustificationType (juce::Justification::centred);
+        label->setFont (type::label());
+    }
+
+    fxLabel.setText ("FX", juce::dontSendNotification);
+    fxValue.setText ("OFF", juce::dontSendNotification);
+    addAndMakeVisible (fxKnob);
+    addAndMakeVisible (fxLabel);
+    addAndMakeVisible (fxValue);
+    fxKnob.onValueChange = [this]
+    {
+        const auto mix = static_cast<float> (fxKnob.getValue());
+        fxValue.setText (mix <= 0.001f ? juce::String ("OFF")
+                                       : juce::String (juce::roundToInt (mix * 100.0f)) + "%",
+                         juce::dontSendNotification);
+
+        if (onDeckFxChanged != nullptr)
+            onDeckFxChanged (mix);
+    };
+
     eqLow.onValueChange = [this] { if (onEqChanged) onEqChanged (0, static_cast<float> (eqLow.getValue())); };
     eqMid.onValueChange = [this] { if (onEqChanged) onEqChanged (1, static_cast<float> (eqMid.getValue())); };
     eqHigh.onValueChange = [this] { if (onEqChanged) onEqChanged (2, static_cast<float> (eqHigh.getValue())); };
@@ -809,7 +835,7 @@ void DeckView::resized()
 
     meter.setBounds (meterArea.reduced (0, 8));
 
-    const int cellWidth = eqRow.getWidth() / 5;
+    const int cellWidth = eqRow.getWidth() / 6;
     auto placeKnob = [&eqRow, cellWidth, knobSize] (juce::Slider& slider, juce::Label& label, juce::Label& value)
     {
         auto cell = eqRow.removeFromLeft (cellWidth);
@@ -830,6 +856,7 @@ void DeckView::resized()
     placeKnob (eqHigh, eqHighLabel, eqHighValue);
 
     placeKnob (filterKnob, filterLabel, filterValue);
+    placeKnob (fxKnob, fxLabel, fxValue);
 
     levelLabel.setBounds (faderArea.removeFromTop (12));
     levelValue.setBounds (faderArea.removeFromBottom (14));

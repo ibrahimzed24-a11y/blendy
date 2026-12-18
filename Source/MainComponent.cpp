@@ -2772,8 +2772,10 @@ void MainComponent::proofDeckStep (int step)
         // that is what gets measured. Step 19 is the stop, pressed at tick 12.
         case 18: fxView->turnEchoMix (0.7); break;
         // The deck's own echo, on the deck rather than on the room.
-        case 20: deckA->turnDeckFx (0.7); break;
-        case 19: deckA->clickPlay(); break;
+        case 19: deckA->turnDeckFx (0.7); break;
+        // The stop both echo cases press at twelve seconds: the tail is what proves
+        // either effect, and it only exists once the transport is off.
+        case 20: deckA->clickPlay(); break;
         default: break;
     }
 }

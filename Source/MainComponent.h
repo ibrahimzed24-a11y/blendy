@@ -115,6 +115,7 @@ public:
     void proofClickPlay (int deck);
     void proofClickTransition();
     void proofClickQueueStart();
+    void proofSetQueueRunning (bool running);
     void proofPrepareQueue();
     void proofClickQueueBars (int bars) { queueView->clickBars (bars); }
     double proofLastDeckPos[2] { -1.0, -1.0 };

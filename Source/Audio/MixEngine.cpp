@@ -643,7 +643,7 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
                 float right = left;
 
                 cueEcho.processSendSample (left, right, echoMixAtomic.load (std::memory_order_relaxed));
-                cueReverb.processSample (left, right);
+                cueReverb.processSendSample (left, right, reverbMixAtomic.load (std::memory_order_relaxed));
                 samples[i] = left;
             }
         }

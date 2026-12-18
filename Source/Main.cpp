@@ -535,7 +535,7 @@ public:
             // The wrap handover needs a whole second track's worth of playback after
             // the first one: with LENGTH at eight beats the queue waits 20.3 s into a
             // 24.2 s track, so the last-to-first mix lands around 40 s after START.
-            if (tick == 262) component.proofClickQueueStart();
+            if (tick == 262) component.proofSetQueueRunning (false);
             if (tick >= 181 && tick <= 265)
                 std::printf ("%s\n", component.proofState (300 + tick - 181).toRawUTF8());
 

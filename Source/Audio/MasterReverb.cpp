@@ -111,6 +111,16 @@ void MasterReverb::updateFeedback() noexcept
 
 void MasterReverb::processSample (float& left, float& right) noexcept
 {
+    process (left, right, true, 0.0f);
+}
+
+void MasterReverb::processSendSample (float& left, float& right, float sendAmount) noexcept
+{
+    process (left, right, false, sendAmount);
+}
+
+void MasterReverb::process (float& left, float& right, bool crossfade, float sendAmount) noexcept
+{
     if (decayCurrent != decayTarget)
     {
         const float step = static_cast<float> (1.0 / (decaySmoothingSeconds * sampleRate));
@@ -175,8 +185,16 @@ void MasterReverb::processSample (float& left, float& right) noexcept
     wetLeft /= static_cast<float> (numCombs);
     wetRight /= static_cast<float> (numCombs);
 
-    left = dryLeft * (1.0f - mixCurrent) + wetLeft * mixCurrent;
-    right = dryRight * (1.0f - mixCurrent) + wetRight * mixCurrent;
+    if (crossfade)
+    {
+        left = dryLeft * (1.0f - mixCurrent) + wetLeft * mixCurrent;
+        right = dryRight * (1.0f - mixCurrent) + wetRight * mixCurrent;
+    }
+    else
+    {
+        left = dryLeft + wetLeft * sendAmount;
+        right = dryRight + wetRight * sendAmount;
+    }
 }
 
 } // namespace blendy

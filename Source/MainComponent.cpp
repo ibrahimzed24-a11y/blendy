@@ -2789,6 +2789,16 @@ void MainComponent::proofClickQueueStart()
     queueView->clickStart();
 }
 
+void MainComponent::proofSetQueueRunning (bool running)
+{
+    // START is a toggle, so pressing it to stop a queue that has already stopped
+    // starts it again. The proof needs the state, not the toggle.
+    if (running && ! autoMixRunning)
+        startAutoMix();
+    else if (! running && autoMixRunning)
+        stopAutoMix();
+}
+
 juce::String MainComponent::midiMapJson() const
 {
     juce::StringArray names;

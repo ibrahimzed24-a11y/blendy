@@ -36,7 +36,16 @@ public:
 
     void processSample (float& left, float& right) noexcept;
 
+    /** The same tail, added to the dry signal instead of replacing part of it.
+
+        The cue bus is a monitor send: the deck being cued has to keep its level
+        while the effect sits on top of it, or pressing CUE FX makes the headphones
+        quieter exactly when he is listening to them.
+    */
+    void processSendSample (float& left, float& right, float sendAmount) noexcept;
+
 private:
+    void process (float& left, float& right, bool crossfade, float sendAmount) noexcept;
     void updateFeedback() noexcept;
 
     struct Comb

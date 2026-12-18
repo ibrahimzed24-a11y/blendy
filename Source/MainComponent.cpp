@@ -2871,7 +2871,13 @@ void MainComponent::runMidiLearnProof()
     const bool wasBound = midiMapping.targetFor (move (0)).isValid();
 
     if (! midiLearnArmed)
+    {
         midiLearnButton.triggerClick();
+
+        // triggerClick posts the click to the message queue, so the button's own
+        // handler has not run yet. Let the queue run before asking whether it armed.
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (150);
+    }
 
     const bool armed = midiLearnArmed;
 

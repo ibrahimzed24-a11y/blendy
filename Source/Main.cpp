@@ -117,8 +117,12 @@ public:
             captureComponent->setSize (1280, 800);
             // Learn is driven once here, not on every state line: it arms the button,
             // learns an unmapped control and moves it.
+            // The device needs a moment of real message loop before it renders, and the
+            // learn proof's click goes through the same queue.
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (400);
             captureComponent->runMidiLearnProof();
             captureComponent->runAudioDeviceProof();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
             std::printf ("%s\n", captureComponent->proofState (1).toRawUTF8());
             std::fflush (stdout);
             quit();

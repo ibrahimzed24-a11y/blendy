@@ -22,6 +22,7 @@ struct LaunchOptions
     int proofSeconds = 0;
     int cueProofSeconds = 0;
     int modeProofSeconds = 0;
+    int deviceProofSeconds = 0;
     int modeCase = -1;   // one case on its own, in its own recording
     int deckCase = -1;   // one deck control on its own, in its own recording
     bool midiCheck = false;   // print the MIDI map and quit
@@ -70,6 +71,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--modecase" && i + 1 < tokens.size())
         {
             options.modeCase = tokens[++i].getIntValue();
+        }
+        else if (token == "--deviceproof" && i + 1 < tokens.size())
+        {
+            options.deviceProofSeconds = tokens[++i].getIntValue();
         }
         else if (token == "--modeproof" && i + 1 < tokens.size())
         {
@@ -121,7 +126,6 @@ public:
             // learn proof's click goes through the same queue.
             juce::MessageManager::getInstance()->runDispatchLoopUntil (400);
             captureComponent->runMidiLearnProof();
-            captureComponent->runAudioDeviceProof();
             juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
             std::printf ("%s\n", captureComponent->proofState (1).toRawUTF8());
             std::fflush (stdout);
@@ -131,7 +135,7 @@ public:
 
         if (options.captureFile != juce::File() || options.soakMinutes > 0 || options.proofSeconds > 0
             || options.cueProofSeconds > 0 || options.modeProofSeconds > 0
-            || options.deckCase >= 0 || options.modeCase >= 0)
+            || options.deckCase >= 0 || options.modeCase >= 0 || options.deviceProofSeconds > 0)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -146,6 +150,8 @@ public:
             captureComponent->loadFilesIntoDecks (options.files);
             if (options.proofSeconds > 0)
                 proof = std::make_unique<ProofRunner> (*this, *captureComponent, options.proofSeconds);
+            else if (options.deviceProofSeconds > 0)
+                deviceProof = std::make_unique<DeviceProofRunner> (*this, *captureComponent, options.deviceProofSeconds);
             else if (options.cueProofSeconds > 0)
                 cueProof = std::make_unique<CueProofRunner> (*this, *captureComponent, options.cueProofSeconds);
             else if (options.deckCase >= 0)
@@ -407,6 +413,46 @@ public:
         the deck, the CUE MIX knob, the PHONES knob, the SPLIT button. One step every
         few seconds, so each stretch of the recording carries exactly one state.
     */
+    /**
+        The output device selector, exercised in a run where audio is actually
+        rendering: the deck proofs record sound in this same headless configuration,
+        so the engine is running here too. The midi check pass quits too early for
+        that, which is why this has its own runner.
+    */
+    class DeviceProofRunner final : private juce::Timer
+    {
+    public:
+        DeviceProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, int secondsToUse)
+            : owner (ownerToUse), component (componentToUse), seconds (secondsToUse)
+        {
+            startTimer (1000);
+        }
+
+        ~DeviceProofRunner() override { stopTimer(); }
+
+        void timerCallback() override
+        {
+            ++tick;
+
+            if (tick == 2)
+                component.runAudioDeviceProof();
+
+            if (tick >= seconds)
+            {
+                std::printf ("%s\n", component.proofState (1).toRawUTF8());
+                std::fflush (stdout);
+                stopTimer();
+                owner.systemRequestedQuit();
+            }
+        }
+
+    private:
+        BlendyApplication& owner;
+        MainComponent& component;
+        int seconds = 8;
+        int tick = 0;
+    };
+
     class CueProofRunner final : private juce::Timer
     {
     public:
@@ -783,6 +829,7 @@ private:
     std::unique_ptr<CueProofRunner> cueProof;
     std::unique_ptr<ModeProofRunner> modeProof;
     std::unique_ptr<DeckCaseRunner> deckProof;
+    std::unique_ptr<DeviceProofRunner> deviceProof;
     std::unique_ptr<CaptureRunner> capture;
 };
 

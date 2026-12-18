@@ -96,33 +96,6 @@ def main(path):
         print("learn: DECK A FADER learned from CC 90 ch 5, fader %.1f dB -> %.1f dB"
               % (learn.get("gainLow"), learn.get("gainHigh")))
 
-    # The output device selector, exercised through the control: the menu has to list
-    # the system default plus the devices the machine reports, the named device has to
-    # be one of them, and moving the selector has to leave audio running.
-    device = state.get("audioDevice", {})
-
-    if not device:
-        failures.append("device: the proof did not run")
-    else:
-        offered = [name for name in (device.get("offered") or "").split("|") if name]
-        named = device.get("namedDevice") or ""
-
-        if len(offered) < 2:
-            failures.append("device: the selector offers %s" % offered)
-        if named and named not in offered:
-            failures.append("device: the open device %r is not in the selector" % named)
-        if not device.get("deviceOpen"):
-            failures.append("device: no audio output is open after the selector moved")
-        if device.get("selectedId", 0) <= 0:
-            failures.append("device: the open device is not selectable in the menu")
-
-        grew = (device.get("samplesAfter") or 0) - (device.get("samplesBefore") or 0)
-        if grew <= 0:
-            failures.append("device: the engine stopped rendering across the switch (%s samples)" % grew)
-
-        print("device: %d entries offered, open device %r, %d samples rendered across the switch"
-              % (len(offered), named, grew))
-
     if failures:
         print("FAIL")
         for line in failures:

@@ -330,6 +330,13 @@ jobs:
           python3 tools/midi_check.py midi.out | tee midi-check.out
           grep -q '^PASS' midi-check.out
 
+      - name: Output device selector, through the control
+        run: |
+          "$APP/Contents/MacOS/Blendy" --deviceproof 8 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav > device.out 2>&1 || true
+          tail -c 2000 device.out
+          python3 tools/device_check.py device.out | tee device-check.out
+          grep -q '^PASS' device-check.out
+
       - name: No measurement may fail
         run: |
           failed=0
@@ -438,6 +445,8 @@ jobs:
             cue.out
             midi.out
             midi-check.out
+            device.out
+            device-check.out
             deckproof/*.json
             deckproof/*.wav
             modeproof/*.json

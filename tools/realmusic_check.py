@@ -22,9 +22,15 @@ def main(argv):
 
     text = open(argv[1], "r", errors="replace").read()
 
-    start = text.find('{\n  "tracks"')
-    if start < 0:
-        start = text.find('{"tracks"')
+    # The document starts at the first line that is a lone brace: the binary prints its
+    # JSON after whatever it logged first.
+    start = -1
+
+    for index, line in enumerate(text.splitlines(True)):
+        if line.strip() == "{":
+            start = sum(len(previous) for previous in text.splitlines(True)[:index])
+            break
+
     if start < 0:
         print("FAIL no analysis JSON in the output")
         return 1

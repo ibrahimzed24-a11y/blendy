@@ -851,18 +851,22 @@ public:
 
             if (phase == 1)
             {
+                if (pendingPrint)
+                {
+                    // Read a few ticks after the press, not in the same one: the click
+                    // is posted to the message queue, so a state read beside the press
+                    // shows the grid before the press has been handled.
+                    pendingPrint = false;
+                    print ("quarter");
+                    return;
+                }
+
                 if (presses < 4)
                 {
                     component.proofPressGrid (0, 1);
                     ++presses;
-
-                    // A half beat is the interesting half-way point: the queue snaps to
-                    // the nearest beat, so a half-beat shift of the grid flips the snap
-                    // to the next beat, while a whole beat leaves it where it was.
-                    if (presses == 1)
-                        print ("quarter");
-
-                    wait = 2;
+                    pendingPrint = (presses == 1);
+                    wait = 3;
                     return;
                 }
 
@@ -894,6 +898,7 @@ public:
         int presses = 0;
         bool prepared = false;
         bool loaded = false;
+        bool pendingPrint = false;
     };
 
     /**

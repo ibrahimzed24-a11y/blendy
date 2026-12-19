@@ -653,8 +653,13 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
     // the mixer is listening to, which is the deck the queue is playing.
     // A tapped tempo wins over the deck's, because he tapped it on purpose.
     const double tappedTempo = echoTempoOverrideAtomic.load (std::memory_order_relaxed);
-    const double echoTempo = tappedTempo > 0.0 ? tappedTempo
-                                               : decks[static_cast<size_t> (chooseMasterDeck())].getBpm();
+    const auto& echoDeck = decks[static_cast<size_t> (chooseMasterDeck())];
+    const double echoRate = echoDeck.getRate() > 0.0 ? echoDeck.getRate() : 1.0;
+
+    // The beat the ear hears is the file's tempo times the rate the deck plays at. An
+    // echo set to the file's tempo drifts against a tempo-matched deck for the whole
+    // tail: a flam on every repeat rather than a lock.
+    const double echoTempo = tappedTempo > 0.0 ? tappedTempo : echoDeck.getBpm() * echoRate;
 
     echo.setTempo (echoTempo);
     echo.setMix (echoMixAtomic.load (std::memory_order_relaxed));
@@ -734,7 +739,9 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
         cuePeakAtomic.store (cue.getMagnitude (0, numSamples), std::memory_order_relaxed);
 
     renderedSamplesAtomic.store (renderedSamples, std::memory_order_relaxed);
-    masterBpmAtomic.store (decks[static_cast<size_t> (chooseMasterDeck())].getBpm(), std::memory_order_relaxed);
+    const auto& masterForEcho = decks[static_cast<size_t> (chooseMasterDeck())];
+    masterBpmAtomic.store (masterForEcho.getBpm(), std::memory_order_relaxed);
+    masterRateAtomic.store (masterForEcho.getRate(), std::memory_order_relaxed);
 
     const auto& masterDeck = decks[static_cast<size_t> (chooseMasterDeck())];
     const double bpm = masterDeck.getBpm();

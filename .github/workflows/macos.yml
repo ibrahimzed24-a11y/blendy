@@ -354,6 +354,16 @@ jobs:
           python3 tools/grid_check.py grid-write.out grid-read.out | tee grid-check.out
           grep -q '^PASS' grid-check.out
 
+      - name: The echo follows the rate the deck is playing at
+        continue-on-error: true
+        run: |
+          # One hit and silence on a deck at rate 0.8: its beat is 1.25 times the file's
+          # period, and the echo has to repeat on that, not on the file's.
+          "$SELFTEST" --echorate > echorate.out 2>&1 || true
+          tail -c 2000 echorate.out
+          python3 tools/echorate_check.py echorate.out | tee echorate-check.out
+          grep -q '^PASS' echorate-check.out
+
       - name: The handover starts the incoming deck on its own downbeat
         continue-on-error: true
         run: |
@@ -593,6 +603,8 @@ jobs:
             grid-check.out
             handover.out
             handover-check.out
+            echorate.out
+            echorate-check.out
             deckproof/*.json
             deckproof/*.wav
             modeproof/*.json

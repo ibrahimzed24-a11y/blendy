@@ -53,6 +53,7 @@ struct Options
     bool armed = false;
     bool structure = false;
     bool handover = false;
+    bool echoRate = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -95,6 +96,8 @@ Options parseOptions (int argc, char** argv)
             options.structure = true;
         else if (arg == "--handover")
             options.handover = true;
+        else if (arg == "--echorate")
+            options.echoRate = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -299,6 +302,127 @@ int main (int argc, char** argv)
 
     const juce::File outDir = juce::File::getCurrentWorkingDirectory().getChildFile (options.outDir);
     outDir.createDirectory();
+
+    // ---- The echo's tempo follows the deck's rate -----------------------------
+    //
+    // A deck playing at rate 0.8 puts its beats out at 1.25 times the file's period.
+    // An echo set to the file's tempo repeats at the file's period instead, so every
+    // repeat drifts further from the beat: a flam that gets worse down the tail. Every
+    // tempo-matched transition runs one deck at a rate other than 1, so this is the
+    // normal case, and the mode proof plays at rate 1 where the two numbers agree.
+    if (options.echoRate)
+    {
+        constexpr double eRate = 48000.0;
+        constexpr int eBlock = 256;
+        constexpr double eBpm = 124.0;
+        constexpr double deckRate = 0.8;
+        constexpr double eSeconds = 8.0;
+
+        // One hit and then silence, so every later onset in the recording is an echo.
+        juce::AudioBuffer<float> oneShot (2, static_cast<int> (eSeconds * eRate));
+        oneShot.clear();
+
+        {
+            const int kickLength = static_cast<int> (0.16 * eRate);
+
+            for (int i = 0; i < kickLength; ++i)
+            {
+                const double t = i / eRate;
+                const double env = std::exp (-t * 22.0);
+                const double freq = 55.0 + 70.0 * std::exp (-t * 35.0);
+                const float sample = static_cast<float> (0.85 * env * std::sin (juce::MathConstants<double>::twoPi * freq * t));
+                oneShot.addSample (0, i, sample);
+                oneShot.addSample (1, i, sample);
+            }
+        }
+
+        TrackInfo eInfo;
+        eInfo.title = "One hit";
+        eInfo.bpm = eBpm;
+        eInfo.bpmConfidence = 1.0;
+        eInfo.firstBeatSeconds = 0.0;
+        eInfo.durationSeconds = eSeconds;
+        eInfo.sampleRate = eRate;
+        eInfo.numChannels = 2;
+
+        auto loaded = std::make_shared<Deck::LoadedTrack>();
+        loaded->audio = std::make_shared<juce::AudioBuffer<float>> (std::move (oneShot));
+        loaded->info = eInfo;
+        loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+        loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+
+        MixEngine eEngine;
+        eEngine.prepare (eRate, eBlock);
+        eEngine.deck (0).setTrack (loaded);
+        eEngine.deck (0).setRate (deckRate);
+        eEngine.deck (0).setPlaying (true);
+        eEngine.setCrossfader (0.0f);
+        eEngine.setEchoDivision (0);          // one beat
+        eEngine.setEchoFeedback (0.45f);
+        eEngine.setEchoMix (1.0f);
+
+        const int total = static_cast<int> (eSeconds * eRate);
+        juce::AudioBuffer<float> capture (2, total);
+        capture.clear();
+
+        juce::AudioBuffer<float> block (2, eBlock);
+
+        for (int offset = 0; offset + eBlock <= total; offset += eBlock)
+        {
+            block.clear();
+            eEngine.render (block, eBlock);
+
+            for (int ch = 0; ch < 2; ++ch)
+                capture.copyFrom (ch, offset, block, ch, 0, eBlock);
+        }
+
+        const double delaySeconds = eEngine.getEchoDelaySeconds();
+
+        // The beat the deck is actually playing at, which is what the echo has to lock to.
+        const double beatSeconds = (60.0 / eBpm) / deckRate;
+
+        // Onsets: the first sample past the threshold, then nothing for 60 ms, so one
+        // hit counts once however long its decay is.
+        std::vector<double> onsets;
+        const int refractory = static_cast<int> (0.06 * eRate);
+        int lastOnset = -refractory;
+
+        for (int i = 0; i < total; ++i)
+        {
+            if (std::abs (capture.getSample (0, i)) > 0.02f && i - lastOnset >= refractory)
+            {
+                onsets.push_back (i / eRate);
+                lastOnset = i;
+            }
+        }
+
+        std::vector<double> intervals;
+
+        for (size_t i = 1; i < onsets.size(); ++i)
+            intervals.push_back (onsets[i] - onsets[i - 1]);
+
+        double median = 0.0;
+
+        if (! intervals.empty())
+        {
+            std::sort (intervals.begin(), intervals.end());
+            median = intervals[intervals.size() / 2];
+        }
+
+        const bool readoutLocks = std::abs (delaySeconds - beatSeconds) < 0.005;
+        const bool repeatsLock = ! intervals.empty() && std::abs (median - beatSeconds) < 0.015;
+
+        std::printf ("{\"echorate\": {\"bpm\": %.2f, \"rate\": %.3f, "
+                     "\"beatSeconds\": %.4f, \"delaySeconds\": %.4f, \"medianOnsetSeconds\": %.4f, "
+                     "\"onsets\": %d, \"readoutLocks\": %s, \"repeatsLock\": %s, \"passed\": %s}}\n",
+                     eBpm, deckRate, beatSeconds, delaySeconds, median,
+                     static_cast<int> (onsets.size()),
+                     readoutLocks ? "true" : "false", repeatsLock ? "true" : "false",
+                     (readoutLocks && repeatsLock) ? "true" : "false");
+        std::fflush (stdout);
+
+        return (readoutLocks && repeatsLock) ? 0 : 1;
+    }
 
     // ---- The handover: both decks in beat phase when the rack starts them -----
     //

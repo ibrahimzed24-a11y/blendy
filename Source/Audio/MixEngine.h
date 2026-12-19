@@ -87,7 +87,10 @@ public:
         // A tapped tempo wins here too, or the readout would say one thing and the
         // echo would do another.
         const double tapped = echoTempoOverrideAtomic.load (std::memory_order_relaxed);
-        const double bpm = tapped > 0.0 ? tapped : masterBpmAtomic.load (std::memory_order_relaxed);
+        const double rate = masterRateAtomic.load (std::memory_order_relaxed);
+        const double bpm = tapped > 0.0 ? tapped
+                                        : masterBpmAtomic.load (std::memory_order_relaxed)
+                                              * (rate > 0.0 ? rate : 1.0);
 
         if (bpm <= 0.0)
             return 0.0;
@@ -203,6 +206,7 @@ private:
     std::atomic<float> progressAtomic { 0.0f };
     std::atomic<int> outgoingAtomic { -1 };
     std::atomic<double> masterBpmAtomic { 0.0 };
+    std::atomic<double> masterRateAtomic { 1.0 };
     std::atomic<float> echoMixAtomic { 0.0f };
     std::atomic<int> echoDivisionAtomic { 1 };
     std::atomic<float> echoFeedbackAtomic { 0.45f };

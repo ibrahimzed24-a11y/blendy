@@ -175,6 +175,15 @@ public:
     void proofPressPlay (int deckIndex);
     int proofTransitionState() const { return static_cast<int> (engine.getTransitionState()); }
     juce::String proofLiveState() const;
+
+    /** The jog wheel and the platter touch, driven through the controller map the app
+        holds: scratch while a hand is on it, move the playhead while the deck is
+        stopped, bend the pitch while it plays. Run once by the --jogproof pass. */
+    void proofJogPrepare();
+    void proofJogTicks (int ticks);
+    void proofJogTouch (bool touched);
+    void proofJogPlay();
+    juce::String proofJogState (const juce::String& phase) const;
     juce::String midiMapJson() const;
     void proofClickDisplayButton() { displayButton.triggerClick(); }
     void proofClickDisplayCloseButton();

@@ -11,6 +11,11 @@ using namespace tokens;
 
 namespace
 {
+/** One tick of a controller's jog is a hundredth of a second of audio: a REV1 sends
+    around a hundred and eighty ticks a revolution, which is the 1.8 s the mouse
+    platter covers. */
+constexpr double secondsPerJogTick = 0.01;
+
 /** What the filter knob is doing, in Hz, or OFF at the centre. */
 juce::String describeFilter (float amount)
 {
@@ -598,9 +603,27 @@ void DeckView::applyJogTicks (int ticks)
     if (deck == nullptr || ticks == 0)
         return;
 
-    // A turned jog nudges the running deck, the way a hand on the platter does
-    // when it is not scratching.
-    applyBend (static_cast<double> (ticks) * 0.004);
+    // A controller's platter, in the three states a hand finds it in. With a hand on
+    // it the wheel scratches; stopped and untouched it moves the playhead; playing and
+    // untouched it bends the pitch, which is what the wheel is for mid-mix.
+    const double seconds = static_cast<double> (ticks) * secondsPerJogTick;
+
+    if (deck->isScrubbing())
+        deck->scrubBy (seconds);
+    else if (! deck->isPlaying())
+        deck->nudgeSeconds (seconds);
+    else
+        applyBend (static_cast<double> (ticks) * 0.004);
+}
+
+void DeckView::applyJogTouch (bool touched)
+{
+    if (deck == nullptr)
+        return;
+
+    // The platter under a hand: the wheel scratches, and the deck holds where the hand
+    // left it when the hand comes off.
+    deck->setScrubbing (touched);
 }
 
 void DeckView::applyBeatLoop (int beats)

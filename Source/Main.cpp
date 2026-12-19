@@ -27,6 +27,7 @@ struct LaunchOptions
     int noDeviceProofSeconds = 0;   // PLAY with no output device open
     int cuePadProofSeconds = 0;     // the eight cue pads, one press each way
     int liveProofSeconds = 0;       // IDLE, ARMED, RUNNING and TAIL stills
+    bool jogProof = false;          // the jog wheel and the platter touch
     int modeCase = -1;   // one case on its own, in its own recording
     int deckCase = -1;   // one deck control on its own, in its own recording
     bool midiCheck = false;   // print the MIDI map and quit
@@ -75,6 +76,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--modecase" && i + 1 < tokens.size())
         {
             options.modeCase = tokens[++i].getIntValue();
+        }
+        else if (token == "--jogproof")
+        {
+            options.jogProof = true;
         }
         else if (token == "--liveproof" && i + 1 < tokens.size())
         {
@@ -157,7 +162,8 @@ public:
             || options.cueProofSeconds > 0 || options.modeProofSeconds > 0
             || options.deckCase >= 0 || options.modeCase >= 0 || options.deviceProofSeconds > 0
             || options.loadTapSeconds > 0 || options.noDeviceProofSeconds > 0
-            || options.cuePadProofSeconds > 0 || options.liveProofSeconds > 0)
+            || options.cuePadProofSeconds > 0 || options.liveProofSeconds > 0
+            || options.jogProof)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -176,6 +182,8 @@ public:
                 deviceProof = std::make_unique<DeviceProofRunner> (*this, *captureComponent, options.deviceProofSeconds);
             else if (options.cueProofSeconds > 0)
                 cueProof = std::make_unique<CueProofRunner> (*this, *captureComponent, options.cueProofSeconds);
+            else if (options.jogProof)
+                jogProofRunner = std::make_unique<JogProofRunner> (*this, *captureComponent);
             else if (options.liveProofSeconds > 0)
                 liveProof = std::make_unique<LiveProofRunner> (*this, *captureComponent, options.liveProofSeconds);
             else if (options.cuePadProofSeconds > 0)
@@ -209,6 +217,7 @@ public:
         noDeviceProof = nullptr;
         cuePadProof = nullptr;
         liveProof = nullptr;
+        jogProofRunner = nullptr;
         soak = nullptr;
         capture = nullptr;
         captureComponent = nullptr;
@@ -749,6 +758,139 @@ public:
         int ticks = 0;
         int seconds = 0;
         bool staged = false;
+    };
+
+    /**
+        The jog wheel and the platter touch, driven as the controller sends them.
+
+        Everything here goes through the controller map the app holds: CC 0x22 on
+        channel 1 is the wheel and note 0x36 is the platter touch, exactly as the
+        DDJ-REV1 profile says. The measurements are the playhead and the rate: the
+        wheel has to move the playhead by what it sent, the clock must not move it
+        while a hand is on the platter, and a turned wheel on a playing deck with no
+        hand on it bends the pitch instead of jumping.
+    */
+    class JogProofRunner final : private juce::Timer
+    {
+    public:
+        JogProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse)
+            : owner (ownerToUse), component (componentToUse)
+        {
+            startTimer (250);
+        }
+
+        ~JogProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            ++tick;
+
+            if (! started)
+            {
+                if (component.deckTrackName (0).isEmpty())
+                {
+                    if (tick > 120)
+                    {
+                        std::printf ("{\"jogFailed\": \"deck A never loaded\"}\n");
+                        finish();
+                    }
+                    return;
+                }
+
+                started = true;
+                wait = 2;
+                return;
+            }
+
+            if (wait > 0)
+            {
+                --wait;
+                return;
+            }
+
+            switch (tick)
+            {
+                case 4:
+                    component.proofJogPrepare();
+                    wait = 3;
+                    break;
+
+                case 8:
+                    print ("stopped");
+                    component.proofJogTicks (10);
+                    wait = 3;
+                    break;
+
+                case 12:
+                    print ("forward");
+                    component.proofJogTicks (-10);
+                    wait = 3;
+                    break;
+
+                case 16:
+                    print ("back");
+                    component.proofJogTouch (true);
+                    wait = 3;
+                    break;
+
+                case 20:
+                    // Half a second with the platter held: the clock must not have moved
+                    // the playhead.
+                    print ("held");
+                    component.proofJogTicks (20);
+                    wait = 3;
+                    break;
+
+                case 24:
+                    print ("scrub");
+                    component.proofJogTouch (false);
+                    component.proofJogTicks (10);
+                    wait = 3;
+                    break;
+
+                case 28:
+                    print ("nudge");
+                    component.proofJogPlay();
+                    wait = 6;
+                    break;
+
+                case 35:
+                    print ("playing");
+                    component.proofJogTicks (10);
+                    print ("bend");
+                    wait = 8;
+                    break;
+
+                case 44:
+                    print ("after");
+                    finish();
+                    break;
+
+                default:
+                    break;
+            }
+        }
+
+        void print (const char* phase)
+        {
+            std::printf ("%s\n", component.proofJogState (phase).toRawUTF8());
+            std::fflush (stdout);
+        }
+
+        void finish()
+        {
+            std::printf ("{\"jogProofDone\": true, \"ticks\": %d}\n", tick);
+            std::fflush (stdout);
+            stopTimer();
+            owner.systemRequestedQuit();
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        int tick = 0;
+        int wait = 0;
+        bool started = false;
     };
 
     /**
@@ -1383,6 +1525,7 @@ private:
     std::unique_ptr<NoDeviceProofRunner> noDeviceProof;
     std::unique_ptr<CuePadProofRunner> cuePadProof;
     std::unique_ptr<LiveProofRunner> liveProof;
+    std::unique_ptr<JogProofRunner> jogProofRunner;
     std::unique_ptr<CaptureRunner> capture;
 };
 

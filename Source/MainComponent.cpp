@@ -2056,8 +2056,9 @@ void MainComponent::applyMidiTarget (const MidiTarget& target, int rawValue, boo
         }
 
         case MidiTargetKind::jogTouch:
-            // A hand on the platter. Blendy has no scratch engine yet, so the press
-            // is reported in the MIDI panel and changes nothing else.
+            // A hand on the platter: the wheel scratches while it is there, and the
+            // deck holds where the hand left it when it comes off.
+            (target.deck == 0 ? *deckA : *deckB).applyJogTouch (trigger);
             break;
 
         case MidiTargetKind::sync:
@@ -3049,6 +3050,47 @@ juce::String MainComponent::proofLoadState() const
          + ", \"deckB\": " + describe (1)
          + ", \"loadsA\": " + juce::String (loadsA)
          + ", \"loadsB\": " + juce::String (loadsB)
+         + ", \"status\": \"" + statusLabel.getText() + "\"}}";
+}
+
+void MainComponent::proofJogPrepare()
+{
+    auto& deck = engine.deck (0);
+    deck.setPlaying (false);
+    deckA->setPlayingState (false);
+    deck.seekSeconds (5.0);
+}
+
+void MainComponent::proofJogTicks (int ticks)
+{
+    // The messages a DDJ-REV1 sends: CC 0x22 on channel 1, one to sixty-three forward
+    // and sixty-five to a hundred and twenty-seven back.
+    const int value = ticks >= 0 ? juce::jlimit (1, 63, ticks)
+                                 : juce::jlimit (65, 127, 128 + ticks);
+    handleMidiOnMessageThread (juce::MidiMessage::controllerEvent (1, 0x22, value));
+}
+
+void MainComponent::proofJogTouch (bool touched)
+{
+    handleMidiOnMessageThread (juce::MidiMessage::noteOn (1, 0x36,
+                                                          static_cast<juce::uint8> (touched ? 127 : 0)));
+}
+
+void MainComponent::proofJogPlay()
+{
+    deckA->setPlayingState (false);
+    deckA->clickPlay();
+}
+
+juce::String MainComponent::proofJogState (const juce::String& phase) const
+{
+    const auto& deck = engine.deck (0);
+
+    return juce::String ("{\"jog\": {\"phase\": \"") + phase
+         + "\", \"pos\": " + juce::String (deck.getPositionSeconds(), 4)
+         + ", \"rate\": " + juce::String (deck.getRate(), 4)
+         + ", \"scrubbing\": " + (deck.isScrubbing() ? "true" : "false")
+         + ", \"playing\": " + (deck.isPlaying() ? "true" : "false")
          + ", \"status\": \"" + statusLabel.getText() + "\"}}";
 }
 

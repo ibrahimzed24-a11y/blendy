@@ -382,7 +382,13 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
         // block plays from there. A jump-scrub: no pitch change, position exact.
         positionSamples = juce::jlimit (0.0, static_cast<double> (sourceLength - 1),
                                         positionSamples + scrubDelta * sourceRate);
+        // While a hand is on the platter the clock does not move the playhead, only
+        // the hand does: the block is read from where the wheel is and the position is
+        // put back afterwards. Without this the deck ran on at normal speed under the
+        // scratch, which is playback with jumps, not scratching.
+        const double held = positionSamples;
         readSource (numSamples, outL, outR);
+        positionSamples = juce::jlimit (0.0, static_cast<double> (sourceLength - 1), held);
     }
     else
     {

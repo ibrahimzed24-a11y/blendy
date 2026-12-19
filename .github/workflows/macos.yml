@@ -337,6 +337,18 @@ jobs:
           python3 tools/device_check.py device.out | tee device-check.out
           grep -q '^PASS' device-check.out
 
+      - name: The jog wheel and the platter touch
+        continue-on-error: true
+        run: |
+          # Every message goes through the app's own controller map: CC 0x22 on
+          # channel 1 is the wheel, note 0x36 is the platter touch.
+          rm -rf "$HOME/Music/Blendy"
+          "$APP/Contents/MacOS/Blendy" --jogproof --library soak-music \
+            soak-music/synthetic-a.wav soak-music/synthetic-b.wav > jog.out 2>&1 || true
+          tail -c 3000 jog.out
+          python3 tools/jog_check.py jog.out | tee jog-check.out
+          grep -q '^PASS' jog-check.out
+
       - name: The state line and the deck meters, photographed as a transition runs
         continue-on-error: true
         run: |
@@ -440,6 +452,9 @@ jobs:
           if grep -q '^FAIL' live-check.out; then
             echo "the state line or meter measurement failed"; failed=1
           fi
+          if grep -q '^FAIL' jog-check.out; then
+            echo "the jog measurement failed"; failed=1
+          fi
           exit $failed
 
       - name: Package unsigned dmg
@@ -540,6 +555,8 @@ jobs:
             cuepads-check.out
             live.out
             live-check.out
+            jog.out
+            jog-check.out
             deckproof/*.json
             deckproof/*.wav
             modeproof/*.json

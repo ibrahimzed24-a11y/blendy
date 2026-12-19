@@ -27,6 +27,7 @@ Artifacts are the ones each CI run uploads: `blendy-proofs` for the check output
 | Jog / waveform click and drag | deck case 8 | `deck.out` case 8: the playhead lands where the click was |
 | Zoom | deck case 9 | `deck.out` case 9: the window becomes 30 s |
 | EJECT | deck case 17 | `deck.out` case 17: the deck holds nothing, is stopped and is silent |
+| Jog wheel (controller) | `--jogproof`: CC 0x22 and note 0x36 through the app's own map | `jog-check.out`: ten ticks move a stopped deck a tenth of a second, the clock does not move it under a hand, twenty ticks scratch two tenths, and a turned wheel on a playing deck bends the rate |
 
 ## Transition rack
 

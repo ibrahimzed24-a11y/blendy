@@ -108,6 +108,9 @@ public:
     void applyPfl (bool on);
     void applyTempoPercent (double percent);
     void applyJogTicks (int ticks);
+
+    /** A hand on the platter: the wheel scratches while it is there. */
+    void applyJogTouch (bool touched);
     void applyBeatLoop (int beats);
     void applySync();
     void applyLoopScale (double factor);

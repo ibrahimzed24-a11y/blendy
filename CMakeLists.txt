@@ -88,6 +88,7 @@ if(BLENDY_BUILD_APP)
     target_sources(Blendy PRIVATE
         Source/Main.cpp
         Source/MainComponent.cpp
+        Source/Diagnostics/TrailLog.cpp
         Source/UI/BlendyLookAndFeel.cpp
         Source/UI/DeckView.cpp
         Source/UI/FxView.cpp
@@ -125,6 +126,11 @@ if(BLENDY_BUILD_APP)
             XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO"
         )
     endif()
+
+    # A crash report is only readable if the binary carries symbols, and the app
+    # that crashed tonight carried none. Release keeps the optimisation and gains
+    # the debug information; the workflow turns it into a dSYM beside the dmg.
+    target_compile_options(Blendy PRIVATE $<$<CONFIG:Release>:-g>)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -206,6 +212,7 @@ if(BLENDY_BUILD_APP)
     target_sources(blendy_library_proof PRIVATE
         Tests/LibraryProofMain.cpp
         Source/MainComponent.cpp
+        Source/Diagnostics/TrailLog.cpp
         Source/UI/BlendyLookAndFeel.cpp
         Source/UI/DeckView.cpp
         Source/UI/FxView.cpp
@@ -243,4 +250,6 @@ if(BLENDY_BUILD_APP)
             XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO"
         )
     endif()
+
+    target_compile_options(blendy_library_proof PRIVATE $<$<CONFIG:Release>:-g>)
 endif()

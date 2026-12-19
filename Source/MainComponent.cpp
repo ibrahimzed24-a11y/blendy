@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 
+#include <algorithm>
 #include <cmath>
 
 #if JUCE_MAC || JUCE_LINUX
@@ -7,6 +8,7 @@
 #endif
 
 #include "Analysis/TrackAnalyzer.h"
+#include "Diagnostics/TrailLog.h"
 #include "Audio/DeckEcho.h"
 #include "Audio/MasterReverb.h"
 #include "UI/Tokens.h"
@@ -151,11 +153,10 @@ juce::String clockText (double seconds)
 class MainComponent::LoadJob final : public juce::Thread
 {
 public:
-    LoadJob (MainComponent& ownerToUse, int deckIndex, juce::File fileToLoad,
+    LoadJob (int deckIndex, juce::File fileToLoad,
              std::function<void (int, Deck::LoadedTrack*)> onReadyToUse,
              std::function<void (int, const juce::String&)> onFailedToUse)
         : juce::Thread ("blendy-load"),
-          owner (ownerToUse),
           index (deckIndex),
           file (std::move (fileToLoad)),
           onReady (std::move (onReadyToUse)),
@@ -163,7 +164,33 @@ public:
     {
     }
 
+    /** A load that has been replaced must not be applied, and its result must not
+        be read after this object is gone. The token is shared with the message it
+        posts, so a job that is deleted before its message runs leaves the message
+        harmless instead of dangling. */
+    void cancel() noexcept { cancelled->store (true, std::memory_order_relaxed); }
+    bool isCancelled() const noexcept { return cancelled->load (std::memory_order_relaxed); }
+
     void run() override
+    {
+        // Nothing on this thread may throw out of it: an exception that leaves a
+        // thread ends the process, and the file being decoded is the one thing
+        // most likely to raise one.
+        try
+        {
+            runLoad();
+        }
+        catch (const std::exception& error)
+        {
+            finishWithError ("CANNOT PLAY " + file.getFileName().toUpperCase() + ": " + error.what());
+        }
+        catch (...)
+        {
+            finishWithError ("CANNOT PLAY " + file.getFileName().toUpperCase() + ": UNKNOWN ERROR");
+        }
+    }
+
+    void runLoad()
     {
         juce::AudioFormatManager formats;
         formats.registerBasicFormats();
@@ -285,28 +312,49 @@ public:
 
         auto* raw = loaded.release();
 
-        juce::MessageManager::callAsync ([this, raw]
+        trail::write ("LOAD  decoded " + file.getFileName() + "  " + juce::String (lengthSamples) + " frames");
+
+        // Copies, not `this`: this job can be deleted while the message is still
+        // queued, and the message used to read the job's members when it ran.
+        auto token = cancelled;
+        auto ready = onReady;
+        const int jobIndex = index;
+
+        juce::MessageManager::callAsync ([token, ready, jobIndex, raw]
         {
-            if (onReady != nullptr)
-                onReady (index, raw);
+            if (token->load (std::memory_order_relaxed) || ready == nullptr)
+            {
+                delete raw;
+                return;
+            }
+
+            ready (jobIndex, raw);
         });
     }
 
 private:
     void finishWithError (const juce::String& message)
     {
-        juce::MessageManager::callAsync ([this, message]
+        trail::write ("LOAD  failed " + file.getFileName() + ": " + message);
+
+        auto token = cancelled;
+        auto failed = onFailed;
+        const int jobIndex = index;
+
+        juce::MessageManager::callAsync ([token, failed, jobIndex, message]
         {
-            if (onFailed != nullptr)
-                onFailed (index, message);
+            if (token->load (std::memory_order_relaxed) || failed == nullptr)
+                return;
+
+            failed (jobIndex, message);
         });
     }
 
-    MainComponent& owner;
     int index;
     juce::File file;
     std::function<void (int, Deck::LoadedTrack*)> onReady;
     std::function<void (int, const juce::String&)> onFailed;
+    std::shared_ptr<std::atomic<bool>> cancelled { std::make_shared<std::atomic<bool>> (false) };
 };
 
 // ---------------------------------------------------------------------------
@@ -332,10 +380,44 @@ void MixEngineSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
     if (info.buffer == nullptr || info.numSamples <= 0)
         return;
 
-    if (buffer.getNumSamples() < info.numSamples)
-        buffer.setSize (2, info.numSamples, false, true, true);
+    // Nothing here allocates and nothing resizes. Every buffer this callback
+    // touches was sized in prepareToPlay, and a device that hands over more frames
+    // than it asked for is rendered in pieces of the prepared size. Growing the
+    // mix buffer here used to be a stall on the audio thread, and the headphone
+    // buffer and the engine's own buses past it were never grown at all, so a
+    // larger block wrote past the end of three buffers.
+    const int capacity = juce::jmin (buffer.getNumSamples(),
+                                     juce::jmin (cue.getNumSamples(), phones.getNumSamples()));
 
-    engine.render (buffer, cue, info.numSamples);
+    if (capacity <= 0)
+    {
+        info.clearActiveBufferRegion();
+        return;
+    }
+
+    for (int done = 0; done < info.numSamples; done += capacity)
+    {
+        const int chunk = juce::jmin (capacity, info.numSamples - done);
+
+        try
+        {
+            renderInto (info, done, chunk);
+        }
+        catch (...)
+        {
+            // A throw on the audio thread ends the process with no word, which is
+            // exactly what happened tonight. Silence for one block and a line in
+            // the trail beats disappearing.
+            trail::write ("AUDIO  the callback threw at frame " + juce::String (done)
+                          + " of " + juce::String (info.numSamples));
+            info.buffer->clear (info.startSample + done, chunk);
+        }
+    }
+}
+
+void MixEngineSource::renderInto (const juce::AudioSourceChannelInfo& info, int offset, int numSamples)
+{
+    engine.render (buffer, cue, numSamples);
 
     {
         // The callback must never wait on a file operation. Hold the lock only
@@ -343,8 +425,8 @@ void MixEngineSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
         const juce::SpinLock::ScopedTryLockType lock (writerLock);
         if (lock.isLocked() && writer != nullptr)
         {
-            if (writer->write (buffer.getArrayOfReadPointers(), info.numSamples))
-                samplesWritten.fetch_add (info.numSamples, std::memory_order_relaxed);
+            if (writer->write (buffer.getArrayOfReadPointers(), numSamples))
+                samplesWritten.fetch_add (numSamples, std::memory_order_relaxed);
             else
                 droppedBlocks.fetch_add (1, std::memory_order_relaxed);
         }
@@ -354,7 +436,7 @@ void MixEngineSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
     const float phonesGain = juce::Decibels::decibelsToGain (engine.getPhonesLevelDb());
 
     MixEngine::routePhones (buffer, cue, phones, engine.getCueMix(), phonesGain,
-                            engine.isSplitOutput(), engine.isAnyDeckCued(), info.numSamples);
+                            engine.isSplitOutput(), engine.isAnyDeckCued(), numSamples);
 
     // The headphone bus is recorded as its own file: the cue path is proved by the
     // sound a pair of headphones would get, not by the engine's own flags.
@@ -362,8 +444,8 @@ void MixEngineSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
         const juce::SpinLock::ScopedTryLockType lock (writerLock);
         if (lock.isLocked() && phonesWriter != nullptr)
         {
-            if (phonesWriter->write (phones.getArrayOfReadPointers(), info.numSamples))
-                phonesSamplesWritten.fetch_add (info.numSamples, std::memory_order_relaxed);
+            if (phonesWriter->write (phones.getArrayOfReadPointers(), numSamples))
+                phonesSamplesWritten.fetch_add (numSamples, std::memory_order_relaxed);
             else
                 phonesDroppedBlocks.fetch_add (1, std::memory_order_relaxed);
         }
@@ -374,23 +456,24 @@ void MixEngineSource::getNextAudioBlock (const juce::AudioSourceChannelInfo& inf
     // master takes the left channel and the cue mix the right.
     const bool separateOutputs = deviceChannels >= 4;
     const bool splitOnTwoChannels = ! separateOutputs && engine.isSplitOutput();
+    const int destStart = info.startSample + offset;
 
     for (int ch = 0; ch < deviceChannels; ++ch)
     {
         if (separateOutputs)
         {
             const auto& source = ch < 2 ? buffer : phones;
-            const int srcCh = ch < 2 ? ch : ch - 2;
-            info.buffer->copyFrom (ch, info.startSample, source, srcCh, 0, info.numSamples);
+            const int srcCh = ch < 2 ? ch : juce::jmin (ch - 2, source.getNumChannels() - 1);
+            info.buffer->copyFrom (ch, destStart, source, srcCh, 0, numSamples);
         }
         else if (splitOnTwoChannels)
         {
-            info.buffer->copyFrom (ch, info.startSample, phones, juce::jmin (ch, 1), 0, info.numSamples);
+            info.buffer->copyFrom (ch, destStart, phones, juce::jmin (ch, 1), 0, numSamples);
         }
         else
         {
             const int srcCh = juce::jmin (ch, buffer.getNumChannels() - 1);
-            info.buffer->copyFrom (ch, info.startSample, buffer, srcCh, 0, info.numSamples);
+            info.buffer->copyFrom (ch, destStart, buffer, srcCh, 0, numSamples);
         }
     }
 }
@@ -851,6 +934,20 @@ MainComponent::~MainComponent()
         loadJobA->stopThread (2000);
     if (loadJobB != nullptr)
         loadJobB->stopThread (2000);
+
+    for (auto& job : retiredJobs)
+    {
+        if (job != nullptr)
+        {
+            job->cancel();
+            job->signalThreadShouldExit();
+            job->stopThread (2000);
+        }
+    }
+
+    retiredJobs.clear();
+
+    trail::write ("QUIT  Blendy closed");
 }
 
 std::array<double, Deck::numCuePoints> MainComponent::cuesFor (const juce::String& path) const
@@ -1448,20 +1545,44 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         setStatus (message, true);
     };
 
+    trail::write ("LOAD  deck " + juce::String (deckIndex == 0 ? "A" : "B") + "  " + file.getFullPathName());
+
     if (deckIndex == 0)
-    {
-        if (loadJobA != nullptr)
-            loadJobA->stopThread (2000);
-        loadJobA = std::make_unique<LoadJob> (*this, 0, file, onReady, onFailed);
-        loadJobA->startThread();
-    }
+        startLoadJob (loadJobA, 0, file, onReady, onFailed);
     else
+        startLoadJob (loadJobB, 1, file, onReady, onFailed);
+}
+
+void MainComponent::startLoadJob (std::unique_ptr<LoadJob>& slot, int deckIndex, const juce::File& file,
+                                  const std::function<void (int, Deck::LoadedTrack*)>& onReady,
+                                  const std::function<void (int, const juce::String&)>& onFailed)
+{
+    // Finished jobs are dropped here, so the parking list only ever holds work
+    // that is actually still running.
+    retiredJobs.erase (std::remove_if (retiredJobs.begin(), retiredJobs.end(),
+                                       [] (const std::unique_ptr<LoadJob>& job)
+                                       {
+                                           return job == nullptr || ! job->isThreadRunning();
+                                       }),
+                       retiredJobs.end());
+
+    if (slot != nullptr)
     {
-        if (loadJobB != nullptr)
-            loadJobB->stopThread (2000);
-        loadJobB = std::make_unique<LoadJob> (*this, 1, file, onReady, onFailed);
-        loadJobB->startThread();
+        // The result of this load is no longer wanted, and the object must outlive
+        // its own thread. A decode of a long file runs past the wait, and the job
+        // used to be deleted anyway, with the thread still inside it.
+        slot->cancel();
+        slot->signalThreadShouldExit();
+
+        if (! slot->stopThread (2000))
+        {
+            trail::write ("LOAD  a replaced load was still running; it is parked until it ends");
+            retiredJobs.push_back (std::move (slot));
+        }
     }
+
+    slot = std::make_unique<LoadJob> (deckIndex, file, onReady, onFailed);
+    slot->startThread();
 }
 
 bool MainComponent::isReadyForCapture()
@@ -2089,7 +2210,16 @@ void MainComponent::handleIncomingMidiMessage (juce::MidiInput*, const juce::Mid
     juce::MessageManager::callAsync ([safe, copy]
     {
         if (auto* component = safe.getComponent())
-            component->handleMidiOnMessageThread (copy);
+        {
+            try
+            {
+                component->handleMidiOnMessageThread (copy);
+            }
+            catch (...)
+            {
+                trail::write ("MIDI  a message from the controller threw and was dropped");
+            }
+        }
     });
 }
 
@@ -3276,6 +3406,46 @@ void MainComponent::proofPressTap()
     fxView->clickTap();
 }
 
+void MainComponent::proofStartLoadRace (const juce::File& first, const juce::File& second)
+{
+    loadRaceFirst = first.getFullPathName();
+    loadRaceSecond = second.getFullPathName();
+
+    trail::write ("PROOF  two loads into deck A, the second during the first");
+
+    loadIntoDeck (0, first);
+    loadIntoDeck (0, second);
+}
+
+bool MainComponent::proofLoadRaceDone() const
+{
+    const bool currentIdle = (loadJobA == nullptr || ! loadJobA->isThreadRunning())
+                             && (loadJobB == nullptr || ! loadJobB->isThreadRunning());
+
+    bool parkedRunning = false;
+
+    for (const auto& job : retiredJobs)
+        if (job != nullptr && job->isThreadRunning())
+            parkedRunning = true;
+
+    return currentIdle && ! parkedRunning;
+}
+
+juce::String MainComponent::proofLoadRaceState() const
+{
+    // The second file is the one the deck must end up holding. The first one's
+    // result arriving late is exactly the bug: it looks like a successful load and
+    // it is the wrong track.
+    const auto held = deckTrackName (0);
+    const auto wanted = juce::File (loadRaceSecond).getFileName();
+    const bool pass = wanted.isNotEmpty() && held.equalsIgnoreCase (wanted);
+
+    return juce::String ("{\"loadRace\": {\"first\": \"") + juce::File (loadRaceFirst).getFileName()
+         + "\", \"second\": \"" + wanted
+         + "\", \"held\": \"" + held
+         + "\", \"pass\": " + (pass ? "true" : "false") + "}}";
+}
+
 juce::String MainComponent::proofLoadState() const
 {
     const auto describe = [this] (int deckIndex)
@@ -3576,6 +3746,8 @@ void MainComponent::openAudioDevice (const juce::String& preferredName)
         deviceOpen = false;
         deviceDescription = {};
         deviceFormat = {};
+        trail::write ("DEVICE  none: " + (error.isNotEmpty() ? error : juce::String ("no output device")));
+
         setStatus ("NO AUDIO OUTPUT: "
                    + (error.isNotEmpty() ? error
                                          : juce::String ("the system reports no output device")), true);
@@ -3583,6 +3755,11 @@ void MainComponent::openAudioDevice (const juce::String& preferredName)
     }
 
     deviceOpen = true;
+
+    trail::write ("DEVICE  opened " + device->getName() + "  "
+                  + juce::String (device->getCurrentSampleRate(), 0) + " Hz  "
+                  + juce::String (device->getCurrentBufferSizeSamples()) + " frames  "
+                  + juce::String (device->getActiveOutputChannels().countNumberOfSetBits()) + " outputs");
 
     if (engineSource == nullptr)
         engineSource = std::make_unique<MixEngineSource> (engine);
@@ -3773,6 +3950,10 @@ void MainComponent::setStatus (const juce::String& message, bool isError)
 
     statusLabel.setText (text, juce::dontSendNotification);
     statusLabel.setColour (juce::Label::textColourId, isError ? colour::stateError : colour::textTertiary);
+
+    // Every action ends in a status line, so this is the trail of what the app was
+    // doing: the last line written before an exit names the last thing it did.
+    trail::write (juce::String (isError ? "STATUS! " : "STATUS  ") + text);
 }
 
 void MainComponent::updateTransitionUi()

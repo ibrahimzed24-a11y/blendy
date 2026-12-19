@@ -44,6 +44,28 @@ jobs:
           echo "APP=$APP" >> "$GITHUB_ENV"
           test -n "$SELFTEST" && test -n "$APP"
 
+      - name: Symbols beside the build, so a crash report can be read
+        run: |
+          # The build that crashed carried no symbols, so a crash report from it
+          # would be a list of addresses. Release now carries debug information and
+          # this turns it into a dSYM beside the dmg, then checks that every slice of
+          # the universal binary has a symbol file with its own UUID.
+          set -o pipefail
+          mkdir -p dist
+          BIN="$APP/Contents/MacOS/Blendy"
+          dsymutil "$BIN" -o "dist/Blendy.dSYM" 2>&1 | tail -3
+          dwarfdump --uuid "$BIN" | awk '{print $2}' | sort > binary-uuids.txt
+          dwarfdump --uuid "dist/Blendy.dSYM" | awk '{print $2}' | sort > dsym-uuids.txt
+          cat binary-uuids.txt dsym-uuids.txt
+          python3 - <<'PYSYM'
+          binary = open('binary-uuids.txt').read().split()
+          dsym = open('dsym-uuids.txt').read().split()
+          missing = [u for u in binary if u not in dsym]
+          print(f'{len(binary)} slices, {len(dsym)} symbol slices, {len(missing)} without symbols')
+          if missing:
+              raise SystemExit('a slice of the binary has no symbols: ' + ', '.join(missing))
+          PYSYM
+
       - name: Offline harness (synthetic pair)
         run: |
           mkdir -p selftest-out
@@ -374,6 +396,30 @@ jobs:
           python3 tools/echorate_check.py echorate.out | tee echorate-check.out
           grep -q '^PASS' echorate-check.out
 
+      - name: Every key label, drawn at the size the deck draws it
+        continue-on-error: true
+        run: |
+          # The deck header read "GF min" where the key is G sharp minor: the sharp
+          # sign is the glyph failing at 11 px in the monospaced face, not the table.
+          # This draws all twenty-four labels with the deck's own font and size so
+          # the failing glyph can be seen rather than argued about.
+          "$APP/Contents/MacOS/Blendy" --keycapture keystrip.png > keycapture.out 2>&1 || true
+          cat keycapture.out
+          sips -g pixelWidth -g pixelHeight keystrip.png || true
+          python3 - <<'PYKSTRIP'
+          import pathlib, sys
+          problems = []
+          if not pathlib.Path('keystrip.png').exists():
+              problems.append('the strip was not written')
+          text = pathlib.Path('keycapture.out').read_text(errors='replace') if pathlib.Path('keycapture.out').exists() else ''
+          if 'key strip' not in text:
+              problems.append('the run did not report writing the strip')
+          for line in problems:
+              print('FAIL ' + line)
+          print('PASS the twenty-four labels were drawn' if not problems else 'the strip is missing')
+          sys.exit(1 if problems else 0)
+          PYKSTRIP
+
       - name: Real music, two CC BY house tracks, analysed and mixed
         continue-on-error: true
         run: |
@@ -512,6 +558,7 @@ jobs:
         with:
           name: blendy-late-captures
           path: |
+            keystrip.png
             loadtap-deck.png
             loadtap-fx.png
             nodevice.png
@@ -520,6 +567,42 @@ jobs:
             live-running.png
             live-tail.png
           if-no-files-found: warn
+
+      - name: Two loads into one deck, the second arriving while the first decodes
+        continue-on-error: true
+        run: |
+          # The crash was this shape: the deck's load object deleted while its own
+          # thread was still inside a decode, and the older track able to land on the
+          # newer one. The deck must end up holding the second file.
+          rm -rf "$HOME/Music/Blendy"
+          find "$HOME/Library" -path '*Blendy*' -type f \
+            \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
+            -delete 2>/dev/null || true
+          "$APP/Contents/MacOS/Blendy" --loadrace soak-music/synthetic-a.wav soak-music/synthetic-b.wav \
+            > loadrace.out 2>&1 || true
+          grep -o '{"loadRace".*' loadrace.out | tail -1 > loadrace.json || true
+          cat loadrace.json
+          python3 tools/loadrace_check.py loadrace.json | tee loadrace-check.out
+
+      - name: The trail names what the app did, before it can crash
+        continue-on-error: true
+        run: |
+          # A quit with no word was the whole problem tonight, and there was nothing
+          # to read afterwards. This runs the app through the same paths a person
+          # uses and then reads the file it wrote back.
+          set -o pipefail
+          LOG="$HOME/Library/Logs/Blendy/trail.log"
+          rm -f "$LOG"
+          mkdir -p trail-capture
+          cp soak-music/synthetic-a.wav soak-music/synthetic-b.wav trail-capture/ 2>/dev/null || true
+          find "$HOME/Library" -path '*Blendy*' -type f \
+            \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
+            -delete 2>/dev/null || true
+          "$APP/Contents/MacOS/Blendy" --capture trail-capture/still.png --size 1180x800 \
+            --library trail-capture trail-capture/synthetic-a.wav trail-capture/synthetic-b.wav \
+            > trail-capture/run.txt 2>&1 || true
+          ls -la "$(dirname "$LOG")" 2>/dev/null || true
+          python3 tools/trail_check.py "$LOG" | tee trail-check.out
 
       - name: No measurement may fail
         run: |
@@ -563,6 +646,15 @@ jobs:
           if grep -q '^FAIL' echorate-check.out; then
             echo "the echo tempo measurement failed"; failed=1
           fi
+          if [ ! -f trail-check.out ] || grep -q '^FAIL' trail-check.out; then
+            echo "the trail a crash would leave was not written"; failed=1
+          fi
+          if [ ! -f loadrace-check.out ] || grep -q '^FAIL' loadrace-check.out; then
+            echo "a replaced load landed on the newer track"; failed=1
+          fi
+          if [ ! -f keystrip.png ]; then
+            echo "the key strip was not drawn"; failed=1
+          fi
           exit $failed
 
       - name: Package unsigned dmg
@@ -584,6 +676,9 @@ jobs:
           path: |
             dist/*.dmg
             dist/SHA256SUMS.txt
+            dist/Blendy.dSYM
+            binary-uuids.txt
+            dsym-uuids.txt
             selftest.json
             performance.json
             stretch-levels.json

@@ -4,6 +4,7 @@
 #include <juce_core/juce_core.h>
 
 #include <atomic>
+#include <memory>
 #include <vector>
 
 #include "Model/TrackInfo.h"
@@ -193,19 +194,26 @@ public:
     explicit LibraryScanner (LibraryModel& modelToUse);
     ~LibraryScanner() override;
 
-    /** Queues these entry indices and starts. A scan already running is
-        stopped first, and the new queue replaces it. */
+    /** Queues these entry indices. The thread is never stopped from here: it owns
+        the batch it is working through, and a new batch is handed over under a
+        lock. Stopping a thread that was inside a decode used to mean replacing the
+        array it was reading underneath it. */
     void startScan (const juce::Array<int>& indices);
 
     void run() override;
 
     int getTotal() const noexcept { return total.load(); }
     int getDone() const noexcept { return done.load(); }
-    bool isScanning() const noexcept { return isThreadRunning(); }
+
+    /** Work outstanding, not "the thread is alive": the thread now lives for the
+        life of the app, and a capture waits for this to be false. */
+    bool isScanning() const noexcept { return outstanding.load() > 0; }
 
 private:
     LibraryModel& model;
-    juce::Array<int> queue;
+    juce::SpinLock queueLock;
+    std::shared_ptr<const juce::Array<int>> pending;
+    std::atomic<int> outstanding { 0 };
     std::atomic<int> total { 0 };
     std::atomic<int> done { 0 };
 

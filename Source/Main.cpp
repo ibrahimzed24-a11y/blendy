@@ -1,5 +1,6 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include "Diagnostics/TrailLog.h"
 #include "MainComponent.h"
 #include "UI/BlendyLookAndFeel.h"
 #include "UI/Tokens.h"
@@ -15,6 +16,7 @@ struct LaunchOptions
     juce::StringArray files;
     juce::File libraryFolder;
     juce::File captureFile;
+    juce::File keyCaptureFile;
     int captureWidth = 0;
     int captureHeight = 0;
     juce::String captureTab;
@@ -32,6 +34,7 @@ struct LaunchOptions
     int modeCase = -1;   // one case on its own, in its own recording
     int deckCase = -1;   // one deck control on its own, in its own recording
     bool midiCheck = false;   // print the MIDI map and quit
+    bool loadRace = false;    // two loads into one deck, the second during the first
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -43,7 +46,12 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
     {
         const auto token = tokens[i];
 
-        if (token == "--capture" && i + 1 < tokens.size())
+        if (token == "--keycapture" && i + 1 < tokens.size())
+        {
+            options.keyCaptureFile = juce::File::getCurrentWorkingDirectory()
+                                        .getChildFile (tokens[++i].unquoted());
+        }
+        else if (token == "--capture" && i + 1 < tokens.size())
         {
             options.captureFile = juce::File::getCurrentWorkingDirectory()
                                       .getChildFile (tokens[++i].unquoted());
@@ -85,6 +93,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--jogproof")
         {
             options.jogProof = true;
+        }
+        else if (token == "--loadrace")
+        {
+            options.loadRace = true;
         }
         else if (token == "--liveproof" && i + 1 < tokens.size())
         {
@@ -139,10 +151,43 @@ public:
 
     void initialise (const juce::String& commandLine) override
     {
+        // Before anything else: from here on, an exit that would otherwise be
+        // silent writes its own last line and a backtrace to the trail.
+        trail::installCrashHandlers();
+
+        trail::write ("START  Blendy " + getApplicationVersion() + "  " + juce::SystemStats::getOperatingSystemName()
+                      + "  " + juce::SystemStats::getDeviceDescription());
+
         options = parseCommandLine (commandLine);
 
         lookAndFeel = std::make_unique<BlendyLookAndFeel>();
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
+
+        if (options.loadRace)
+        {
+            // The one case that used to delete a running thread and let the older
+            // track land on the newer one: two loads into the same deck with no gap.
+            captureComponent = std::make_unique<MainComponent>();
+            captureComponent->setSize (1280, 800);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (400);
+
+            if (options.files.size() >= 2)
+                captureComponent->proofStartLoadRace (juce::File (options.files[0]),
+                                                      juce::File (options.files[1]));
+
+            int waited = 0;
+
+            while (options.files.size() >= 2 && ! captureComponent->proofLoadRaceDone() && waited < 60000)
+            {
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+                waited += 100;
+            }
+
+            std::printf ("%s\n", captureComponent->proofLoadRaceState().toRawUTF8());
+            std::fflush (stdout);
+            quit();
+            return;
+        }
 
         if (options.midiCheck)
         {
@@ -159,6 +204,65 @@ public:
             juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
             std::printf ("%s\n", captureComponent->proofState (1).toRawUTF8());
             std::fflush (stdout);
+            quit();
+            return;
+        }
+
+        // The deck header's key label, every key, drawn with the same font and colour
+        // the deck uses. The label is the monospaced face at 11 px, and the point of
+        // this strip is to see whether a sharp sign survives at that size: on a real
+        // library the deck read "GF min 1A" where the key is G sharp minor, Camelot 1A.
+        if (options.keyCaptureFile != juce::File())
+        {
+            struct KeyStrip final : juce::Component
+            {
+                void paint (juce::Graphics& g) override
+                {
+                    g.fillAll (tokens::colour::surfaceBase);
+
+                    static const char* names[12] = { "C", "C#", "D", "D#", "E", "F",
+                                                     "F#", "G", "G#", "A", "A#", "B" };
+
+                    for (int root = 0; root < 12; ++root)
+                    {
+                        for (int minor = 0; minor < 2; ++minor)
+                        {
+                            KeySignature key;
+                            key.root = root;
+                            key.isMinor = minor == 1;
+
+                            const int row = root * 2 + minor;
+                            auto area = juce::Rectangle<int> (0, row * 22, getWidth(), 22).reduced (8, 0);
+
+                            g.setFont (tokens::type::numericSm());
+                            g.setColour (tokens::colour::textSecondary);
+                            g.drawText (key.name() + "  " + key.camelot(), area,
+                                        juce::Justification::centredLeft, false);
+
+                            g.setColour (tokens::colour::textTertiary);
+                            g.setFont (tokens::type::label());
+                            g.drawText (juce::String (names[root]) + (minor == 1 ? " minor" : " major")
+                                            + "  wheel " + key.camelot(),
+                                        area, juce::Justification::centredRight, false);
+                        }
+                    }
+                }
+            };
+
+            KeyStrip strip;
+            strip.setSize (440, 24 * 22);
+
+            const auto image = strip.createComponentSnapshot (strip.getLocalBounds(), true);
+            options.keyCaptureFile.deleteFile();
+
+            if (auto stream = std::unique_ptr<juce::FileOutputStream> (options.keyCaptureFile.createOutputStream()))
+            {
+                juce::PNGImageFormat png;
+                png.writeImageToStream (image, *stream);
+                std::printf ("key strip %s %dx%d\n", options.keyCaptureFile.getFullPathName().toRawUTF8(),
+                             image.getWidth(), image.getHeight());
+            }
+
             quit();
             return;
         }
@@ -235,7 +339,11 @@ public:
         lookAndFeel = nullptr;
     }
 
-    void systemRequestedQuit() override { quit(); }
+    void systemRequestedQuit() override
+    {
+        trail::write ("QUIT  requested");
+        quit();
+    }
 
     /**
         Runs the app for a long session the way a person would use it, then reports.

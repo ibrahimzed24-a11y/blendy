@@ -1,5 +1,7 @@
 #include "Library/LibraryModel.h"
 
+#include "Diagnostics/TrailLog.h"
+
 #include <juce_audio_formats/juce_audio_formats.h>
 
 #include "Analysis/TrackAnalyzer.h"
@@ -693,29 +695,72 @@ LibraryScanner::~LibraryScanner()
 
 void LibraryScanner::startScan (const juce::Array<int>& indices)
 {
-    if (isThreadRunning())
+    if (indices.isEmpty())
     {
-        signalThreadShouldExit();
-        stopThread (5000);
+        total.store (0);
+        done.store (0);
+        return;
     }
 
-    queue = indices;
-    total.store (queue.size());
+    bool tookTheSlot = false;
+
+    {
+        const juce::SpinLock::ScopedLockType lock (queueLock);
+
+        // A batch the thread has not picked up yet is replaced in place; the
+        // count of outstanding work only grows when a new slot is filled.
+        tookTheSlot = pending == nullptr;
+        pending = std::make_shared<const juce::Array<int>> (indices);
+    }
+
+    total.store (indices.size());
     done.store (0);
 
-    if (! queue.isEmpty())
+    if (tookTheSlot)
+        outstanding.fetch_add (1);
+
+    if (! indices.isEmpty() && ! isThreadRunning())
         startThread();
 }
 
 void LibraryScanner::run()
 {
-    for (const auto index : queue)
+    while (! threadShouldExit())
     {
-        if (threadShouldExit())
-            return;
+        std::shared_ptr<const juce::Array<int>> batch;
 
-        model.analyseEntry (index);
-        done.fetch_add (1);
+        {
+            const juce::SpinLock::ScopedLockType lock (queueLock);
+            batch = pending;
+            pending.reset();
+        }
+
+        if (batch == nullptr)
+        {
+            wait (25);
+            continue;
+        }
+
+        for (const auto index : *batch)
+        {
+            if (threadShouldExit())
+                return;
+
+            // One unreadable file must not take the app with it: the analysis of a
+            // file nobody has opened before is where a decode throws.
+            try
+            {
+                model.analyseEntry (index);
+            }
+            catch (...)
+            {
+                trail::write ("LIBRARY  analysis threw on entry " + juce::String (index));
+            }
+
+            done.fetch_add (1);
+        }
+
+        outstanding.fetch_sub (1);
     }
 }
 

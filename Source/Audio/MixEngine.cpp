@@ -128,6 +128,17 @@ void MixEngine::routePhones (const juce::AudioBuffer<float>& master, const juce:
     if (phones.getNumChannels() < 2 || numSamples <= 0)
         return;
 
+    // Every buffer is checked for the frames asked for, not only for its channels:
+    // a caller that prepared a smaller block than it then asks for used to write
+    // past the end of the headphone buffer, which is a heap corruption that shows
+    // up somewhere else entirely.
+    const int frames = juce::jmin (numSamples,
+                                   juce::jmin (phones.getNumSamples(),
+                                               juce::jmin (master.getNumSamples(), cue.getNumSamples())));
+
+    if (frames <= 0)
+        return;
+
     const float* masterL = master.getReadPointer (0);
     const float* masterR = master.getNumChannels() > 1 ? master.getReadPointer (1) : masterL;
     const float* cueL = cue.getReadPointer (0);
@@ -138,7 +149,7 @@ void MixEngine::routePhones (const juce::AudioBuffer<float>& master, const juce:
 
     const float mix = juce::jlimit (0.0f, 1.0f, cueMix);
 
-    for (int i = 0; i < numSamples; ++i)
+    for (int i = 0; i < frames; ++i)
     {
         const float masterMono = 0.5f * (masterL[i] + masterR[i]);
         const float cueMono = 0.5f * (cueL[i] + cueR[i]);

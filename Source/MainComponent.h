@@ -46,6 +46,9 @@ public:
     void getNextAudioBlock (const juce::AudioSourceChannelInfo& info) override;
 
 private:
+    /** One piece of the device callback, at most as long as the buffers prepared. */
+    void renderInto (const juce::AudioSourceChannelInfo& info, int offset, int numSamples);
+
     MixEngine& engine;
     juce::AudioBuffer<float> buffer;
     juce::AudioBuffer<float> cue;
@@ -152,6 +155,13 @@ public:
         dialog that would return a file is replaced. Empty in the app, where the
         real dialog opens. */
     std::function<juce::File (int)> proofFilePicker;
+
+    /** Two loads into one deck, back to back: the second arrives while the first is
+        still decoding, which is the case that used to delete a running thread and
+        let the older track land on top of the newer one. */
+    void proofStartLoadRace (const juce::File& first, const juce::File& second);
+    bool proofLoadRaceDone() const;
+    juce::String proofLoadRaceState() const;
 
     void proofPressLoad (int deckIndex);
     void proofPressEject (int deckIndex);
@@ -306,6 +316,15 @@ private:
 
     class LoadJob;
 
+    /** Loads that were still decoding when another load replaced them. They are
+        kept alive until their own thread ends, because deleting a running thread's
+        object is what a crash looks like from the outside. */
+    std::vector<std::unique_ptr<LoadJob>> retiredJobs;
+
+    void startLoadJob (std::unique_ptr<LoadJob>& slot, int deckIndex, const juce::File& file,
+                       const std::function<void (int, Deck::LoadedTrack*)>& onReady,
+                       const std::function<void (int, const juce::String&)>& onFailed);
+
     MixEngine engine;
     juce::AudioDeviceManager deviceManager;
     juce::AudioSourcePlayer sourcePlayer;
@@ -327,6 +346,7 @@ private:
     juce::TextButton queueTab { "QUEUE" };
     juce::TextButton fxTab { "FX" };
     juce::Label panelStatusLabel;
+    juce::String loadRaceFirst, loadRaceSecond;
     bool autoMixRunning = false;
     bool transitionFired = false;
     bool captureSeekPending = false;

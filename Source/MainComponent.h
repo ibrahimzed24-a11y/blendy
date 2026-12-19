@@ -178,6 +178,8 @@ public:
 
     /** The beat grid: the analyser's first beat, moved by hand and kept per file. */
     void nudgeGrid (int deckIndex, int direction);
+    void shiftBarPhase (int deckIndex, int direction);
+    int storedBarPhase (const juce::String& path, int analysedPhase) const;
     void applyGridToDeck (int deckIndex);
     void storeAnalysedGrid (const juce::String& path, double firstBeat, int barPhase);
     void loadGridData();
@@ -190,6 +192,7 @@ public:
     juce::String proofGridState() const;
     void proofLoadLibraryRow (int row, int deckIndex) { loadFromLibrary (row, deckIndex); }
     void proofPressGrid (int deckIndex, int direction) { (deckIndex == 0 ? *deckA : *deckB).clickGrid (direction); }
+    void proofPressBarPhase (int deckIndex) { (deckIndex == 0 ? *deckA : *deckB).clickBarPhase(); }
 
     /** The jog wheel and the platter touch, driven through the controller map the app
         holds: scratch while a hand is on it, move the playhead while the deck is

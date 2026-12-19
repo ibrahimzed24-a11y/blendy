@@ -871,6 +871,25 @@ public:
                 }
 
                 print ("whole");
+
+                // The downbeat moved by hand: one press of the deck's own phase
+                // button. The bar lines, the transition's downbeat and the queue all
+                // follow it, and the grid itself does not move.
+                component.proofPressBarPhase (0);
+                phase = 2;
+                pendingPrint = true;
+                wait = 3;
+                return;
+            }
+
+            if (phase == 2)
+            {
+                if (pendingPrint)
+                {
+                    pendingPrint = false;
+                    print ("phase");
+                }
+
                 finish();
             }
         }

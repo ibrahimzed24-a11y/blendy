@@ -554,6 +554,8 @@ MainComponent::MainComponent()
 
     deckA->onGridNudge = [this] (int direction) { nudgeGrid (0, direction); };
     deckB->onGridNudge = [this] (int direction) { nudgeGrid (1, direction); };
+    deckA->onBarPhaseShift = [this] (int direction) { shiftBarPhase (0, direction); };
+    deckB->onBarPhaseShift = [this] (int direction) { shiftBarPhase (1, direction); };
 
     deckA->onDeckFxChanged = [this] (float mix) { engine.setDeckEchoMix (0, mix); };
     deckB->onDeckFxChanged = [this] (float mix) { engine.setDeckEchoMix (1, mix); };
@@ -976,6 +978,8 @@ void MainComponent::applyGridToDeck (int deckIndex)
     auto& view = deckIndex == 0 ? *deckA : *deckB;
 
     engine.deck (deckIndex).setFirstBeatSeconds (first);
+    engine.deck (deckIndex).setBarPhaseBeats (storedBarPhase (path, track->info.barPhaseBeats));
+    view.setBarPhaseNumber (engine.deck (deckIndex).getBarPhaseBeats());
     view.setGridShift (first - track->info.firstBeatSeconds, track->info.bpm);
     view.setGridFirstBeat (first);
 
@@ -983,6 +987,60 @@ void MainComponent::applyGridToDeck (int deckIndex)
     // snapped to the old grid would land a beat away from the one on screen.
     if (queue.setFirstBeatSeconds (path, first))
         queueView->refresh();
+}
+
+int MainComponent::storedBarPhase (const juce::String& path, int analysedPhase) const
+{
+    auto* object = gridStore.getDynamicObject();
+
+    if (object == nullptr)
+        return analysedPhase;
+
+    auto* entry = object->getProperty (juce::Identifier (path)).getDynamicObject();
+
+    if (entry == nullptr || ! entry->hasProperty ("phase"))
+        return analysedPhase;
+
+    return juce::jlimit (0, 3, static_cast<int> (entry->getProperty ("phase")));
+}
+
+void MainComponent::shiftBarPhase (int deckIndex, int direction)
+{
+    const auto track = engine.deck (deckIndex).getTrack();
+
+    if (track == nullptr || direction == 0)
+    {
+        setStatus ("LOAD A TRACK BEFORE MOVING ITS DOWNBEAT", true);
+        return;
+    }
+
+    auto* object = gridStore.getDynamicObject();
+
+    if (object == nullptr)
+        return;
+
+    const auto key = juce::Identifier (track->info.filePath);
+    auto* entry = object->getProperty (key).getDynamicObject();
+
+    if (entry == nullptr)
+    {
+        auto* fresh = new juce::DynamicObject();
+        fresh->setProperty ("first", track->info.firstBeatSeconds);
+        fresh->setProperty ("phase", track->info.barPhaseBeats);
+        fresh->setProperty ("shift", 0.0);
+        object->setProperty (key, juce::var (fresh));
+        entry = fresh;
+    }
+
+    const int current = juce::jlimit (0, 3, static_cast<int> (entry->getProperty ("phase")));
+    const int phase = ((current + (direction > 0 ? 1 : -1)) % 4 + 4) % 4;
+    entry->setProperty ("phase", phase);
+    saveGridData();
+
+    applyGridToDeck (deckIndex);
+
+    setStatus ("DECK " + juce::String (deckIndex == 0 ? "A" : "B") + " DOWNBEAT ON BEAT "
+               + juce::String (phase + 1));
 }
 
 void MainComponent::nudgeGrid (int deckIndex, int direction)
@@ -1050,7 +1108,8 @@ juce::String MainComponent::proofGridState() const
         return juce::String ("{\"track\": \"") + juce::File (track->info.filePath).getFileName()
              + "\", \"first\": " + juce::String (engine.deck (deckIndex).getFirstBeatSeconds(), 4)
              + ", \"analysed\": " + juce::String (track->info.firstBeatSeconds, 4)
-             + ", \"phase\": " + juce::String (track->info.barPhaseBeats)
+             + ", \"phase\": " + juce::String (engine.deck (deckIndex).getBarPhaseBeats())
+             + ", \"analysedPhase\": " + juce::String (track->info.barPhaseBeats)
              + ", \"bpm\": " + juce::String (track->info.bpm, 2) + "}";
     };
 

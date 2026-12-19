@@ -165,6 +165,19 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     gridBack.onClick = [this] { if (onGridNudge != nullptr) onGridNudge (-1); };
     gridForward.onClick = [this] { if (onGridNudge != nullptr) onGridNudge (1); };
 
+    // The bar phase: which beat of the bar the downbeat falls on, 1-4. A track the
+    // analyser read a beat out can be put right by hand, and the bar lines, the
+    // transition's downbeat and the queue all follow it.
+    barPhaseButton.setTooltip ("Which beat of the bar is the downbeat");
+    barPhaseButton.setColour (juce::TextButton::buttonColourId, colour::surfacePanel);
+    barPhaseButton.setColour (juce::TextButton::textColourOffId, colour::textSecondary);
+    barPhaseButton.onClick = [this]
+    {
+        if (onBarPhaseShift != nullptr)
+            onBarPhaseShift (1);
+    };
+    addAndMakeVisible (barPhaseButton);
+
     gridLabel.setFont (type::label());
     gridLabel.setColour (juce::Label::textColourId, colour::textTertiary);
     gridLabel.setJustificationType (juce::Justification::centredRight);
@@ -636,6 +649,15 @@ void DeckView::setGridShift (double shiftSeconds, double bpm)
                          std::abs (beats) < 0.001 ? colour::textTertiary : colour::accentSignal);
 }
 
+void DeckView::setBarPhaseNumber (int beats)
+{
+    const int phase = juce::jlimit (0, 3, beats);
+
+    barPhaseButton.setButtonText (juce::String (phase + 1));
+    overview.setBarPhase (phase);
+    detail.setBarPhase (phase);
+}
+
 void DeckView::setGridFirstBeat (double seconds)
 {
     if (deck == nullptr)
@@ -885,11 +907,13 @@ void DeckView::resized()
     // The grid buttons sit at the far end of the loop row, where a hand can reach
     // them without covering the pads.
     {
-        auto gridArea = loopRow.removeFromRight (juce::jmin (92, loopRow.getWidth()));
+        auto gridArea = loopRow.removeFromRight (juce::jmin (120, loopRow.getWidth()));
         gridLabel.setBounds (gridArea.removeFromLeft (38));
         gridBack.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
         gridArea.removeFromLeft (metrics::space1);
         gridForward.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
+        gridArea.removeFromLeft (metrics::space1);
+        barPhaseButton.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
     }
 
     bounds.removeFromTop (metrics::space2);

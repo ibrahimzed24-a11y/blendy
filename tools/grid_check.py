@@ -106,6 +106,25 @@ def main(write_path, read_path):
         failures.append("the queue was not on the kept grid after a restart (%.4f against %.4f)"
                         % (reloaded["planStart"], whole["planStart"]))
 
+    if len(write_states) >= 4:
+        moved = write_states[3]
+        print("the downbeat moved to beat %d (from %d), first beat %.4f s, mix-out %.4f s"
+              % (moved["deckA"]["phase"] + 1, whole["deckA"]["phase"] + 1,
+                 moved["deckA"]["first"], moved["planStart"]))
+
+        if moved["deckA"]["phase"] != (whole["deckA"]["phase"] + 1) % 4:
+            failures.append("the phase button moved the downbeat to %d from %d"
+                            % (moved["deckA"]["phase"], whole["deckA"]["phase"]))
+        if abs(moved["deckA"]["first"] - whole["deckA"]["first"]) > 0.001:
+            failures.append("moving the downbeat moved the first beat by %.4f s"
+                            % (moved["deckA"]["first"] - whole["deckA"]["first"]))
+        if abs(moved["planStart"] - whole["planStart"]) > 0.02:
+            failures.append("moving the downbeat moved the queue's mix-out by %.4f s"
+                            % (moved["planStart"] - whole["planStart"]))
+        if read_states and read_states[-1]["deckA"]["phase"] != moved["deckA"]["phase"]:
+            failures.append("the downbeat was not kept: %d after a restart, %d before it"
+                            % (read_states[-1]["deckA"]["phase"], moved["deckA"]["phase"]))
+
     if "GRID" not in whole.get("status", ""):
         failures.append("the status line did not mention the grid: %r" % whole.get("status", ""))
 

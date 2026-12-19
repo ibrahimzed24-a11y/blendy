@@ -64,11 +64,17 @@ public:
     /** The grid buttons, pressed the way a mouse presses them. */
     void clickGrid (int direction) { (direction < 0 ? gridBack : gridForward).triggerClick(); }
 
+    /** The bar-phase button, pressed the way a mouse presses it. */
+    void clickBarPhase() { barPhaseButton.triggerClick(); }
+
     /** The grid shift, in beats, as the label under the buttons shows it. */
     void setGridShift (double shiftSeconds, double bpm);
 
     /** Moves the bar lines on both waveforms to the grid the deck is playing on. */
     void setGridFirstBeat (double seconds);
+
+    /** Which beat of the bar carries the downbeat, 0-3, and the button that moves it. */
+    void setBarPhaseNumber (int beats);
 
     /** The loop length buttons, pressed the way a mouse presses them. */
     void clickLoopLength (int beats)
@@ -141,6 +147,9 @@ public:
 
     /** The beat grid moved by hand: -1 a quarter beat back, +1 a quarter beat on. */
     std::function<void (int direction)> onGridNudge;
+
+    /** The downbeat moved by hand: -1 a beat back, +1 a beat on. */
+    std::function<void (int direction)> onBarPhaseShift;
     std::function<void (float)> onDeckFxChanged;
     std::function<void (int beats)> onLoopSet;
     std::function<void()> onLoopOff;
@@ -172,6 +181,7 @@ private:
     juce::TextButton loadButton { "LOAD" };
     juce::TextButton gridBack { "<" };
     juce::TextButton gridForward { ">" };
+    juce::TextButton barPhaseButton { "1" };
     juce::Label gridLabel;
     juce::TextButton ejectButton { "EJECT" };
     juce::TextButton playButton { "PLAY" };

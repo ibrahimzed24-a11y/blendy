@@ -909,14 +909,28 @@ int main (int argc, char** argv)
             const double armBeat = beatSeconds > 0.0
                                        ? (armPosition - engineToUse.deck (0).getFirstBeatSeconds()) / beatSeconds
                                        : 0.0;
-            const double targetBeat = std::floor (armBeat) + 1.0;
+            // The rack arms for the next downbeat of the outgoing deck, not the next
+            // beat: the checklist asks for a transition at the next bar. The bar phase
+            // is the deck's, so a track read a beat out can be corrected and the rack
+            // follows the correction.
+            const int barPhase = engineToUse.deck (0).getBarPhaseBeats();
+            const double nextBeat = std::floor (armBeat) + 1.0;
+            double intoBar = std::fmod (nextBeat - static_cast<double> (barPhase), 4.0);
+
+            if (intoBar < 0.0)
+                intoBar += 4.0;
+
+            const double targetBeat = nextBeat + (intoBar < 1.0e-9 ? 0.0 : 4.0 - intoBar);
+            const bool targetIsDownbeat = std::abs (std::fmod (targetBeat - barPhase, 4.0)) < 1.0e-9;
             const juce::int64 armSample = engineToUse.getRenderedSamples();
             const double expected = static_cast<double> (armSample)
                                     + (targetBeat - armBeat) * beatSeconds * engineRate / testCase.rate;
 
             engineToUse.startTransition();
 
-            const int maxBlocks = static_cast<int> (2.5 * engineRate / blockSize);
+            // A wait for the next downbeat can be a whole bar, so the cap is six
+            // seconds rather than two and a half.
+            const int maxBlocks = static_cast<int> (6.0 * engineRate / blockSize);
             int blocks = 0;
 
             // ARMED is not idle: waiting for the state to leave idle stops the loop
@@ -942,15 +956,17 @@ int main (int argc, char** argv)
             // 0.8% fast and the wait lands a few milliseconds early; that is measured
             // and reported as positionDriftSeconds rather than hidden. The timeout
             // fallback is 48000 samples late, so it cannot pass this.
-            const bool passed = started && std::abs (errorSamples) <= 256.0;
+            const bool passed = started && targetIsDownbeat && std::abs (errorSamples) <= 256.0;
 
             allPassed = allPassed && passed;
 
             std::printf ("{\"armed\": {\"rate\": %.4f, \"armSeconds\": %.2f, \"armBeat\": %.3f, "
-                         "\"targetBeat\": %.0f, \"expectedSample\": %.0f, \"actualSample\": %.0f, "
+                         "\"barPhase\": %d, \"targetBeat\": %.0f, \"targetIsDownbeat\": %s, "
+                         "\"expectedSample\": %.0f, \"actualSample\": %.0f, "
                          "\"errorSamples\": %.1f, \"positionDriftSeconds\": %.4f, "
                          "\"started\": %s, \"passed\": %s}}\n",
-                         testCase.rate, testCase.armAtSeconds, armBeat, targetBeat,
+                         testCase.rate, testCase.armAtSeconds, armBeat, barPhase, targetBeat,
+                         targetIsDownbeat ? "true" : "false",
                          expected, actual, errorSamples, positionDrift,
                          started ? "true" : "false", passed ? "true" : "false");
         }
@@ -2976,7 +2992,14 @@ int main (int argc, char** argv)
         const double beatSeconds = 60.0 / infoA.bpm;
         const double beatsAtArm = (armSeconds - infoA.firstBeatSeconds) / beatSeconds;
         const double nextBeat = std::floor (beatsAtArm) + 1.0;
-        expectedStartSeconds = infoA.firstBeatSeconds + nextBeat * beatSeconds;
+        const int barPhase = engine.deck (0).getBarPhaseBeats();
+        double intoBar = std::fmod (nextBeat - static_cast<double> (barPhase), 4.0);
+
+        if (intoBar < 0.0)
+            intoBar += 4.0;
+
+        const double targetBeat = nextBeat + (intoBar < 1.0e-9 ? 0.0 : 4.0 - intoBar);
+        expectedStartSeconds = infoA.firstBeatSeconds + targetBeat * beatSeconds;
     }
 
     const double actualStartSeconds = static_cast<double> (startSample) / engineRate;

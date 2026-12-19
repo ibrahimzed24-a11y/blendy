@@ -4015,7 +4015,18 @@ void MainComponent::resized()
                                  juce::jmin (92, top.getWidth()), 22));
     masterBpmLabel.setBounds (top.removeFromRight (120).withSizeKeepingCentre (120, 28));
 
-    wordmark.setBounds (topFull.withSizeKeepingCentre (160, 32));
+    // The brand is centred on the bar, but never under the utility buttons: at the
+    // narrow design size the left block reaches past the middle and the wordmark was
+    // drawn through the DISPLAY button.
+    {
+        auto word = topFull.withSizeKeepingCentre (160, 32);
+        const int leftLimit = displayButton.getRight() + metrics::space3;
+
+        if (word.getX() < leftLimit)
+            word.setX (leftLimit);
+
+        wordmark.setBounds (word);
+    }
 
     if (displayPanel != nullptr)
     {

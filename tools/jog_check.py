@@ -85,7 +85,11 @@ def main(path):
     if abs(scrubbed - 20 * TICK) > 0.02:
         failures.append("the scratch moved the playhead %.3f s, not the %.2f s it sent"
                         % (scrubbed, 20 * TICK))
-    if states["scrub"]["scrubbing"]:
+    # The hand is still on the platter at this point, so the deck has to be scrubbing.
+    # The release is the press after it, and the nudge state is where that shows.
+    if not states["scrub"]["scrubbing"]:
+        failures.append("the deck stopped scrubbing while the hand was still on the platter")
+    if states["nudge"]["scrubbing"]:
         failures.append("the deck was still scrubbing after the platter was released")
 
     nudged = nudge - scrub

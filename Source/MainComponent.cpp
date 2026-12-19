@@ -935,9 +935,15 @@ void MainComponent::storeAnalysedGrid (const juce::String& path, double firstBea
     if (auto* existing = entry.getDynamicObject())
     {
         // The analyser's answer is replaced; what a hand has added is kept, because
-        // re-analysing a file must not throw away the grid the performer fixed.
+        // re-analysing a file must not throw away the grid the performer fixed. The
+        // downbeat is the part a hand most often corrects, so once it has been set by
+        // hand the analyser does not get it back.
         existing->setProperty ("first", firstBeat);
-        existing->setProperty ("phase", barPhase);
+
+        const bool phaseByHand = static_cast<bool> (existing->getProperty ("phaseByHand"));
+
+        if (! phaseByHand)
+            existing->setProperty ("phase", barPhase);
     }
     else
     {
@@ -1035,6 +1041,7 @@ void MainComponent::shiftBarPhase (int deckIndex, int direction)
     const int current = juce::jlimit (0, 3, static_cast<int> (entry->getProperty ("phase")));
     const int phase = ((current + (direction > 0 ? 1 : -1)) % 4 + 4) % 4;
     entry->setProperty ("phase", phase);
+    entry->setProperty ("phaseByHand", true);
     saveGridData();
 
     applyGridToDeck (deckIndex);

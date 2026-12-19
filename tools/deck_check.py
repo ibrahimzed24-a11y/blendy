@@ -157,8 +157,10 @@ def main():
                 failures.append(f"case 4: FILTER moved the low band {low:.1f} dB")
 
         elif index == 5:
-            # The loop is the same audio twice, so the two periods correlate sample
-            # for sample. The envelope at 50 ms was too coarse to tell.
+            # The recording alone cannot prove a loop on these fixtures: the synthetic
+            # tracks carry their own four-beat pattern, so the audio correlates at the
+            # loop period whether the loop is running or not. The playhead can: it has
+            # to stay inside the loop's own window, wrap, and leave it on release.
             period = 4 * 60.0 / BPM
             best, best_at, t = -1.0, POST[0], POST[0]
             while t + 1.5 + period <= POST[1]:
@@ -181,9 +183,45 @@ def main():
                 t += 0.5
             print(f"  measured: after the second press the correlation at the loop period "
                   f"is {released:+.2f} at {released_at:.1f} s")
-            if released >= 0.3:
-                failures.append(f"case 5: the loop kept repeating after the release "
-                                f"({released:+.2f})")
+
+            # The playhead: inside the window, wrapping, and out of it after release.
+            engaged = [i for i, row in enumerate(rows)
+                       if row["deckAControls"]["loopEnd"] - row["deckAControls"]["loopStart"] > 0.2]
+
+            if not engaged:
+                failures.append("case 5: LOOP never engaged")
+            else:
+                first_i = engaged[0]
+                start = rows[first_i]["deckAControls"]["loopStart"]
+                end = rows[first_i]["deckAControls"]["loopEnd"]
+                span = end - start
+
+                if abs(span - period) > 0.1:
+                    failures.append(f"case 5: the loop is {span:.2f} s, not four beats "
+                                    f"({period:.2f} s)")
+
+                held = [row["deckA"]["pos"] for row in rows[first_i + 1:]]
+                outside = [p for p in held if not (start - 0.3 <= p <= end + 0.3)]
+                wraps = sum(1 for a, b in zip(held, held[1:]) if b < a - 0.3)
+                print(f"  measured: the playhead held inside {start:.2f}-{end:.2f} s "
+                      f"with {wraps} wrap(s)")
+                if outside:
+                    failures.append(f"case 5: the playhead left the loop ({outside[:4]})")
+                if wraps < 1:
+                    failures.append("case 5: the playhead never wrapped inside the loop")
+
+                released_at = next((i for i in range(first_i, len(rows))
+                                    if rows[i]["deckAControls"]["loopEnd"]
+                                    - rows[i]["deckAControls"]["loopStart"] <= 0.2), None)
+
+                if released_at is None:
+                    failures.append("case 5: the loop was never released")
+                else:
+                    after = [row["deckA"]["pos"] for row in rows[released_at:]]
+                    print(f"  measured: after the release the playhead ran to "
+                          f"{max(after):.2f} s, past the loop's {end:.2f} s")
+                    if not any(p > end + 0.5 for p in after):
+                        failures.append("case 5: the playhead never left the released loop")
 
         elif index == 6:
             rate = None
@@ -234,8 +272,34 @@ def main():
                 t += 0.5
             print(f"  measured: the loop repeats at {beats} beat(s), correlation {best:+.2f} "
                   f"at {best_at:.1f} s (period {period:.2f} s)")
-            if best < 0.5:
-                failures.append(f"case {index}: the {beats}-beat loop did not repeat ({best:+.2f})")
+
+            # The playhead is the evidence that holds for every length: on a one-beat
+            # loop the material's own four-beat pattern cannot be mistaken for it, and
+            # on four and eight beats the material's pattern cannot pass for it.
+            engaged = [i for i, row in enumerate(rows)
+                       if row["deckAControls"]["loopEnd"] - row["deckAControls"]["loopStart"] > 0.2]
+
+            if not engaged:
+                failures.append(f"case {index}: the {beats}-beat loop never engaged")
+            else:
+                first_i = engaged[0]
+                start = rows[first_i]["deckAControls"]["loopStart"]
+                end = rows[first_i]["deckAControls"]["loopEnd"]
+                measured = end - start
+
+                if abs(measured - period) > 0.1:
+                    failures.append(f"case {index}: the loop is {measured:.2f} s, not {beats} "
+                                    f"beat(s) ({period:.2f} s)")
+
+                held = [row["deckA"]["pos"] for row in rows[first_i + 1:]]
+                outside = [p for p in held if not (start - 0.3 <= p <= end + 0.3)]
+                wraps = sum(1 for a, b in zip(held, held[1:]) if b < a - 0.3)
+                print(f"  measured: the playhead held inside {start:.2f}-{end:.2f} s "
+                      f"with {wraps} wrap(s)")
+                if outside:
+                    failures.append(f"case {index}: the playhead left the loop ({outside[:4]})")
+                if wraps < 1:
+                    failures.append(f"case {index}: the playhead never wrapped inside the loop")
 
         elif index == 20:
             # The deck starts stopped: nothing in this case presses PLAY before six

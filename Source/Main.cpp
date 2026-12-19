@@ -766,7 +766,11 @@ public:
         LiveProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, int secondsToUse)
             : owner (ownerToUse), component (componentToUse), seconds (secondsToUse)
         {
-            startTimer (250);
+            // Twenty ticks a second: the armed window is the gap to the next beat, which
+            // can be a quarter of a second, and a one-second timer walked straight past
+            // it. The still of a state is taken a few ticks after it appears, so the
+            // strip along the bottom has been repainted before the shutter.
+            startTimer (50);
         }
 
         ~LiveProofRunner() override { stopTimer(); }
@@ -780,7 +784,7 @@ public:
             {
                 if (component.deckTrackName (0).isEmpty() || component.deckTrackName (1).isEmpty())
                 {
-                    if (tick > 120)
+                    if (tick > 600)
                     {
                         std::printf ("{\"liveFailed\": \"the decks never loaded\"}\n");
                         finish();
@@ -791,7 +795,7 @@ public:
                 component.proofSetMode (1);        // ECHO OUT: the tail that can be caught
                 component.proofPressPlay (0);      // deck A playing, so the meters move
                 started = true;
-                wait = 10;                         // two and a half seconds of playback
+                wait = 50;                         // two and a half seconds of playback
                 return;
             }
 
@@ -806,37 +810,70 @@ public:
             switch (phase)
             {
                 case 0:
-                    shoot ("live-idle.png");
-                    component.proofClickTransition();
-                    std::printf ("{\"livePress\": \"TRANSITION\"}\n");
-                    phase = 1;
+                    if (state == 0)
+                    {
+                        shoot ("live-idle.png");
+                        component.proofClickTransition();
+                        std::printf ("{\"livePress\": \"TRANSITION\"}\n");
+                        phase = 1;
+                        seenAt = 0;
+                    }
                     break;
 
                 case 1:
                     if (state == 1)
                     {
                         shoot ("live-armed.png");
+                        caughtArmed = true;
                         phase = 2;
+                        seenAt = 0;
                     }
-                    else if (state != 0)
+                    else if (state == 2)
                     {
-                        phase = 2;                 // missed the armed window; the check says so
+                        phase = 2;                 // missed the window; try again later
+                        seenAt = tick;
                     }
                     break;
 
                 case 2:
                     if (state == 2)
                     {
-                        shoot ("live-running.png");
-                        phase = 3;
+                        if (seenAt == 0)
+                            seenAt = tick;
+                        else if (tick >= seenAt + 4)
+                        {
+                            shoot ("live-running.png");
+                            phase = 3;
+                            seenAt = 0;
+                        }
                     }
                     break;
 
                 case 3:
                     if (state == 3)
                     {
-                        shoot ("live-tail.png");
+                        if (seenAt == 0)
+                            seenAt = tick;
+                        else if (tick >= seenAt + 4)
+                        {
+                            shoot ("live-tail.png");
+                            phase = 4;
+                            seenAt = 0;
+                        }
+                    }
+                    break;
+
+                case 4:
+                    // The armed window can fall between two ticks. Rather than report a
+                    // missing state, the pass waits for the rack to come back to idle and
+                    // arms it again, up to three times.
+                    if (caughtArmed || attempts >= 2)
                         finish();
+                    else if (state == 0)
+                    {
+                        ++attempts;
+                        phase = 0;
+                        wait = 10;
                     }
                     break;
 
@@ -844,7 +881,7 @@ public:
                     break;
             }
 
-            if (tick > seconds * 4)
+            if (tick > seconds * 20)
             {
                 std::printf ("{\"liveTimeout\": {\"state\": %d}}\n", state);
                 finish();
@@ -880,11 +917,14 @@ public:
 
         BlendyApplication& owner;
         MainComponent& component;
-        int seconds = 20;
+        int seconds = 60;
         int tick = 0;
         int phase = 0;
         int wait = 0;
+        int seenAt = 0;
+        int attempts = 0;
         bool started = false;
+        bool caughtArmed = false;
     };
 
     /**

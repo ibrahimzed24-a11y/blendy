@@ -343,7 +343,7 @@ jobs:
           # Deck A started with its own PLAY button and ECHO OUT chosen, because its
           # tail is the one that lasts long enough to be caught. One still per state.
           rm -rf "$HOME/Music/Blendy"
-          "$APP/Contents/MacOS/Blendy" --liveproof 20 --library soak-music \
+          "$APP/Contents/MacOS/Blendy" --liveproof 60 --library soak-music \
             soak-music/synthetic-a.wav soak-music/synthetic-b.wav > live.out 2>&1 || true
           tail -c 3000 live.out
           sips -g pixelWidth -g pixelHeight live-idle.png live-armed.png live-running.png live-tail.png || true

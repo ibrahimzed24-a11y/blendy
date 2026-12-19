@@ -132,9 +132,16 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         button->setRadioGroupId (8100 + index);
         button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
         button->setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
-        button->onClick = [this, thisBeats, button]
+        button->onClick = [this, thisBeats]
         {
-            if (button->getToggleState() && onLoopSet != nullptr)
+            currentLoopBeats = thisBeats;
+            updateLoopButtons (loopToggle.getToggleState(), currentLoopBeats);
+
+            // A length chosen while a loop is running moves that loop. Chosen while
+            // nothing is running it only selects, and LOOP starts it: otherwise this
+            // press would light the LOOP button, and the next press would release the
+            // loop the performer was trying to start.
+            if (loopToggle.getToggleState() && onLoopSet != nullptr)
                 onLoopSet (thisBeats);
         };
         addAndMakeVisible (*button);
@@ -148,7 +155,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         if (loopToggle.getToggleState())
         {
             if (onLoopSet != nullptr)
-                onLoopSet (4);
+                onLoopSet (currentLoopBeats);
         }
         else if (onLoopOff != nullptr)
         {
@@ -527,7 +534,7 @@ void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& c
 void DeckView::setLoopState (bool active, int beats)
 {
     currentLoopBeats = juce::jmax (1, beats);
-    updateLoopButtons (active, beats);
+    updateLoopButtons (active, currentLoopBeats);
 
     if (deck != nullptr)
         detail.setLoop (active, deck->getLoopStart(), deck->getLoopEnd());
@@ -538,14 +545,17 @@ void DeckView::updateLoopButtons (bool active, int beats)
     loopToggle.setToggleState (active, juce::dontSendNotification);
     static const int loopBeats[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
 
+    // The chosen length stays lit whether or not the loop is running: the length is
+    // a choice, and a choice that vanishes when the loop stops reads as nothing
+    // selected at all.
     for (int i = 0; i < 8; ++i)
-        loopPads[static_cast<size_t> (i)].setToggleState (active && beats == loopBeats[i],
+        loopPads[static_cast<size_t> (i)].setToggleState (beats == loopBeats[i],
                                                           juce::dontSendNotification);
 
-    loop1.setToggleState (active && beats == 1, juce::dontSendNotification);
-    loop2.setToggleState (active && beats == 2, juce::dontSendNotification);
-    loop4.setToggleState (active && beats == 4, juce::dontSendNotification);
-    loop8.setToggleState (active && beats == 8, juce::dontSendNotification);
+    loop1.setToggleState (beats == 1, juce::dontSendNotification);
+    loop2.setToggleState (beats == 2, juce::dontSendNotification);
+    loop4.setToggleState (beats == 4, juce::dontSendNotification);
+    loop8.setToggleState (beats == 8, juce::dontSendNotification);
 }
 
 void DeckView::applyGainDb (double db)

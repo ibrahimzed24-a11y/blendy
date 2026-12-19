@@ -381,19 +381,51 @@ int main (int argc, char** argv)
         // The beat the deck is actually playing at, which is what the echo has to lock to.
         const double beatSeconds = (60.0 / eBpm) / deckRate;
 
-        // Onsets: the first sample past the threshold, then nothing for 60 ms, so one
-        // hit counts once however long its decay is.
+        // Onsets, counted on the envelope rather than on the waveform: a hit's own
+        // oscillation crosses any threshold many times, so the level is measured in
+        // 20 ms hops and a hit is where that level rises back through the threshold.
         std::vector<double> onsets;
-        const int refractory = static_cast<int> (0.06 * eRate);
+        const int hop = static_cast<int> (0.02 * eRate);
+        const int refractory = static_cast<int> (0.10 * eRate);
         int lastOnset = -refractory;
+        bool above = false;
 
-        for (int i = 0; i < total; ++i)
+        for (int start = 0; start + hop <= total; start += hop)
         {
-            if (std::abs (capture.getSample (0, i)) > 0.02f && i - lastOnset >= refractory)
+            double sum = 0.0;
+
+            for (int i = 0; i < hop; ++i)
             {
-                onsets.push_back (i / eRate);
-                lastOnset = i;
+                const double v = capture.getSample (0, start + i);
+                sum += v * v;
             }
+
+            const double rms = std::sqrt (sum / hop);
+            const bool nowAbove = rms > 0.02;
+
+            if (nowAbove && ! above && start - lastOnset >= refractory)
+            {
+                // The hop only says which 20 ms the hit is in. The hit itself is the
+                // biggest sample in it, so the interval is not quantised to the hop.
+                int peak = start;
+                double peakValue = 0.0;
+
+                for (int i = start; i < start + hop; ++i)
+                {
+                    const double v = std::abs (capture.getSample (0, i));
+
+                    if (v > peakValue)
+                    {
+                        peakValue = v;
+                        peak = i;
+                    }
+                }
+
+                onsets.push_back (peak / eRate);
+                lastOnset = start;
+            }
+
+            above = nowAbove;
         }
 
         std::vector<double> intervals;

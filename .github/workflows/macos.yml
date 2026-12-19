@@ -496,6 +496,12 @@ jobs:
           if grep -q '^FAIL' grid-check.out; then
             echo "the beat grid measurement failed"; failed=1
           fi
+          if grep -q '^FAIL' handover-check.out; then
+            echo "the handover alignment measurement failed"; failed=1
+          fi
+          if grep -q '^FAIL' echorate-check.out; then
+            echo "the echo tempo measurement failed"; failed=1
+          fi
           exit $failed
 
       - name: Package unsigned dmg

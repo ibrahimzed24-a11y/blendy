@@ -173,9 +173,14 @@ jobs:
           rows = [json.loads(line)['soak'] for line in open('soak.json') if line.startswith('{"soak":')]
           if rows and rows[-1]['file']:
               name = pathlib.Path(rows[-1]['file']).name
-              source = pathlib.Path.home() / 'Music' / 'Blendy' / name
-              if source.is_file():
-                  shutil.copy2(source, pathlib.Path('soak') / name)
+              # Recordings live in their own folder now; the older path is still tried
+              # so a build that predates the change still yields its session.
+              for folder in (pathlib.Path.home() / 'Music' / 'Blendy' / 'Recordings',
+                             pathlib.Path.home() / 'Music' / 'Blendy'):
+                  source = folder / name
+                  if source.is_file():
+                      shutil.copy2(source, pathlib.Path('soak') / name)
+                      break
           PYSOAK
           ls -la soak
           du -sh soak

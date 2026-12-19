@@ -184,6 +184,25 @@ juce::String AutoMixQueue::tempoVerdictName (TempoVerdict verdict)
     return verdict == TempoVerdict::matched ? "TEMPO OK" : "TEMPO CLASH";
 }
 
+bool AutoMixQueue::setFirstBeatSeconds (const juce::String& path, double seconds)
+{
+    bool changed = false;
+
+    for (auto& track : tracks)
+    {
+        if (track.path != path)
+            continue;
+
+        if (std::abs (track.firstBeatSeconds - seconds) > 1.0e-9)
+        {
+            track.firstBeatSeconds = seconds;
+            changed = true;
+        }
+    }
+
+    return changed;
+}
+
 bool AutoMixQueue::setCueMarker (const juce::String& path, bool isSet, double seconds)
 {
     bool changed = false;

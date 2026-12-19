@@ -61,6 +61,15 @@ public:
         picker it opens, not a load called behind them. */
     void clickLoad() { loadButton.triggerClick(); }
 
+    /** The grid buttons, pressed the way a mouse presses them. */
+    void clickGrid (int direction) { (direction < 0 ? gridBack : gridForward).triggerClick(); }
+
+    /** The grid shift, in beats, as the label under the buttons shows it. */
+    void setGridShift (double shiftSeconds, double bpm);
+
+    /** Moves the bar lines on both waveforms to the grid the deck is playing on. */
+    void setGridFirstBeat (double seconds);
+
     /** The loop length buttons, pressed the way a mouse presses them. */
     void clickLoopLength (int beats)
     {
@@ -129,6 +138,9 @@ public:
     std::function<void (bool)> onPflToggled;
     std::function<void (float)> onTrimChanged;
     std::function<void (float)> onFilterChanged;
+
+    /** The beat grid moved by hand: -1 a quarter beat back, +1 a quarter beat on. */
+    std::function<void (int direction)> onGridNudge;
     std::function<void (float)> onDeckFxChanged;
     std::function<void (int beats)> onLoopSet;
     std::function<void()> onLoopOff;
@@ -158,6 +170,9 @@ private:
     LevelMeter meter;
 
     juce::TextButton loadButton { "LOAD" };
+    juce::TextButton gridBack { "<" };
+    juce::TextButton gridForward { ">" };
+    juce::Label gridLabel;
     juce::TextButton ejectButton { "EJECT" };
     juce::TextButton playButton { "PLAY" };
     juce::TextButton syncButton { "SYNC" };

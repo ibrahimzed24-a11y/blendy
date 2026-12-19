@@ -337,6 +337,23 @@ jobs:
           python3 tools/device_check.py device.out | tee device-check.out
           grep -q '^PASS' device-check.out
 
+      - name: The beat grid, the queue moving with it, and it being kept
+        continue-on-error: true
+        run: |
+          # Two processes: the first nudges the grid by a whole beat with the deck's own
+          # buttons, the second loads the same file and reads what it is on.
+          rm -rf "$HOME/Music/Blendy"
+          find "$HOME/Library" -path '*Blendy*' -type f \( -name 'grid.json' -o -name 'cues.json' \) \
+            -delete 2>/dev/null || true
+          "$APP/Contents/MacOS/Blendy" --gridproof 1 --library soak-music \
+            soak-music/synthetic-a.wav soak-music/synthetic-b.wav > grid-write.out 2>&1 || true
+          "$APP/Contents/MacOS/Blendy" --gridproof 2 --library soak-music \
+            soak-music/synthetic-a.wav soak-music/synthetic-b.wav > grid-read.out 2>&1 || true
+          tail -c 2000 grid-write.out
+          tail -c 2000 grid-read.out
+          python3 tools/grid_check.py grid-write.out grid-read.out | tee grid-check.out
+          grep -q '^PASS' grid-check.out
+
       - name: The jog wheel and the platter touch
         continue-on-error: true
         run: |
@@ -455,6 +472,9 @@ jobs:
           if grep -q '^FAIL' jog-check.out; then
             echo "the jog measurement failed"; failed=1
           fi
+          if grep -q '^FAIL' grid-check.out; then
+            echo "the beat grid measurement failed"; failed=1
+          fi
           exit $failed
 
       - name: Package unsigned dmg
@@ -557,6 +577,9 @@ jobs:
             live-check.out
             jog.out
             jog-check.out
+            grid-write.out
+            grid-read.out
+            grid-check.out
             deckproof/*.json
             deckproof/*.wav
             modeproof/*.json

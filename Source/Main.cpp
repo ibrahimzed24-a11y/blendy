@@ -28,6 +28,7 @@ struct LaunchOptions
     int cuePadProofSeconds = 0;     // the eight cue pads, one press each way
     int liveProofSeconds = 0;       // IDLE, ARMED, RUNNING and TAIL stills
     bool jogProof = false;          // the jog wheel and the platter touch
+    int gridProofPhase = 0;         // 1 = nudge the grid and keep it, 2 = read it back
     int modeCase = -1;   // one case on its own, in its own recording
     int deckCase = -1;   // one deck control on its own, in its own recording
     bool midiCheck = false;   // print the MIDI map and quit
@@ -76,6 +77,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--modecase" && i + 1 < tokens.size())
         {
             options.modeCase = tokens[++i].getIntValue();
+        }
+        else if (token == "--gridproof" && i + 1 < tokens.size())
+        {
+            options.gridProofPhase = tokens[++i].getIntValue();
         }
         else if (token == "--jogproof")
         {
@@ -163,7 +168,7 @@ public:
             || options.deckCase >= 0 || options.modeCase >= 0 || options.deviceProofSeconds > 0
             || options.loadTapSeconds > 0 || options.noDeviceProofSeconds > 0
             || options.cuePadProofSeconds > 0 || options.liveProofSeconds > 0
-            || options.jogProof)
+            || options.jogProof || options.gridProofPhase > 0)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -182,6 +187,9 @@ public:
                 deviceProof = std::make_unique<DeviceProofRunner> (*this, *captureComponent, options.deviceProofSeconds);
             else if (options.cueProofSeconds > 0)
                 cueProof = std::make_unique<CueProofRunner> (*this, *captureComponent, options.cueProofSeconds);
+            else if (options.gridProofPhase > 0)
+                gridProof = std::make_unique<GridProofRunner> (*this, *captureComponent,
+                                                               options.gridProofPhase == 1);
             else if (options.jogProof)
                 jogProofRunner = std::make_unique<JogProofRunner> (*this, *captureComponent);
             else if (options.liveProofSeconds > 0)
@@ -218,6 +226,7 @@ public:
         cuePadProof = nullptr;
         liveProof = nullptr;
         jogProofRunner = nullptr;
+        gridProof = nullptr;
         soak = nullptr;
         capture = nullptr;
         captureComponent = nullptr;
@@ -758,6 +767,133 @@ public:
         int ticks = 0;
         int seconds = 0;
         bool staged = false;
+    };
+
+    /**
+        The beat grid: the analyser's first beat moved by hand, and the queue's mix
+        point moving with it.
+
+        Two processes, because the point of keeping a grid per file is that it is
+        still there next time: the first run presses the deck's own grid buttons four
+        times - a whole beat - and the second run loads the same file again and reads
+        what the deck and the queue are on. A shift of one beat moves every snap point
+        on that track by exactly one beat, so the queue's planned start has to move by
+        that beat and no more.
+    */
+    class GridProofRunner final : private juce::Timer
+    {
+    public:
+        GridProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, bool writesToUse)
+            : owner (ownerToUse), component (componentToUse), writes (writesToUse)
+        {
+            startTimer (250);
+        }
+
+        ~GridProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            ++tick;
+
+            if (! prepared)
+            {
+                if (component.libraryEntryFileName (1).isEmpty() || component.deckTrackName (0).isEmpty())
+                {
+                    if (tick > 200)
+                    {
+                        std::printf ("{\"gridFailed\": \"the library or the deck never filled\"}\n");
+                        finish();
+                    }
+                    return;
+                }
+
+                // Two tracks in the queue, and the queue's first track loaded on deck A,
+                // so the grid under test is the grid the plan is computed from.
+                component.proofQueueTwoTracks();
+                component.proofLoadLibraryRow (0, 0);
+                prepared = true;
+                wait = 4;
+                return;
+            }
+
+            if (wait > 0)
+            {
+                --wait;
+                return;
+            }
+
+            if (! loaded)
+            {
+                if (component.deckTrackName (0) != component.libraryEntryFileName (0))
+                {
+                    if (tick > 300)
+                    {
+                        std::printf ("{\"gridFailed\": \"the row never reached the deck\"}\n");
+                        finish();
+                    }
+                    return;
+                }
+
+                loaded = true;
+
+                if (! writes)
+                {
+                    print ("reloaded");
+                    finish();
+                    return;
+                }
+
+                print ("before");
+                phase = 1;
+                return;
+            }
+
+            if (phase == 1)
+            {
+                if (presses < 4)
+                {
+                    component.proofPressGrid (0, 1);
+                    ++presses;
+
+                    // A half beat is the interesting half-way point: the queue snaps to
+                    // the nearest beat, so a half-beat shift of the grid flips the snap
+                    // to the next beat, while a whole beat leaves it where it was.
+                    if (presses == 1)
+                        print ("quarter");
+
+                    wait = 2;
+                    return;
+                }
+
+                print ("whole");
+                finish();
+            }
+        }
+
+        void print (const char* phaseName)
+        {
+            std::printf ("%s\n", component.proofGridState().toRawUTF8());
+            std::fflush (stdout);
+        }
+
+        void finish()
+        {
+            std::printf ("{\"gridProofDone\": true, \"ticks\": %d}\n", tick);
+            std::fflush (stdout);
+            stopTimer();
+            owner.systemRequestedQuit();
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        bool writes = true;
+        int tick = 0;
+        int wait = 0;
+        int phase = 0;
+        int presses = 0;
+        bool prepared = false;
+        bool loaded = false;
     };
 
     /**
@@ -1526,6 +1662,7 @@ private:
     std::unique_ptr<CuePadProofRunner> cuePadProof;
     std::unique_ptr<LiveProofRunner> liveProof;
     std::unique_ptr<JogProofRunner> jogProofRunner;
+    std::unique_ptr<GridProofRunner> gridProof;
     std::unique_ptr<CaptureRunner> capture;
 };
 

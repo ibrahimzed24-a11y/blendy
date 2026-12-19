@@ -176,6 +176,21 @@ public:
     int proofTransitionState() const { return static_cast<int> (engine.getTransitionState()); }
     juce::String proofLiveState() const;
 
+    /** The beat grid: the analyser's first beat, moved by hand and kept per file. */
+    void nudgeGrid (int deckIndex, int direction);
+    void applyGridToDeck (int deckIndex);
+    void storeAnalysedGrid (const juce::String& path, double firstBeat, int barPhase);
+    void loadGridData();
+    void saveGridData();
+
+    /** The first beat a track should be played on: the analyser's, plus the hand. */
+    double adjustedFirstBeat (const juce::String& path, double fallback) const;
+
+    /** The grid moved by hand, for the proof. */
+    juce::String proofGridState() const;
+    void proofLoadLibraryRow (int row, int deckIndex) { loadFromLibrary (row, deckIndex); }
+    void proofPressGrid (int deckIndex, int direction) { (deckIndex == 0 ? *deckA : *deckB).clickGrid (direction); }
+
     /** The jog wheel and the platter touch, driven through the controller map the app
         holds: scratch while a hand is on it, move the playhead while the deck is
         stopped, bend the pitch while it plays. Run once by the --jogproof pass. */
@@ -260,6 +275,11 @@ private:
 
     juce::var cueStore;
     juce::File cueFile;
+
+    /** Per file: the analyser's first beat and bar phase, and how far a hand has moved
+        the grid since. Kept beside the cues, because it belongs to the track. */
+    juce::var gridStore;
+    juce::File gridFile;
     void setStatus (const juce::String& message, bool isError = false);
 
     // Audio output: the device is opened through one path, so the selector, the

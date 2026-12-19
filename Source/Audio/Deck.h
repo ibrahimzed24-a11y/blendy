@@ -97,6 +97,13 @@ public:
     double getSampleRate() const noexcept { return engineSampleRate; }
     double getBpm() const noexcept { return publishedBpm.load (std::memory_order_relaxed); }
     double getFirstBeatSeconds() const noexcept { return publishedFirstBeat.load (std::memory_order_relaxed); }
+
+    /** Moves the beat grid: the first beat the analyser found, plus whatever the hand
+        has added. The loop, the waveform and the queue all read the grid from here. */
+    void setFirstBeatSeconds (double seconds) noexcept
+    {
+        publishedFirstBeat.store (std::max (0.0, seconds), std::memory_order_relaxed);
+    }
     double getDurationSeconds() const noexcept { return publishedDuration.load (std::memory_order_relaxed); }
     bool hasTrack() const noexcept { return publishedDuration.load (std::memory_order_relaxed) > 0.0; }
 

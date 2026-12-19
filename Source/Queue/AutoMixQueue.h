@@ -102,6 +102,10 @@ public:
         true when a track changed. */
     bool setCueMarker (const juce::String& path, bool isSet, double seconds);
 
+    /** Moves the beat grid of every queued track with this path. The plan is computed
+        from the track when it is asked for, so the next plan uses the new grid. */
+    bool setFirstBeatSeconds (const juce::String& path, double seconds);
+
     /** The plan for the transition from index to index + 1. */
     MixPlan planFor (int index, bool wrap = false) const;
     int nextIndex (int index, bool wrap) const noexcept;

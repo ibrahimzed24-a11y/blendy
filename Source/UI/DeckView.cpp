@@ -153,6 +153,24 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         beats *= 2;
     }
 
+    // The grid: two buttons that move the first beat a quarter beat at a time, and a
+    // label that says how far it has been moved. Four presses rotate the bar, which is
+    // the other half of the same control.
+    for (auto* button : { &gridBack, &gridForward })
+    {
+        button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+        addAndMakeVisible (*button);
+    }
+
+    gridBack.onClick = [this] { if (onGridNudge != nullptr) onGridNudge (-1); };
+    gridForward.onClick = [this] { if (onGridNudge != nullptr) onGridNudge (1); };
+
+    gridLabel.setFont (type::label());
+    gridLabel.setColour (juce::Label::textColourId, colour::textTertiary);
+    gridLabel.setJustificationType (juce::Justification::centredRight);
+    gridLabel.setText ("GRID", juce::dontSendNotification);
+    addAndMakeVisible (gridLabel);
+
     loopToggle.setClickingTogglesState (true);
     loopToggle.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     loopToggle.onClick = [this]
@@ -598,6 +616,38 @@ void DeckView::applyTempoPercent (double percent)
     tempoFader.setValue (juce::jlimit (-25.0, 25.0, percent), juce::sendNotificationSync);
 }
 
+void DeckView::setGridShift (double shiftSeconds, double bpm)
+{
+    if (bpm <= 0.0)
+    {
+        gridLabel.setText ("GRID", juce::dontSendNotification);
+        return;
+    }
+
+    const double beats = shiftSeconds / (60.0 / bpm);
+
+    if (std::abs (beats) < 0.001)
+        gridLabel.setText ("GRID", juce::dontSendNotification);
+    else
+        gridLabel.setText ((beats > 0.0 ? "+" : "") + juce::String (beats, 2) + " BT",
+                           juce::dontSendNotification);
+
+    gridLabel.setColour (juce::Label::textColourId,
+                         std::abs (beats) < 0.001 ? colour::textTertiary : colour::accentSignal);
+}
+
+void DeckView::setGridFirstBeat (double seconds)
+{
+    if (deck == nullptr)
+        return;
+
+    const double bpm = deck->getBpm();
+    const double duration = deck->getDurationSeconds();
+
+    overview.setTiming (bpm, seconds, duration);
+    detail.setTiming (bpm, seconds, duration);
+}
+
 void DeckView::applyJogTicks (int ticks)
 {
     if (deck == nullptr || ticks == 0)
@@ -831,6 +881,16 @@ void DeckView::resized()
         loopRow.removeFromLeft (metrics::space1);
     }
     loopToggle.setBounds (loopRow.removeFromLeft (56));
+
+    // The grid buttons sit at the far end of the loop row, where a hand can reach
+    // them without covering the pads.
+    {
+        auto gridArea = loopRow.removeFromRight (juce::jmin (92, loopRow.getWidth()));
+        gridLabel.setBounds (gridArea.removeFromLeft (38));
+        gridBack.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
+        gridArea.removeFromLeft (metrics::space1);
+        gridForward.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
+    }
 
     bounds.removeFromTop (metrics::space2);
 

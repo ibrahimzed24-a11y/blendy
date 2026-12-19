@@ -552,6 +552,9 @@ MainComponent::MainComponent()
     deckA->onLoad = [this] { requestLoad (0); };
     deckB->onLoad = [this] { requestLoad (1); };
 
+    deckA->onGridNudge = [this] (int direction) { nudgeGrid (0, direction); };
+    deckB->onGridNudge = [this] (int direction) { nudgeGrid (1, direction); };
+
     deckA->onDeckFxChanged = [this] (float mix) { engine.setDeckEchoMix (0, mix); };
     deckB->onDeckFxChanged = [this] (float mix) { engine.setDeckEchoMix (1, mix); };
 
@@ -783,6 +786,9 @@ MainComponent::MainComponent()
     cueFile.getParentDirectory().createDirectory();
     loadCueData();
 
+    gridFile = cueFile.getSiblingFile ("grid.json");
+    loadGridData();
+
     // The folder is chosen once. It is remembered here and scanned at launch, so
     // the library is there before anything is clicked.
     libraryFolderFile = cueFile.getSiblingFile ("library-folder.txt");
@@ -894,6 +900,166 @@ void MainComponent::loadCueData()
 void MainComponent::saveCueData()
 {
     cueFile.replaceWithText (juce::JSON::toString (cueStore));
+}
+
+void MainComponent::loadGridData()
+{
+    gridStore = juce::var (new juce::DynamicObject());
+
+    if (gridFile.existsAsFile())
+        if (auto parsed = juce::JSON::parse (gridFile.loadFileAsString()))
+            if (parsed.getDynamicObject() != nullptr)
+                gridStore = parsed;
+}
+
+void MainComponent::saveGridData()
+{
+    gridFile.replaceWithText (juce::JSON::toString (gridStore));
+}
+
+void MainComponent::storeAnalysedGrid (const juce::String& path, double firstBeat, int barPhase)
+{
+    if (path.isEmpty() || firstBeat < 0.0)
+        return;
+
+    auto* object = gridStore.getDynamicObject();
+
+    if (object == nullptr)
+        return;
+
+    const auto key = juce::Identifier (path);
+    auto entry = object->getProperty (key);
+
+    if (auto* existing = entry.getDynamicObject())
+    {
+        // The analyser's answer is replaced; what a hand has added is kept, because
+        // re-analysing a file must not throw away the grid the performer fixed.
+        existing->setProperty ("first", firstBeat);
+        existing->setProperty ("phase", barPhase);
+    }
+    else
+    {
+        auto* fresh = new juce::DynamicObject();
+        fresh->setProperty ("first", firstBeat);
+        fresh->setProperty ("phase", barPhase);
+        fresh->setProperty ("shift", 0.0);
+        object->setProperty (key, juce::var (fresh));
+    }
+
+    saveGridData();
+}
+
+double MainComponent::adjustedFirstBeat (const juce::String& path, double fallback) const
+{
+    if (auto* object = gridStore.getDynamicObject())
+        if (auto* entry = object->getProperty (juce::Identifier (path)).getDynamicObject())
+        {
+            const double first = static_cast<double> (entry->getProperty ("first"));
+            const double shift = static_cast<double> (entry->getProperty ("shift"));
+
+            if (first >= 0.0)
+                return juce::jmax (0.0, first + shift);
+        }
+
+    return fallback;
+}
+
+void MainComponent::applyGridToDeck (int deckIndex)
+{
+    const auto track = engine.deck (deckIndex).getTrack();
+
+    if (track == nullptr)
+        return;
+
+    const auto path = track->info.filePath;
+    const double first = adjustedFirstBeat (path, track->info.firstBeatSeconds);
+    auto& view = deckIndex == 0 ? *deckA : *deckB;
+
+    engine.deck (deckIndex).setFirstBeatSeconds (first);
+    view.setGridShift (first - track->info.firstBeatSeconds, track->info.bpm);
+    view.setGridFirstBeat (first);
+
+    // The queue plans from the track's grid, so it moves with the deck: a mix-out that
+    // snapped to the old grid would land a beat away from the one on screen.
+    if (queue.setFirstBeatSeconds (path, first))
+        queueView->refresh();
+}
+
+void MainComponent::nudgeGrid (int deckIndex, int direction)
+{
+    const auto track = engine.deck (deckIndex).getTrack();
+
+    if (track == nullptr || direction == 0)
+    {
+        setStatus ("LOAD A TRACK BEFORE MOVING ITS GRID", true);
+        return;
+    }
+
+    const double bpm = track->info.bpm;
+
+    if (bpm <= 0.0)
+    {
+        setStatus ("NO TEMPO ON THIS TRACK, SO THERE IS NO GRID TO MOVE", true);
+        return;
+    }
+
+    auto* object = gridStore.getDynamicObject();
+
+    if (object == nullptr)
+        return;
+
+    const auto key = juce::Identifier (track->info.filePath);
+    auto* entry = object->getProperty (key).getDynamicObject();
+
+    if (entry == nullptr)
+    {
+        // A file that has never been nudged starts from the analyser's grid.
+        auto* fresh = new juce::DynamicObject();
+        fresh->setProperty ("first", track->info.firstBeatSeconds);
+        fresh->setProperty ("phase", track->info.barPhaseBeats);
+        fresh->setProperty ("shift", 0.0);
+        object->setProperty (key, juce::var (fresh));
+        entry = fresh;
+    }
+
+    const double step = (60.0 / bpm) * 0.25 * (direction > 0 ? 1.0 : -1.0);
+    const double shift = static_cast<double> (entry->getProperty ("shift")) + step;
+    entry->setProperty ("shift", shift);
+    saveGridData();
+
+    applyGridToDeck (deckIndex);
+
+    const double beats = shift / (60.0 / bpm);
+    const int quarterSteps = juce::roundToInt (beats * 4.0);
+    const int phase = ((track->info.barPhaseBeats - quarterSteps / 4) % 4 + 4) % 4;
+
+    setStatus ("DECK " + juce::String (deckIndex == 0 ? "A" : "B") + " GRID "
+               + (beats >= 0.0 ? "+" : "") + juce::String (beats, 2) + " BEATS  BAR PHASE "
+               + juce::String (phase));
+}
+
+juce::String MainComponent::proofGridState() const
+{
+    const auto describe = [this] (int deckIndex)
+    {
+        const auto track = engine.deck (deckIndex).getTrack();
+
+        if (track == nullptr)
+            return juce::String ("{\"track\": \"none\", \"first\": -1.0, \"analysed\": -1.0, \"phase\": -1}");
+
+        return juce::String ("{\"track\": \"") + juce::File (track->info.filePath).getFileName()
+             + "\", \"first\": " + juce::String (engine.deck (deckIndex).getFirstBeatSeconds(), 4)
+             + ", \"analysed\": " + juce::String (track->info.firstBeatSeconds, 4)
+             + ", \"phase\": " + juce::String (track->info.barPhaseBeats)
+             + ", \"bpm\": " + juce::String (track->info.bpm, 2) + "}";
+    };
+
+    return juce::String ("{\"grid\": {\"deckA\": ") + describe (0)
+         + ", \"deckB\": " + describe (1)
+         + ", \"queueTracks\": " + juce::String (queue.getNumTracks())
+         + ", \"planStart\": " + juce::String (queue.planFor (0).startSeconds, 4)
+         + ", \"planBeats\": " + juce::String (queue.getTransitionBeats())
+         + ", \"status\": \"" + statusLabel.getText() + "\"}}";
 }
 
 void MainComponent::handleCue (int deckIndex, int pad, bool altDown)
@@ -1143,6 +1309,11 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         targetView.setTrackInfo (loaded->info, peaksMin, peaksMax, bandLow, bandMid, bandHigh);
         targetView.setPlayingState (false);
         targetView.setCueState (cuesFor (loaded->info.filePath));
+
+        // The analyser's grid is kept per file, then the deck and the queue are put on
+        // the grid the performer left that file on.
+        storeAnalysedGrid (loaded->info.filePath, loaded->info.firstBeatSeconds, loaded->info.barPhaseBeats);
+        applyGridToDeck (index);
         targetView.setLoopState (false, 0);
 
         setStatus (loaded->info.title.toUpperCase() + "  " + loaded->info.bpmText() + " BPM  "
@@ -1420,7 +1591,9 @@ void MainComponent::addSelectedToQueue()
     track.path = entry.path;
     track.title = entry.title;
     track.bpm = entry.bpm;
-    track.firstBeatSeconds = 0.0;
+    // The grid the track was last left on, so a queued mix-out snaps to the bar the
+    // performer sees rather than to the start of the file.
+    track.firstBeatSeconds = adjustedFirstBeat (entry.path, 0.0);
     track.durationSeconds = entry.durationSeconds;
     track.key = entry.key;
 
@@ -2137,6 +2310,7 @@ void MainComponent::stageQueueForCapture()
         track.path = entry.path;
         track.title = entry.title;
         track.bpm = entry.bpm;
+        track.firstBeatSeconds = adjustedFirstBeat (entry.path, 0.0);
         track.durationSeconds = entry.durationSeconds;
         track.key = entry.key;
         queue.addTrack (track);

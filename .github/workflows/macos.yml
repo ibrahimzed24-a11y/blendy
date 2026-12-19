@@ -585,6 +585,19 @@ jobs:
           cat loadrace.json
           python3 tools/loadrace_check.py loadrace.json | tee loadrace-check.out
 
+      - name: The jog ring bends the tempo and gives it back
+        continue-on-error: true
+        run: |
+          # Beatmatching is the ring: a turn bends the tempo while the deck plays, the
+          # bend follows how far he turns, and letting go puts it back on the fader's
+          # rate. The turns are sent as the controller sends them, through the app's
+          # own MIDI entry point, so the map is part of what is measured.
+          rm -rf "$HOME/Music/Blendy"
+          "$APP/Contents/MacOS/Blendy" --jogbend soak-music/synthetic-a.wav soak-music/synthetic-b.wav \
+            > jogbend.out 2>&1 || true
+          grep -o '{"jogBend".*' jogbend.out | tee jogbend-states.json | tail -4
+          python3 tools/jogbend_check.py jogbend.out | tee jogbend-check.out
+
       - name: The output device is taken away mid-session
         continue-on-error: true
         run: |
@@ -669,6 +682,9 @@ jobs:
           fi
           if [ ! -f devicechange-check.out ] || grep -q '^FAIL' devicechange-check.out; then
             echo "the app did not recover its output when the device went away"; failed=1
+          fi
+          if [ ! -f jogbend-check.out ] || grep -q '^FAIL' jogbend-check.out; then
+            echo "the jog ring did not bend the tempo and give it back"; failed=1
           fi
           exit $failed
 

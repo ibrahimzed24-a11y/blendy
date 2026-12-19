@@ -150,6 +150,11 @@ public:
         than doing nothing. Run once by the --nodeviceproof pass. */
     void runNoDeviceProof();
 
+    /** A jog turn as the controller sends it: a relative CC on the deck's channel.
+        Positive ticks turn forward, negative back. */
+    void proofJogTurn (int ticks);
+    juce::String proofJogBendState() const;
+
     /** Takes the output away the way unplugging a controller does, so the app has to
         find a device again on its own. */
     void proofLoseAudioDevice();

@@ -3928,6 +3928,30 @@ void MainComponent::describeCurrentDevice()
     trail::write ("DEVICE  now " + deviceDescription);
 }
 
+void MainComponent::proofJogTurn (int ticks)
+{
+    if (ticks == 0)
+        return;
+
+    const int step = ticks > 0 ? 1 : 127;   // the two's complement a relative encoder sends
+    const int channel = 1;                  // deck A's channel in the REV1 map
+
+    for (int i = 0; i < std::abs (ticks); ++i)
+        handleIncomingMidiMessage (nullptr, juce::MidiMessage::controllerEvent (channel, 0x22, step));
+}
+
+juce::String MainComponent::proofJogBendState() const
+{
+    const double bpm = engine.deck (0).getBpm();
+    const double rate = engine.deck (0).getRate();
+
+    return juce::String ("{\"jogBend\": {\"rate\": ") + juce::String (rate, 5)
+         + ", \"bpm\": " + juce::String (bpm, 3)
+         + ", \"playedBpm\": " + juce::String (bpm * rate, 3)
+         + ", \"readout\": \"" + deckA->tempoReadoutText() + "\""
+         + ", \"bending\": " + (deckA->isBending() ? "true" : "false") + "}}";
+}
+
 void MainComponent::proofLoseAudioDevice()
 {
     // Exactly what unplugging the interface does: the device closes and nothing tells

@@ -56,10 +56,13 @@ Pass: a turn bends the tempo while the hand is on it, the bend is proportional t
 how far and how fast he turns, the deck returns to the fader's rate when he lets
 go, and the two decks stay locked afterwards.
 
-Measured today: **changed in 3e5c8dc, not yet measured.** The bend accumulates
+Measured today: **changed in 3e5c8dc and now measured.** The bend accumulates
 (0.25% per tick to 12%), releases 180 ms after the last message, and a turn while
-the deck plays always bends. Nothing yet measures the bend on screen or in sound;
-that is the next measurement to write.
+the deck plays always bends. The proof sends turns through the app's own MIDI
+entry point, the way the controller does, and asserts four things: the deck starts
+on the fader's rate, five detents move it forward, twenty detents bend further
+than five, and letting go puts it back on the fader's rate with the readout
+agreeing.
 
 ## 5. Four hot cues, jumping between them
 

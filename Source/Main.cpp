@@ -36,6 +36,7 @@ struct LaunchOptions
     bool midiCheck = false;   // print the MIDI map and quit
     bool loadRace = false;    // two loads into one deck, the second during the first
     bool deviceChangeProof = false;   // the output device is taken away mid-session
+    bool jogBendProof = false;        // the jog ring bends the tempo and gives it back
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -102,6 +103,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--devicechange")
         {
             options.deviceChangeProof = true;
+        }
+        else if (token == "--jogbend")
+        {
+            options.jogBendProof = true;
         }
         else if (token == "--liveproof" && i + 1 < tokens.size())
         {
@@ -277,7 +282,8 @@ public:
             || options.deckCase >= 0 || options.modeCase >= 0 || options.deviceProofSeconds > 0
             || options.loadTapSeconds > 0 || options.noDeviceProofSeconds > 0
             || options.cuePadProofSeconds > 0 || options.liveProofSeconds > 0
-            || options.jogProof || options.gridProofPhase > 0 || options.deviceChangeProof)
+            || options.jogProof || options.gridProofPhase > 0 || options.deviceChangeProof
+            || options.jogBendProof)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -299,6 +305,8 @@ public:
             else if (options.gridProofPhase > 0)
                 gridProof = std::make_unique<GridProofRunner> (*this, *captureComponent,
                                                                options.gridProofPhase == 1);
+            else if (options.jogBendProof)
+                jogBendProof = std::make_unique<JogBendProofRunner> (*this, *captureComponent);
             else if (options.deviceChangeProof)
                 deviceChangeProof = std::make_unique<DeviceChangeProofRunner> (*this, *captureComponent);
             else if (options.jogProof)
@@ -1465,6 +1473,75 @@ public:
         the line, the deck staying stopped, and the engine rendering nothing. The
         still is of that line.
     */
+    /**
+        The jog ring, driven as the controller sends it: a relative CC per detent on the
+        deck's channel. A bend has to move the tempo while he turns, move it further the
+        further he turns, and put it back on the fader's rate when he lets go.
+    */
+    class JogBendProofRunner final : private juce::Timer
+    {
+    public:
+        JogBendProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse)
+            : owner (ownerToUse), component (componentToUse)
+        {
+            // Fast enough that a read lands inside the bend: it gives the tempo back
+            // 180 ms after the last detent, so a slow schedule would only ever see the
+            // release and would call a working bend dead.
+            startTimer (100);
+        }
+
+        ~JogBendProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            ++tick;
+
+            switch (tick)
+            {
+                case 10:
+                    component.proofClickPlay (0);   // the wheel only bends a deck that plays
+                    break;
+
+                case 20:
+                    std::printf ("%s\n", component.proofJogBendState().toRawUTF8());   // before any turn
+                    break;
+
+                case 21:
+                    component.proofJogTurn (5);    // five detents forward
+                    break;
+
+                case 22:
+                    std::printf ("%s\n", component.proofJogBendState().toRawUTF8());   // five detents in
+                    break;
+
+                case 23:
+                    component.proofJogTurn (15);   // fifteen more: three times the bend
+                    break;
+
+                case 24:
+                    std::printf ("%s\n", component.proofJogBendState().toRawUTF8());   // twenty detents in
+                    break;
+
+                case 60:
+                    std::printf ("%s\n", component.proofJogBendState().toRawUTF8());   // long after release
+                    std::fflush (stdout);
+                    stopTimer();
+                    owner.systemRequestedQuit();
+                    break;
+
+                default:
+                    break;
+            }
+
+            std::fflush (stdout);
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        int tick = 0;
+    };
+
     /** The output device is taken away mid-session: the app has to ask for one again. */
     class DeviceChangeProofRunner final : private juce::Timer
     {
@@ -1840,6 +1917,7 @@ private:
     std::unique_ptr<NoDeviceProofRunner> noDeviceProof;
     std::unique_ptr<CuePadProofRunner> cuePadProof;
     std::unique_ptr<LiveProofRunner> liveProof;
+    std::unique_ptr<JogBendProofRunner> jogBendProof;
     std::unique_ptr<DeviceChangeProofRunner> deviceChangeProof;
     std::unique_ptr<JogProofRunner> jogProofRunner;
     std::unique_ptr<GridProofRunner> gridProof;

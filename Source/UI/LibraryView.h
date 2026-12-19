@@ -32,6 +32,10 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
+    /** The rects the list is built from, so a capture at a given size can be read
+        against the layout rather than guessed at from the pixels. */
+    juce::String proofLayout() const;
+
     /** Rebuilds the rows for the current query and entry count. */
     void refresh();
 

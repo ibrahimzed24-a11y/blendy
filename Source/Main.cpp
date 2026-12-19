@@ -1612,6 +1612,7 @@ public:
                 return;
 
             std::printf ("state: %s after %d checks\n", component.captureState().toRawUTF8(), attempts);
+            std::printf ("%s\n", component.proofLibraryLayout().toRawUTF8());
 
             const auto image = component.createComponentSnapshot (component.getLocalBounds(), true);
 

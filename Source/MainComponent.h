@@ -193,6 +193,7 @@ public:
     void proofLoadLibraryRow (int row, int deckIndex) { loadFromLibrary (row, deckIndex); }
     void proofPressGrid (int deckIndex, int direction) { (deckIndex == 0 ? *deckA : *deckB).clickGrid (direction); }
     void proofPressBarPhase (int deckIndex) { (deckIndex == 0 ? *deckA : *deckB).clickBarPhase(); }
+    juce::String proofLibraryLayout() const;
 
     /** The jog wheel and the platter touch, driven through the controller map the app
         holds: scratch while a hand is on it, move the playhead while the deck is

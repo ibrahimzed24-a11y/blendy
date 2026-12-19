@@ -1103,6 +1103,13 @@ void MainComponent::nudgeGrid (int deckIndex, int direction)
                + juce::String (phase));
 }
 
+juce::String MainComponent::proofLibraryLayout() const
+{
+    return juce::String ("{\"layout\": {\"window\": [") + juce::String (getWidth()) + ", "
+         + juce::String (getHeight()) + "], \"library\": "
+         + (libraryView != nullptr ? libraryView->proofLayout() : juce::String ("null")) + "}}";
+}
+
 juce::String MainComponent::proofGridState() const
 {
     const auto describe = [this] (int deckIndex)

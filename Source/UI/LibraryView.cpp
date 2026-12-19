@@ -1191,6 +1191,26 @@ void LibraryView::paint (juce::Graphics& g)
     }
 }
 
+juce::String LibraryView::proofLayout() const
+{
+    const auto rect = [] (const juce::Component& component)
+    {
+        const auto bounds = component.getBounds();
+        return juce::String ("[") + juce::String (bounds.getX()) + ", " + juce::String (bounds.getY())
+             + ", " + juce::String (bounds.getWidth()) + ", " + juce::String (bounds.getHeight()) + "]";
+    };
+
+    return juce::String ("{\"panel\": ") + rect (*this)
+         + ", \"headerLine\": " + rect (titleHeader)
+         + ", \"headerFont\": " + juce::String (titleHeader.getFont().getHeight(), 1)
+         + ", \"viewport\": " + rect (viewport)
+         + ", \"rows\": " + juce::String (rows.size())
+         + ", \"rowHeight\": " + juce::String (rowHeight)
+         + ", \"rail\": [" + juce::String (railBounds.getX()) + ", " + juce::String (railBounds.getY())
+         + ", " + juce::String (railBounds.getWidth()) + ", " + juce::String (railBounds.getHeight()) + "]" 
+         + "}";
+}
+
 void LibraryView::resized()
 {
     auto bounds = getLocalBounds().reduced (metrics::space3);

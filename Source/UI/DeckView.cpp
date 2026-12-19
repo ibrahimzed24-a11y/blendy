@@ -16,6 +16,13 @@ namespace
     platter covers. */
 constexpr double secondsPerJogTick = 0.01;
 
+/** One jog tick bends the tempo by this fraction while the deck plays: a slow turn
+    accumulates to a percent or two, a fast spin reaches the limit, and letting go
+    puts it back on the fader's rate. */
+constexpr double jogBendPerTick = 0.0025;
+constexpr double maxBend = 0.12;
+constexpr int bendReleaseMs = 180;
+
 /** What the filter knob is doing, in Hz, or OFF at the centre. */
 juce::String describeFilter (float amount)
 {
@@ -234,6 +241,11 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         tempoReadout.setColour (juce::Label::textColourId,
                                 std::abs (percent) > 0.05 ? colour::accentSignal : colour::textSecondary);
 
+        // A hand on the fader takes the tempo back: SYNC is a state, not a one-off
+        // command, and it ends the moment he sets the tempo himself.
+        if (syncButton.getToggleState())
+            syncButton.setToggleState (false, juce::dontSendNotification);
+
         if (onTempoChanged != nullptr)
             onTempoChanged (percent);
     };
@@ -440,21 +452,29 @@ void DeckView::applyBend (double amount)
     if (! bending)
     {
         bendBaseRate = deck->getRate();
+        bendAmount = 0.0;
         bending = true;
     }
 
-    const double bend = juce::jlimit (0.9, 1.1, 1.0 + amount);
-    deck->setRate (bendBaseRate * bend);
-    startTimer (140);
+    // A bend accumulates: how far he turns decides how much the tempo moves, and how
+    // fast he turns decides how quickly it gets there. Replacing the amount with the
+    // last message's step meant a slow turn held a quarter of a percent, which is
+    // half a BPM at 124 and useless for lining two tracks up.
+    bendAmount = juce::jlimit (-maxBend, maxBend, bendAmount + amount);
+
+    deck->setRate (bendBaseRate * (1.0 + bendAmount));
+    startTimer (bendReleaseMs);
 }
 
 void DeckView::timerCallback()
 {
     stopTimer();
+
     if (bending && deck != nullptr)
-        deck->setRate (bendBaseRate);
+        deck->setRate (bendBaseRate);   // back to the fader's rate, or to SYNC's
 
     bending = false;
+    bendAmount = 0.0;
 }
 
 void DeckView::setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::vector<float>> peaksMin,
@@ -464,7 +484,9 @@ void DeckView::setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::v
                              std::shared_ptr<const std::vector<float>> bandHigh)
 {
     titleLabel.setText (info.title.isNotEmpty() ? info.title : "NO TRACK", juce::dontSendNotification);
-    bpmLabel.setText (info.bpmText(), juce::dontSendNotification);
+    trackBpm = info.bpm;
+    shownRate = 1.0;
+    refreshTempoReadout();
     keyLabel.setText (info.keyText(), juce::dontSendNotification);
     stateLabel.setText ({}, juce::dontSendNotification);
     analysing = false;
@@ -520,13 +542,35 @@ void DeckView::setPlayingState (bool isPlaying)
 
 void DeckView::setRate (double rate)
 {
+    shownRate = rate > 0.0 ? rate : 1.0;
+    refreshTempoReadout();
+
     bpmLabel.setColour (juce::Label::textColourId,
-                        std::abs (rate - 1.0) > 0.0005 ? colour::accentSignal : colour::textSecondary);
+                        std::abs (shownRate - 1.0) > 0.0005 ? colour::accentSignal : colour::textSecondary);
 }
 
 void DeckView::setSyncEnabled (bool canSync)
 {
     syncButton.setEnabled (canSync);
+}
+
+void DeckView::setSyncState (bool synced)
+{
+    syncButton.setToggleState (synced, juce::dontSendNotification);
+}
+
+void DeckView::refreshTempoReadout()
+{
+    if (trackBpm <= 0.0)
+    {
+        bpmLabel.setText ("--", juce::dontSendNotification);
+        return;
+    }
+
+    // The played tempo, not the file's: two decks at 123 and 126 locked together
+    // both read the same number, and a DJ can see the match without doing the
+    // arithmetic. The percentage on the fader says how far it had to move.
+    bpmLabel.setText (juce::String (trackBpm * shownRate, 1), juce::dontSendNotification);
 }
 
 void DeckView::setCueState (const std::array<double, Deck::numCuePoints>& cues)
@@ -675,17 +719,26 @@ void DeckView::applyJogTicks (int ticks)
     if (deck == nullptr || ticks == 0)
         return;
 
-    // A controller's platter, in the three states a hand finds it in. With a hand on
-    // it the wheel scratches; stopped and untouched it moves the playhead; playing and
-    // untouched it bends the pitch, which is what the wheel is for mid-mix.
+    // A wheel under a hand, in the two states that matter. Playing, a turn bends the
+    // tempo and recovers when he lets go: that is beatmatching, and it has to work
+    // whether or not the wheel reports a touch, because a controller whose touch
+    // sensor covers the whole wheel would otherwise scratch on every bend. Stopped,
+    // a turn moves the playhead: a scrub while the hand is on it, a nudge when it is
+    // not.
     const double seconds = static_cast<double> (ticks) * secondsPerJogTick;
 
-    if (deck->isScrubbing())
+    if (deck->isPlaying())
+    {
+        applyBend (static_cast<double> (ticks) * jogBendPerTick);
+    }
+    else if (deck->isScrubbing())
+    {
         deck->scrubBy (seconds);
-    else if (! deck->isPlaying())
-        deck->nudgeSeconds (seconds);
+    }
     else
-        applyBend (static_cast<double> (ticks) * 0.004);
+    {
+        deck->nudgeSeconds (seconds);
+    }
 }
 
 void DeckView::applyJogTouch (bool touched)

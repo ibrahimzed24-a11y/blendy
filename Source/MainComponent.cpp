@@ -652,35 +652,8 @@ MainComponent::MainComponent()
     deckA->onPlayPause = [this] (bool play) { startDeck (0, play); };
     deckB->onPlayPause = [this] (bool play) { startDeck (1, play); };
 
-    deckA->onSync = [this]
-    {
-        const double masterBpm = engine.deck (1).getBpm();
-        const double ownBpm = engine.deck (0).getBpm();
-        if (masterBpm > 0.0 && ownBpm > 0.0)
-        {
-            engine.deck (0).setRate (masterBpm / ownBpm);
-            setStatus ("DECK A SYNCED TO DECK B");
-        }
-        else
-        {
-            setStatus ("LOAD A TRACK ON BOTH DECKS TO SYNC", true);
-        }
-    };
-
-    deckB->onSync = [this]
-    {
-        const double masterBpm = engine.deck (0).getBpm();
-        const double ownBpm = engine.deck (1).getBpm();
-        if (masterBpm > 0.0 && ownBpm > 0.0)
-        {
-            engine.deck (1).setRate (masterBpm / ownBpm);
-            setStatus ("DECK B SYNCED TO DECK A");
-        }
-        else
-        {
-            setStatus ("LOAD A TRACK ON BOTH DECKS TO SYNC", true);
-        }
-    };
+    deckA->onSync = [this] { applySync (0); };
+    deckB->onSync = [this] { applySync (1); };
 
     deckA->onCuePressed = [this] (int pad, bool alt) { handleCue (0, pad, alt); };
     deckB->onCuePressed = [this] (int pad, bool alt) { handleCue (1, pad, alt); };
@@ -713,6 +686,33 @@ MainComponent::MainComponent()
             stopRecording();
     };
     addAndMakeVisible (recordButton);
+
+    revealButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+    revealButton.onClick = [this]
+    {
+        const juce::File folder (recordingFolder());
+
+        if (folder.isDirectory() && folder.getNumberOfChildFiles (juce::File::findFiles, "*.wav") > 0)
+        {
+            folder.revealToUser();
+            setStatus ("SHOWING " + folder.getFullPathName().toUpperCase());
+        }
+        else
+        {
+            const juce::File fallback (recordingFallbackFolder());
+
+            if (fallback.isDirectory() && fallback.getNumberOfChildFiles (juce::File::findFiles, "*.wav") > 0)
+            {
+                fallback.revealToUser();
+                setStatus ("SHOWING " + fallback.getFullPathName().toUpperCase());
+            }
+            else
+            {
+                setStatus ("NOTHING RECORDED YET  " + folder.getFullPathName().toUpperCase(), true);
+            }
+        }
+    };
+    addAndMakeVisible (revealButton);
 
     displayButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     displayButton.onClick = [this] { showDisplaySettings(); };
@@ -1601,8 +1601,22 @@ bool MainComponent::isReadyForCapture()
 
 juce::String MainComponent::recordingFolder() const
 {
+    // Its own folder inside the music folder: a recording that lands in the folder
+    // the library scans comes back as a track, and a DJ who has just recorded a set
+    // does not want it in his crate.
     return juce::File::getSpecialLocation (juce::File::userMusicDirectory)
                .getChildFile ("Blendy")
+               .getChildFile ("Recordings")
+               .getFullPathName();
+}
+
+juce::String MainComponent::recordingFallbackFolder() const
+{
+    // A folder the app is always allowed to write, so RECORD can never fail because
+    // of where the file was going.
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+               .getChildFile ("Blendy")
+               .getChildFile ("Recordings")
                .getFullPathName();
 }
 
@@ -1622,17 +1636,29 @@ void MainComponent::startRecording()
     const double sampleRate = device->getCurrentSampleRate();
     recordingRate = sampleRate;
 
-    const juce::File folder (recordingFolder());
-    folder.createDirectory();
-
     const auto stamp = juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H-%M-%S");
-    recordingFile = folder.getChildFile ("Blendy " + stamp + ".wav");
+    const auto fileName = "Blendy " + stamp + ".wav";
 
-    std::unique_ptr<juce::FileOutputStream> stream (recordingFile.createOutputStream());
+    std::unique_ptr<juce::FileOutputStream> stream;
+
+    for (const auto& folderName : { recordingFolder(), recordingFallbackFolder() })
+    {
+        const juce::File folder (folderName);
+        folder.createDirectory();
+
+        recordingFile = folder.getChildFile (fileName);
+        stream.reset (recordingFile.createOutputStream().release());
+
+        if (stream != nullptr)
+            break;
+
+        trail::write ("RECORD  cannot write to " + folderName);
+    }
 
     if (stream == nullptr)
     {
-        setStatus ("CANNOT RECORD: " + recordingFile.getFullPathName().toUpperCase(), true);
+        setStatus ("CANNOT RECORD: NO WRITABLE FOLDER", true);
+        trail::write ("RECORD  no writable folder; the button did nothing");
         recordButton.setToggleState (false, juce::dontSendNotification);
         return;
     }
@@ -1666,7 +1692,12 @@ void MainComponent::startRecording()
     recordButton.setToggleState (true, juce::dontSendNotification);
     recordButton.setButtonText ("STOP 0:00");
     recordingStatusUntilMs = recordingStartMs + 8000;
-    setStatus ("RECORDING TO " + recordingFile.getFileName().toUpperCase() + "  "
+
+    trail::write ("RECORD  started " + recordingFile.getFullPathName());
+
+    // The whole path, not just the name: "recording works but I cannot find the file"
+    // is the same complaint as "recording does not work" from where he is sitting.
+    setStatus ("RECORDING TO " + recordingFile.getFullPathName().toUpperCase() + "  "
                + juce::String (sampleRate / 1000.0, 1) + " KHZ  24 BIT");
 }
 
@@ -3042,6 +3073,37 @@ void MainComponent::proofModeSetup (int mode, int beats)
         deckA->clickPlay();
 }
 
+void MainComponent::applySync (int deckIndex)
+{
+    const int other = 1 - deckIndex;
+    const double otherBpm = engine.deck (other).getBpm();
+    const double otherRate = engine.deck (other).getRate();
+    const double ownBpm = engine.deck (deckIndex).getBpm();
+
+    if (otherBpm <= 0.0 || ownBpm <= 0.0)
+    {
+        setStatus ("LOAD A TRACK ON BOTH DECKS TO SYNC", true);
+        return;
+    }
+
+    // The tempo to match is what the other deck is *playing*, not the tempo of the
+    // file it loaded. Using the file's tempo meant SYNC was wrong the moment the
+    // other deck was itself shifted, and pressing the two buttons in turn made the
+    // decks chase each other and never lock.
+    const double wanted = (otherBpm * otherRate) / ownBpm;
+    engine.deck (deckIndex).setRate (wanted);
+
+    auto& view = deckIndex == 0 ? *deckA : *deckB;
+    view.setRate (engine.deck (deckIndex).getRate());
+    view.setSyncState (true);
+
+    const double played = ownBpm * engine.deck (deckIndex).getRate();
+
+    setStatus ("DECK " + juce::String (deckIndex == 0 ? "A" : "B") + " SYNCED TO DECK "
+               + juce::String (deckIndex == 0 ? "B" : "A") + "  "
+               + juce::String (played, 1) + " BPM");
+}
+
 void MainComponent::proofDeckControl (int step)
 {
     // One deck control per call, pressed the way a person presses it: the button's
@@ -3714,6 +3776,10 @@ juce::String MainComponent::proofState (int combo)
       << ", \"gainDb\": " << juce::String (engine.deck (0).getGainDb(), 2)
       << ", \"trimDb\": " << juce::String (engine.deck (0).getTrimDb(), 2)
       << ", \"deckBbpm\": " << juce::String (engine.deck (1).getBpm(), 2)
+      << ", \"deckBrate\": " << juce::String (engine.deck (1).getRate(), 4)
+      << ", \"bpmText\": \"" << deckA->tempoReadoutText() << "\""
+      << ", \"syncLit\": " << (deckA->isSyncLit() ? "true" : "false")
+      << ", \"playedBpm\": " << juce::String (engine.deck (0).getBpm() * engine.deck (0).getRate(), 3)
       << ", \"deckAbpm\": " << juce::String (engine.deck (0).getBpm(), 2)
       << ", \"lowDb\": " << juce::String (engine.deck (0).getEqDb (0), 2)
       << ", \"midDb\": " << juce::String (engine.deck (0).getEqDb (1), 2)
@@ -3722,6 +3788,9 @@ juce::String MainComponent::proofState (int combo)
       << ", \"filter\": " << juce::String (engine.deck (0).getFilterAmount(), 3)
       << ", \"loopStart\": " << juce::String (engine.deck (0).getLoopStart(), 3)
       << ", \"loopEnd\": " << juce::String (engine.deck (0).getLoopEnd(), 3) << "}"
+      << ", \"recordButton\": \"" << recordButton.getButtonText() << "\""
+      << ", \"recordingFile\": \"" << recordingFile.getFileName() << "\""
+      << ", \"recordingBytes\": " << (recordingFile.existsAsFile() ? recordingFile.getSize() : 0)
       << ", \"deviceOpen\": " << (deviceOpen ? "true" : "false")
       << ", \"device\": \"" << deviceDescription << "\""
       << ", \"status\": \"" << statusLabel.getText() << "\""
@@ -4052,6 +4121,32 @@ void MainComponent::timerCallback()
     deckA->setPlayingState (engine.deck (0).isPlaying());
     deckB->setPlayingState (engine.deck (1).isPlaying());
 
+    // A deck that is synced keeps following the other one: SYNC is a state he leaves
+    // by touching the fader, not a command that fires once. Without this the lock
+    // broke the moment the other deck's tempo moved.
+    for (int deckIndex = 0; deckIndex < 2; ++deckIndex)
+    {
+        auto& view = deckIndex == 0 ? *deckA : *deckB;
+
+        if (! view.isSyncLit())
+            continue;
+
+        const int other = 1 - deckIndex;
+        const double otherBpm = engine.deck (other).getBpm();
+        const double ownBpm = engine.deck (deckIndex).getBpm();
+
+        if (otherBpm <= 0.0 || ownBpm <= 0.0)
+        {
+            view.setSyncState (false);
+            continue;
+        }
+
+        const double wanted = juce::jlimit (0.5, 2.0, (otherBpm * engine.deck (other).getRate()) / ownBpm);
+
+        if (std::abs (engine.deck (deckIndex).getRate() - wanted) > 1.0e-5)
+            engine.deck (deckIndex).setRate (wanted);
+    }
+
     deckA->setRate (engine.deck (0).getRate());
     deckB->setRate (engine.deck (1).getRate());
 
@@ -4193,6 +4288,8 @@ void MainComponent::resized()
     // The brand sits in the middle of the bar, with the utility buttons to its left
     // and the master tempo to its right, the way the reference lays it out.
     recordButton.setBounds (top.removeFromLeft (88).withSizeKeepingCentre (88, 22));
+    top.removeFromLeft (metrics::space2);
+    revealButton.setBounds (top.removeFromLeft (72).withSizeKeepingCentre (72, 22));
     top.removeFromLeft (metrics::space2);
     midiLearnButton.setBounds (top.removeFromLeft (108).withSizeKeepingCentre (108, 22));
     top.removeFromLeft (metrics::space2);

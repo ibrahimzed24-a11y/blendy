@@ -159,6 +159,9 @@ public:
     /** Two loads into one deck, back to back: the second arrives while the first is
         still decoding, which is the case that used to delete a running thread and
         let the older track land on top of the newer one. */
+    /** Locks this deck to the tempo the other deck is playing. */
+    void applySync (int deckIndex);
+
     void proofStartLoadRace (const juce::File& first, const juce::File& second);
     bool proofLoadRaceDone() const;
     juce::String proofLoadRaceState() const;
@@ -268,6 +271,7 @@ public:
 
 private:
     juce::String recordingFolder() const;
+    juce::String recordingFallbackFolder() const;
     MidiTarget selectedMidiTarget() const;
     void populateMidiTargets();
     void applyMidiTarget (const MidiTarget& target, int rawValue, bool trigger, bool invert);
@@ -342,6 +346,7 @@ private:
     std::unique_ptr<FxView> fxView;
     AutoMixQueue queue;
     TapTempo tapTempo;
+    juce::TextButton revealButton { "SHOW" };
     juce::TextButton libraryTab { "LIBRARY" };
     juce::TextButton queueTab { "QUEUE" };
     juce::TextButton fxTab { "FX" };

@@ -106,6 +106,17 @@ public:
     double getWaveformZoom() const { return detail.getZoomSeconds(); }
     void setRate (double rate);
     void setSyncEnabled (bool canSync);
+
+    /** True while a jog bend is holding the tempo away from the fader's rate: a
+        synced deck must not have its bend cancelled by SYNC following the other one. */
+    bool isBending() const { return bending; }
+
+    /** The button's own state: lit while this deck is following the other one. */
+    void setSyncState (bool synced);
+    bool isSyncLit() const { return syncButton.getToggleState(); }
+
+    /** What the tempo readout says, which is the number a DJ compares across decks. */
+    juce::String tempoReadoutText() const { return bpmLabel.getText(); }
     void setCueState (const std::array<double, Deck::numCuePoints>& cues);
     void setLoopState (bool active, int beats);
     void setMixOut (bool active, double seconds);
@@ -158,6 +169,13 @@ public:
     Deck* deck = nullptr;
 
 private:
+    /** The file's tempo and the rate being played, drawn as the tempo being played:
+        after a SYNC the two files still differ while the decks are locked. */
+    void refreshTempoReadout();
+
+    double trackBpm = 0.0;
+    double shownRate = 1.0;
+
     void timerCallback() override;
     void applyBend (double amount);
     void updateCueButtons (const std::array<double, Deck::numCuePoints>& cues);
@@ -231,6 +249,7 @@ private:
     float analyseProgress = 0.0f;
     bool dragHighlight = false;
     double bendBaseRate = 1.0;
+    double bendAmount = 0.0;
     bool bending = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeckView)

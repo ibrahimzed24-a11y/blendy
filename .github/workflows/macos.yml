@@ -195,7 +195,7 @@ jobs:
           find "$HOME/Library" -path '*Blendy*' -type f             \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
             -delete 2>/dev/null || true
           "$APP/Contents/MacOS/Blendy" --proof 275 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee proof.json
-          cp "$HOME/Music/Blendy/"*.wav proof/ 2>/dev/null || true
+          cp "$HOME/Music/Blendy/Recordings/"*.wav proof/ 2>/dev/null || true
           ls -la proof
           # The pass bar for the play proof: the deck position has to advance after
           # the button is pressed, and the recording must not be silent.
@@ -273,7 +273,7 @@ jobs:
             while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt 45 ]; do sleep 1; waited=$((waited + 1)); done
             kill "$pid" 2>/dev/null || true
             wait "$pid" 2>/dev/null || true
-            cp "$HOME/Music/Blendy/"*.wav "modeproof/case-$n.wav" 2>/dev/null || true
+            cp "$HOME/Music/Blendy/Recordings/"*.wav "modeproof/case-$n.wav" 2>/dev/null || true
             echo "case $n recorded after ${waited}s"
           done
           ls -la modeproof
@@ -290,7 +290,7 @@ jobs:
             -delete 2>/dev/null || true
           set -o pipefail
           "$APP/Contents/MacOS/Blendy" --cueproof 56 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee cue.json
-          cp "$HOME/Music/Blendy/"*.wav cueproof/ 2>/dev/null || true
+          cp "$HOME/Music/Blendy/Recordings/"*.wav cueproof/ 2>/dev/null || true
           ls -la cueproof
           # The master must carry deck B and only deck B; the phones must follow the
           # cue controls, one state per window.
@@ -347,7 +347,8 @@ jobs:
             while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt 40 ]; do sleep 1; waited=$((waited + 1)); done
             kill "$pid" 2>/dev/null || true
             wait "$pid" 2>/dev/null || true
-            cp "$HOME/Music/Blendy/"*.wav "deckproof/case-$n.wav" 2>/dev/null || true
+            cp "$HOME/Music/Blendy/Recordings/"*.wav "deckproof/case-$n.wav" 2>/dev/null \
+            || cp "$HOME/Music/Blendy/"*.wav "deckproof/case-$n.wav" 2>/dev/null || true
             echo "deck case $n recorded after ${waited}s"
           done
           ls -la deckproof

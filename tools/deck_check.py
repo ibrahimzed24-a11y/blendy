@@ -229,17 +229,39 @@ def main():
                         failures.append("case 5: the playhead never left the released loop")
 
         elif index == 6:
-            rate = None
+            # The rate was right in this proof while the number a DJ reads was wrong on
+            # screen, so this case now measures the screen: the tempo readout has to
+            # show what deck B is playing, and the button has to be lit.
+            controls = {}
             for row in reversed(rows):
-                controls = row.get("deckAControls") or {}
-                if "rate" in controls:
-                    rate = controls["rate"]
+                if "rate" in (row.get("deckAControls") or {}):
+                    controls = row["deckAControls"]
                     break
-            want = 128.0 / 124.01
-            print(f"  measured: SYNC left deck A's rate at {rate} (deck B is 128, deck A 124, "
-                  f"so {want:.4f})")
-            if rate is None or abs(rate - want) > 0.02:
-                failures.append(f"case 6: SYNC left the rate at {rate}")
+
+            rate = controls.get("rate")
+            text = controls.get("bpmText")
+            lit = controls.get("syncLit")
+            played = controls.get("playedBpm")
+            deck_b_played = (controls.get("deckBbpm") or 0.0) * (controls.get("deckBrate") or 1.0)
+            own_bpm = controls.get("deckAbpm") or 0.0
+            want_rate = deck_b_played / own_bpm if own_bpm else None
+
+            print(f"  measured: SYNC left deck A at rate {rate}, playing {played} BPM, "
+                  f"reading '{text}', button lit: {lit}")
+            print(f"  measured: deck B is playing {deck_b_played:.2f} BPM, so deck A's rate "
+                  f"has to be {want_rate:.4f} and its readout has to say {deck_b_played:.1f}")
+
+            if rate is None or want_rate is None or abs(rate - want_rate) > 0.002:
+                failures.append(f"case 6: SYNC left the rate at {rate}, not {want_rate}")
+            if lit is not True:
+                failures.append("case 6: the SYNC button is not lit while the deck is synced")
+            if not text:
+                failures.append("case 6: the tempo readout is empty")
+            elif abs(float(text) - deck_b_played) > 0.15:
+                failures.append(f"case 6: the readout says '{text}' while deck B plays "
+                                f"{deck_b_played:.1f} - the number on screen is not the tempo being played")
+            if played is None or abs(played - deck_b_played) > 0.15:
+                failures.append(f"case 6: the deck plays {played} BPM, not {deck_b_played:.2f}")
 
         elif index == 7:
             # Four windows across the travel: A has to fall and B has to rise, in
@@ -387,11 +409,25 @@ def main():
         elif index == 15:
             duration = audio.frames / audio.rate
             level = audio.rms(0.5, max(1.0, duration - 0.5))
-            print(f"  measured: the app wrote {duration:.1f} s of audio at {level:6.1f} dB")
+
+            # The file is the measurement, but the button is the control: it has to say
+            # it is recording, and the file has to grow while the decks play. A button
+            # that does nothing used to pass this case on the strength of the writer.
+            texts = [row.get("recordButton") for row in rows if row.get("recordButton")]
+            sizes = [row.get("recordingBytes") or 0 for row in rows]
+            growing = max(sizes) > min(sizes) if sizes else False
+
+            print(f"  measured: the app wrote {duration:.1f} s of audio at {level:6.1f} dB; "
+                  f"the button said {texts[-1] if texts else None!r}; the file grew: {growing}")
+
             if not (4.0 <= duration <= 10.0):
                 failures.append(f"case 15: RECORD wrote {duration:.1f} s, not the ~7 s it was held for")
             if level < -50.0:
                 failures.append(f"case 15: RECORD wrote a silent file ({level:6.1f} dB)")
+            if not any(str(t).startswith("STOP") for t in texts):
+                failures.append("case 15: the RECORD button never said it was recording")
+            if not growing:
+                failures.append("case 15: the file did not grow while the decks played")
 
         elif index == 14:
             running = any(row.get("queueRunning") for row in rows)

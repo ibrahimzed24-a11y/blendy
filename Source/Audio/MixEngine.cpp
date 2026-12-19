@@ -268,7 +268,22 @@ double MixEngine::nextBeatFor (int deckIndex) const noexcept
     const double beatSeconds = 60.0 / bpm;
     const double beat = (deckRef.getPositionSeconds() - deckRef.getFirstBeatSeconds()) / beatSeconds;
 
-    return std::floor (beat) + 1.0;
+    // The rack waits for the next downbeat, not the next beat: the checklist asks for
+    // a transition at the next bar, and a fade that starts on beat 3 of a bar ends on
+    // beat 3 of a bar, so the phrase never lands. Which beat of the bar carries the
+    // downbeat is the deck's bar phase, so a track the analyser read a beat out can be
+    // corrected by hand and the rack follows the correction.
+    const double next = std::floor (beat) + 1.0;
+    const double phase = static_cast<double> (deckRef.getBarPhaseBeats());
+
+    double remainder = std::fmod (next - phase, 4.0);
+
+    if (remainder < 0.0)
+        remainder += 4.0;
+
+    const double ahead = remainder < 1.0e-9 ? 0.0 : 4.0 - remainder;
+
+    return next + ahead;
 }
 
 double MixEngine::samplesUntilBeat (int deckIndex, double targetBeat) const noexcept
@@ -596,10 +611,11 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
                                            ? 60.0 / masterDeck.getBpm() * sampleRate / masterRate
                                            : static_cast<double> (sampleRate);
 
-            // The wait has to allow at least two beats, or a slow track times out
-            // before its own beat arrives and the fallback becomes the normal path.
+            // The wait has to allow a whole bar and a little, or the wait for the
+            // downbeat times out on every press and the fallback becomes the normal
+            // path, which would put the transition back on a beat.
             const int waitLimit = static_cast<int> (std::max (static_cast<double> (sampleRate),
-                                                              2.0 * beatSamples));
+                                                              4.2 * beatSamples));
 
             chunk = juce::jlimit (1, remaining, static_cast<int> (std::floor (samplesToBeat)));
             armedWaitSamples += chunk;

@@ -13,7 +13,9 @@ What the numbers have to say:
 - at the block the transition started on, the two decks' beat phases agree. That is
   the number that matters: a deck started from the top of its file sits a lead-in
   away from the outgoing beat, and every repeat of the kick clashes for the whole
-  fade.
+  fade;
+- the handover landed on a downbeat of the outgoing deck, not merely on a beat, since
+  the checklist asks for the next bar and a fade from beat 3 ends on beat 3.
 
 One block of engine lag is shared by both decks and cancels out of the difference, so
 the tolerance is 6 ms rather than a block.
@@ -62,6 +64,9 @@ def main(argv):
     if not row.get("inPhase"):
         failures.append("the two decks' beats do not agree at the handover")
 
+    if not row.get("onDownbeat"):
+        failures.append("the handover did not land on a downbeat of the outgoing deck")
+
     print("tempo %.2f, lead-in %.3f s, the analyser found its first beat at %.4f s (bar phase %d)"
           % (row.get("bpm", 0.0), row.get("leadIn", 0.0),
              row.get("analysedFirstBeatB", 0.0), row.get("barPhaseB", 0)))
@@ -71,6 +76,8 @@ def main(argv):
              row.get("incomingDownbeat", 0.0)))
     print("the two beats are %.4f s apart (%.4f of a beat)"
           % (row.get("phaseGapSeconds", 0.0), row.get("phaseGapBeats", 0.0)))
+    print("the handover landed on beat %.4f of the outgoing grid, %.4f of a beat off a downbeat"
+          % (row.get("beatIndexA", 0.0), row.get("downbeatOffsetBeats", 0.0)))
 
     for failure in failures:
         print("FAIL " + failure)
@@ -78,7 +85,7 @@ def main(argv):
     if failures:
         return 1
 
-    print("PASS the rack starts the incoming deck on its own downbeat, in beat phase with the outgoing one")
+    print("PASS the rack starts on a downbeat and brings the incoming deck in on its own, in beat phase")
     return 0
 
 

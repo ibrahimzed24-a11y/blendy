@@ -34,7 +34,7 @@ Artifacts are the ones each CI run uploads: `blendy-proofs` for the check output
 
 | Control | Pressed by | Measured by |
 |---|---|---|
-| TRANSITION | mode proof and `--liveproof`, the transition button | `mode.out` per mode; `live-check.out` for the state line |
+| TRANSITION | mode proof and `--liveproof`, the transition button. It arms for the next downbeat of the outgoing deck, using that deck's bar phase, so the fade starts on a bar line | `mode.out` per mode; `live-check.out` for the state line |
 | Length 4 / 8 / 16 | mode proof at two lengths, the queue and the live pass at eight | `mode.out`: the crossfade duration follows the length |
 | Mode: FILTER WASH / ECHO OUT / TAPE DROP / BASS SWAP / CLUB TENSION | mode proof, one case per mode | `mode.out`: each mode's own signature in the recording |
 | CUE MIX | cue proof | `cue.out`: cue-only material appears in the master |
@@ -42,7 +42,7 @@ Artifacts are the ones each CI run uploads: `blendy-proofs` for the check output
 | SPLIT | cue proof | `cue.out`: measured separation between the two outputs |
 | Crossfader | deck case 7 | `deck.out` case 7: A falls and B rises across the travel |
 | Echo tempo under tempo match | `selftest --echorate`: the master echo on a deck at rate 0.8, one hit and silence | `echorate-check.out`: the reported delay and the repeats in the recording both equal the deck's real beat period, not the file's |
-| Handover beat phase | `selftest --handover`: the rack's own start of the incoming deck, on a fixture whose first kick is 0.31 s in | `handover-check.out`: the analyser finds the lead-in, the rack starts, and the two decks' beats agree within 6 ms at the block the transition starts on |
+| Handover beat phase | `selftest --handover`: the rack's own start of the incoming deck, on a fixture whose first kick is 0.31 s in | `handover-check.out`: the analyser finds the lead-in, the rack starts, the two decks' beats agree within 6 ms, and the handover lands on a downbeat of the outgoing deck |
 | Transition state line | `--liveproof`, the transition button | `live-check.out`: READY, ARMED, RUNNING and TAIL in order, with the strip saying RUNNING and TAIL; four stills |
 
 ## Bottom panel

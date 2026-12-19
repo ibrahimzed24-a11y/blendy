@@ -536,6 +536,17 @@ int main (int argc, char** argv)
         const double gapBeats = gapBeatsRaw - std::round (gapBeatsRaw);
         const double audibleGapSeconds = gapBeats * beatA;
 
+        // Where the handover landed in the outgoing deck's bar: the checklist asks for
+        // the next bar, so it has to be a downbeat and not merely a beat.
+        const double beatIndexA = (posA - hInfoA.firstBeatSeconds) / beatA;
+        double intoBar = std::fmod (beatIndexA - static_cast<double> (hInfoA.barPhaseBeats), 4.0);
+
+        if (intoBar < 0.0)
+            intoBar += 4.0;
+
+        const double downbeatOffsetBeats = std::min (intoBar, 4.0 - intoBar);
+        const bool onDownbeat = downbeatOffsetBeats * beatA <= 0.006;
+
         const bool leadInFound = std::abs (hInfoB.firstBeatSeconds - leadIn) < 0.05;
         const bool startedOnTime = started && blocksToStart > 0;
         const bool inPhase = started && std::abs (audibleGapSeconds) <= 0.006;
@@ -544,17 +555,19 @@ int main (int argc, char** argv)
                      "\"analysedFirstBeatB\": %.4f, \"barPhaseB\": %d, "
                      "\"blocksToStart\": %d, \"outgoingPos\": %.4f, \"incomingPos\": %.4f, "
                      "\"incomingDownbeat\": %.4f, \"phaseGapSeconds\": %.4f, "
-                     "\"phaseGapBeats\": %.4f, \"gapBeatsRaw\": %.4f, \"leadInFound\": %s, \"started\": %s, "
+                     "\"phaseGapBeats\": %.4f, \"gapBeatsRaw\": %.4f, \"beatIndexA\": %.4f, "
+                     "\"downbeatOffsetBeats\": %.4f, \"onDownbeat\": %s, \"leadInFound\": %s, \"started\": %s, "
                      "\"inPhase\": %s, \"passed\": %s}}\n",
                      hInfoA.bpm, leadIn, hInfoB.firstBeatSeconds, hInfoB.barPhaseBeats,
                      blocksToStart, posA, posB, gridB, audibleGapSeconds, gapBeats,
-                     gapBeatsRaw,
+                     gapBeatsRaw, beatIndexA, downbeatOffsetBeats,
+                     onDownbeat ? "true" : "false",
                      leadInFound ? "true" : "false", startedOnTime ? "true" : "false",
                      inPhase ? "true" : "false",
-                     (leadInFound && startedOnTime && inPhase) ? "true" : "false");
+                     (leadInFound && startedOnTime && inPhase && onDownbeat) ? "true" : "false");
         std::fflush (stdout);
 
-        return (leadInFound && startedOnTime && inPhase) ? 0 : 1;
+        return (leadInFound && startedOnTime && inPhase && onDownbeat) ? 0 : 1;
     }
 
     juce::AudioBuffer<float> trackA, trackB;

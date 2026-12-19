@@ -901,6 +901,8 @@ MainComponent::MainComponent()
     };
     addAndMakeVisible (audioDeviceBox);
 
+    deviceManager.addChangeListener (this);
+
     openAudioDevice ({});
     refreshAudioDevices();
 
@@ -923,6 +925,7 @@ MainComponent::~MainComponent()
 {
     stopTimer();
 
+    deviceManager.removeChangeListener (this);
     deviceManager.removeAudioCallback (&sourcePlayer);
     if (recorderWriter != nullptr)
         stopRecording();
@@ -3645,6 +3648,7 @@ void MainComponent::runNoDeviceProof()
     // A machine with no audio hardware cannot be conjured on a CI runner, so the app
     // is put into the state such a machine leaves it in: no output device open at
     // all, and nothing rendering.
+    deviceReopenSuppressed = true;
     deviceManager.removeAudioCallback (&sourcePlayer);
     sourcePlayer.setSource (nullptr);
     deviceManager.closeAudioDevice();
@@ -3863,6 +3867,90 @@ void MainComponent::openAudioDevice (const juce::String& preferredName)
     deviceDescription = device->getName() + "  " + deviceFormat;
 
     setStatus (deviceDescription);
+}
+
+void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
+{
+    if (source != &deviceManager || deviceReopenSuppressed)
+        return;
+
+    if (deviceManager.getCurrentAudioDevice() != nullptr)
+    {
+        // Still have an output, so this is a change rather than a loss: the format on
+        // the status line follows the device instead of going stale.
+        describeCurrentDevice();
+        return;
+    }
+
+    if (deviceReopenPending)
+        return;
+
+    deviceReopenPending = true;
+
+    juce::Component::SafePointer<MainComponent> safe (this);
+
+    juce::MessageManager::callAsync ([safe]
+    {
+        if (auto* component = safe.getComponent())
+        {
+            component->deviceReopenPending = false;
+            component->reopenAudioDevice();
+        }
+    });
+}
+
+void MainComponent::reopenAudioDevice()
+{
+    if (deviceReopenSuppressed || deviceManager.getCurrentAudioDevice() != nullptr)
+        return;
+
+    trail::write ("DEVICE  the output went away; asking for one again");
+    setStatus ("AUDIO OUTPUT LOST, RECONNECTING", true);
+
+    openAudioDevice ({});
+
+    if (! deviceOpen)
+        setStatus ("NO AUDIO OUTPUT: the device went away and none came back", true);
+}
+
+void MainComponent::describeCurrentDevice()
+{
+    auto* device = deviceManager.getCurrentAudioDevice();
+
+    if (device == nullptr)
+        return;
+
+    deviceOpen = true;
+    deviceFormat = juce::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz  "
+                 + juce::String (device->getCurrentBufferSizeSamples()) + " frames";
+    deviceDescription = device->getName() + "  " + deviceFormat;
+
+    trail::write ("DEVICE  now " + deviceDescription);
+}
+
+void MainComponent::proofLoseAudioDevice()
+{
+    // Exactly what unplugging the interface does: the device closes and nothing tells
+    // the app to look for another one. What it does next is the measurement.
+    trail::write ("PROOF  the output device is taken away");
+
+    deviceManager.removeAudioCallback (&sourcePlayer);
+    sourcePlayer.setSource (nullptr);
+    deviceManager.closeAudioDevice();
+    deviceOpen = false;
+
+    deviceManager.sendChangeMessage();
+}
+
+juce::String MainComponent::proofDeviceChangeState() const
+{
+    auto* device = deviceManager.getCurrentAudioDevice();
+    const bool hasDevice = device != nullptr;
+
+    return juce::String ("{\"deviceChange\": {\"hasDevice\": ") + (hasDevice ? "true" : "false")
+         + ", \"deviceOpen\": " + (deviceOpen ? "true" : "false")
+         + ", \"name\": \"" + (hasDevice ? device->getName() : juce::String()) + "\""
+         + ", \"status\": \"" + statusLabel.getText() + "\"}}";
 }
 
 void MainComponent::showNoDeviceInSelector()

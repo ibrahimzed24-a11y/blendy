@@ -43,9 +43,10 @@ What he does: presses SYNC on the deck he wants to bring in.
 Pass: both decks play at the same tempo, the number on screen is that tempo (not
 the file's), and the button shows that it is engaged.
 
-Measured today: **broken**. The proof asserts the engine's rate, which is not
-what he reads. The rate rule also ignores the other deck's rate, and the button
-never lights.
+Measured today: **fixed in 3e5c8dc, measurement rewritten.** The rate is
+`(other tempo x other rate) / own tempo`, the readout shows the tempo being
+played, and the button is a lit state that releases on the fader. The proof now
+reads the screen and the button, not only the engine.
 
 ## 4. Correct a drift with the jog ring, and have it hold
 
@@ -55,8 +56,10 @@ Pass: a turn bends the tempo while the hand is on it, the bend is proportional t
 how far and how fast he turns, the deck returns to the fader's rate when he lets
 go, and the two decks stay locked afterwards.
 
-Measured today: **unproven**, and the bend as built cannot pass: 0.4% per message
-with no accumulation, and any turn while the touch sensor is on scrubs instead.
+Measured today: **changed in 3e5c8dc, not yet measured.** The bend accumulates
+(0.25% per tick to 12%), releases 180 ms after the last message, and a turn while
+the deck plays always bends. Nothing yet measures the bend on screen or in sound;
+that is the next measurement to write.
 
 ## 5. Four hot cues, jumping between them
 
@@ -107,11 +110,13 @@ What he does: presses RECORD, plays, presses stop, finds the file, plays it.
 Pass: the file exists where the app says, its length matches what the button
 counted, its content is the mix he heard, and the app tells him where it is.
 
-Measured today: **partial**. The writer is measured in the harness (a real WAV
-with the right length and content) and through the button in the deck proof. What
-is not measured: that he can find the file. The app writes to `~/Music/Blendy`,
-never shows the path after eight seconds, and has no way to reveal it - and that
-folder is the same one his library may be scanning.
+Measured today: **partial**. The button is now measured as a control: it has to
+say it is recording and the file has to grow while the decks play. The file goes
+to its own `Recordings` folder, with a fallback folder the app always owns, the
+whole path on the status line, and SHOW opens the folder.
+
+Still unmeasured: a recording that is played back inside the app, and the fault
+he hit, which fails on his machine and not on a runner.
 
 ## 10. Export it
 
@@ -139,9 +144,10 @@ What he does: unplugs the controller while both decks play.
 Pass: the audio keeps playing, the app says the controller is gone, and when it
 is plugged back in it works without a restart.
 
-Measured today: **unproven**, and likely broken: there is no device-change
-handling at all. Nothing listens for the device list changing, and the app only
-opens a device from the selector.
+Measured today: **fixed and measured** in 3e5c8dc onwards. The app listens for the
+device list changing, describes the device it is on, and asks for a device again
+when the current one goes away. The proof closes the device the way an unplug
+does and reads what the app did about it.
 
 ## 13. It does not close while he is playing
 

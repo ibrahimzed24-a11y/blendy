@@ -60,6 +60,7 @@ private:
 class MainComponent final : public juce::Component,
                             public juce::DragAndDropContainer,
                             public juce::MidiInputCallback,
+                            public juce::ChangeListener,
                             private juce::Timer
 {
 public:
@@ -149,6 +150,11 @@ public:
         than doing nothing. Run once by the --nodeviceproof pass. */
     void runNoDeviceProof();
 
+    /** Takes the output away the way unplugging a controller does, so the app has to
+        find a device again on its own. */
+    void proofLoseAudioDevice();
+    juce::String proofDeviceChangeState() const;
+
     /** LOAD, pressed on the deck's own button. The macOS file dialog cannot be
         clicked from a headless run, so a run may stand in for the picker itself:
         the button, its handler and the load path are the app's own, and only the
@@ -159,6 +165,12 @@ public:
     /** Two loads into one deck, back to back: the second arrives while the first is
         still decoding, which is the case that used to delete a running thread and
         let the older track land on top of the newer one. */
+    /** The device list changed: a device that went away is asked for again, because
+        nothing else in the app ever would. */
+    void changeListenerCallback (juce::ChangeBroadcaster* source) override;
+    void reopenAudioDevice();
+    void describeCurrentDevice();
+
     /** Locks this deck to the tempo the other deck is playing. */
     void applySync (int deckIndex);
 
@@ -331,6 +343,8 @@ private:
 
     MixEngine engine;
     juce::AudioDeviceManager deviceManager;
+    bool deviceReopenPending = false;
+    bool deviceReopenSuppressed = false;   // the no-device proof simulates absent hardware
     juce::AudioSourcePlayer sourcePlayer;
     std::unique_ptr<MixEngineSource> engineSource;
     juce::AudioBuffer<float> cueBuffer;

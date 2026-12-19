@@ -35,6 +35,7 @@ struct LaunchOptions
     int deckCase = -1;   // one deck control on its own, in its own recording
     bool midiCheck = false;   // print the MIDI map and quit
     bool loadRace = false;    // two loads into one deck, the second during the first
+    bool deviceChangeProof = false;   // the output device is taken away mid-session
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -97,6 +98,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--loadrace")
         {
             options.loadRace = true;
+        }
+        else if (token == "--devicechange")
+        {
+            options.deviceChangeProof = true;
         }
         else if (token == "--liveproof" && i + 1 < tokens.size())
         {
@@ -272,7 +277,7 @@ public:
             || options.deckCase >= 0 || options.modeCase >= 0 || options.deviceProofSeconds > 0
             || options.loadTapSeconds > 0 || options.noDeviceProofSeconds > 0
             || options.cuePadProofSeconds > 0 || options.liveProofSeconds > 0
-            || options.jogProof || options.gridProofPhase > 0)
+            || options.jogProof || options.gridProofPhase > 0 || options.deviceChangeProof)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -294,6 +299,8 @@ public:
             else if (options.gridProofPhase > 0)
                 gridProof = std::make_unique<GridProofRunner> (*this, *captureComponent,
                                                                options.gridProofPhase == 1);
+            else if (options.deviceChangeProof)
+                deviceChangeProof = std::make_unique<DeviceChangeProofRunner> (*this, *captureComponent);
             else if (options.jogProof)
                 jogProofRunner = std::make_unique<JogProofRunner> (*this, *captureComponent);
             else if (options.liveProofSeconds > 0)
@@ -1458,6 +1465,45 @@ public:
         the line, the deck staying stopped, and the engine rendering nothing. The
         still is of that line.
     */
+    /** The output device is taken away mid-session: the app has to ask for one again. */
+    class DeviceChangeProofRunner final : private juce::Timer
+    {
+    public:
+        DeviceChangeProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse)
+            : owner (ownerToUse), component (componentToUse)
+        {
+            startTimer (700);
+        }
+
+        ~DeviceChangeProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            ++tick;
+
+            if (tick == 4)
+            {
+                component.proofLoseAudioDevice();
+                std::printf ("{\"deviceLost\": true}\n");
+                std::fflush (stdout);
+                return;
+            }
+
+            if (tick >= 10)
+            {
+                std::printf ("%s\n", component.proofDeviceChangeState().toRawUTF8());
+                std::fflush (stdout);
+                stopTimer();
+                owner.systemRequestedQuit();
+            }
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        int tick = 0;
+    };
+
     class NoDeviceProofRunner final : private juce::Timer
     {
     public:
@@ -1794,6 +1840,7 @@ private:
     std::unique_ptr<NoDeviceProofRunner> noDeviceProof;
     std::unique_ptr<CuePadProofRunner> cuePadProof;
     std::unique_ptr<LiveProofRunner> liveProof;
+    std::unique_ptr<DeviceChangeProofRunner> deviceChangeProof;
     std::unique_ptr<JogProofRunner> jogProofRunner;
     std::unique_ptr<GridProofRunner> gridProof;
     std::unique_ptr<CaptureRunner> capture;

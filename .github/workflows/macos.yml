@@ -585,6 +585,17 @@ jobs:
           cat loadrace.json
           python3 tools/loadrace_check.py loadrace.json | tee loadrace-check.out
 
+      - name: The output device is taken away mid-session
+        continue-on-error: true
+        run: |
+          # Unplugging the controller used to leave the app with no output and nothing
+          # that ever asked for one again. This closes the device the way an unplug
+          # does and reads what the app did about it.
+          rm -rf "$HOME/Music/Blendy"
+          "$APP/Contents/MacOS/Blendy" --devicechange > devicechange.out 2>&1 || true
+          tail -c 1500 devicechange.out
+          python3 tools/devicechange_check.py devicechange.out | tee devicechange-check.out
+
       - name: The trail names what the app did, before it can crash
         continue-on-error: true
         run: |
@@ -655,6 +666,9 @@ jobs:
           fi
           if [ ! -f keystrip.png ]; then
             echo "the key strip was not drawn"; failed=1
+          fi
+          if [ ! -f devicechange-check.out ] || grep -q '^FAIL' devicechange-check.out; then
+            echo "the app did not recover its output when the device went away"; failed=1
           fi
           exit $failed
 

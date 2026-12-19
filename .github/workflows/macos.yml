@@ -382,10 +382,18 @@ jobs:
           # are real house tracks under CC BY 3.0, recorded with their URLs and licences
           # in realmusic/LICENCES.md. The files are not committed.
           mkdir -p realmusic
-          curl -fsSL -o realmusic/keep-me.mp3 "https://www.free-stock-music.com/music/peyruis/mp3/peyruis-keep-me.mp3"
-          curl -fsSL -o realmusic/rooftop-club.mp3 "https://www.free-stock-music.com/music/le-gang/mp3/le-gang-the-rooftop-club.mp3"
+          # The site serves the file only to a request that came from the track's own
+          # page: without the referer it answers 200 with an HTML page, which decodes as
+          # nothing and looks exactly like a broken analyser. The hashes are the ones
+          # recorded in realmusic/LICENCES.md, so a changed file fails here rather than
+          # quietly changing the numbers.
+          curl -fsSL -H "Referer: https://www.free-stock-music.com/peyruis-keep-me.html" \
+            -o realmusic/keep-me.mp3 "https://www.free-stock-music.com/music/peyruis/mp3/peyruis-keep-me.mp3"
+          curl -fsSL -H "Referer: https://www.free-stock-music.com/le-gang-the-rooftop-club.html" \
+            -o realmusic/rooftop-club.mp3 "https://www.free-stock-music.com/music/le-gang/mp3/le-gang-the-rooftop-club.mp3"
           ls -l realmusic
-          shasum -a 256 realmusic/*.mp3
+          echo "51436b50c8c8ac3b6632b3af2f997c94eb3e85be1e73505440f0fac27ce0a893  realmusic/keep-me.mp3" | shasum -a 256 -c -
+          echo "e3129f2f4b2396fc6751018fa4f274d1419c10b0ad5c89a6ec193a048e227107  realmusic/rooftop-club.mp3" | shasum -a 256 -c -
           "$SELFTEST" realmusic/keep-me.mp3 realmusic/rooftop-club.mp3 > realmusic.out 2>&1 || true
           tail -c 4000 realmusic.out
           python3 tools/realmusic_check.py realmusic.out | tee realmusic-check.out

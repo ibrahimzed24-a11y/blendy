@@ -3044,6 +3044,8 @@ int main (int argc, char** argv)
           << "\"keyDetail\": \"" << info.keyDetailText() << "\", "
           << "\"trueKey\": \"" << truthKey << "\", "
           << "\"firstBeatSeconds\": " << juce::String (info.firstBeatSeconds, 4) << ", "
+          << "\"barPhaseBeats\": " << juce::String (info.barPhaseBeats) << ", "
+          << "\"sections\": " << juce::String (static_cast<int> (result.sections.size())) << ", "
           << "\"analysisSeconds\": " << juce::String (result.analysisSeconds, 3) << ", "
           << "\"durationSeconds\": " << juce::String (info.durationSeconds, 2) << "}";
         return s;

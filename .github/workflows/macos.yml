@@ -374,6 +374,22 @@ jobs:
           python3 tools/echorate_check.py echorate.out | tee echorate-check.out
           grep -q '^PASS' echorate-check.out
 
+      - name: Real music, two CC BY house tracks, analysed and mixed
+        continue-on-error: true
+        run: |
+          # The fixtures are generated with their first beat at zero and a kick on every
+          # beat, so they cannot tell us whether the analyser survives music. These two
+          # are real house tracks under CC BY 3.0, recorded with their URLs and licences
+          # in realmusic/LICENCES.md. The files are not committed.
+          mkdir -p realmusic
+          curl -fsSL -o realmusic/keep-me.mp3 "https://www.free-stock-music.com/music/peyruis/mp3/peyruis-keep-me.mp3"
+          curl -fsSL -o realmusic/rooftop-club.mp3 "https://www.free-stock-music.com/music/le-gang/mp3/le-gang-the-rooftop-club.mp3"
+          ls -l realmusic
+          shasum -a 256 realmusic/*.mp3
+          "$SELFTEST" realmusic/keep-me.mp3 realmusic/rooftop-club.mp3 > realmusic.out 2>&1 || true
+          tail -c 4000 realmusic.out
+          python3 tools/realmusic_check.py realmusic.out | tee realmusic-check.out
+
       - name: The handover starts the incoming deck on its own downbeat
         continue-on-error: true
         run: |
@@ -620,6 +636,8 @@ jobs:
             grid-check.out
             handover.out
             handover-check.out
+            realmusic.out
+            realmusic-check.out
             echorate.out
             echorate-check.out
             deckproof/*.json

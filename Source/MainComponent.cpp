@@ -3542,13 +3542,19 @@ void MainComponent::updateTransitionUi()
 
     // The strip along the bottom is read as often as the panel, and it was still
     // saying the transition was armed while it was running and while it rang out.
-    // One line per change of state, not per frame.
+    // One line per change of state, not per frame - and never while the queue is
+    // driving: the queue's own line names the handover, and overwriting it would
+    // take the one line that says which track is taking over.
     if (state != lastTransitionState)
     {
         const juce::String modeName = modeBox.getText().isNotEmpty() ? modeBox.getText()
                                                                     : juce::String ("FILTER WASH");
 
-        if (state == MixEngine::TransitionState::running)
+        if (autoMixRunning)
+        {
+            // The queue writes this line itself.
+        }
+        else if (state == MixEngine::TransitionState::running)
             setStatus ("TRANSITION RUNNING  " + modeName + "  "
                        + juce::String (engine.getTransitionBeats()) + " BEATS");
         else if (state == MixEngine::TransitionState::tailing)

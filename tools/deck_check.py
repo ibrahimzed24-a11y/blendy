@@ -200,7 +200,13 @@ def main():
                     failures.append(f"case 5: the loop is {span:.2f} s, not four beats "
                                     f"({period:.2f} s)")
 
-                held = [row["deckA"]["pos"] for row in rows[first_i + 1:]]
+                # Only while the loop is engaged: after the release the playhead is
+                # supposed to leave the window, and counting those rows as a failure
+                # is how the first version of this check failed a working loop.
+                released_at = next((i for i in range(first_i + 1, len(rows))
+                                    if rows[i]["deckAControls"]["loopEnd"]
+                                    - rows[i]["deckAControls"]["loopStart"] <= 0.2), len(rows))
+                held = [row["deckA"]["pos"] for row in rows[first_i + 1:released_at]]
                 outside = [p for p in held if not (start - 0.3 <= p <= end + 0.3)]
                 wraps = sum(1 for a, b in zip(held, held[1:]) if b < a - 0.3)
                 print(f"  measured: the playhead held inside {start:.2f}-{end:.2f} s "
@@ -210,9 +216,8 @@ def main():
                 if wraps < 1:
                     failures.append("case 5: the playhead never wrapped inside the loop")
 
-                released_at = next((i for i in range(first_i, len(rows))
-                                    if rows[i]["deckAControls"]["loopEnd"]
-                                    - rows[i]["deckAControls"]["loopStart"] <= 0.2), None)
+                if released_at >= len(rows):
+                    released_at = None
 
                 if released_at is None:
                     failures.append("case 5: the loop was never released")

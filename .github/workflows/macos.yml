@@ -398,6 +398,16 @@ jobs:
           tail -c 4000 realmusic.out
           python3 tools/realmusic_check.py realmusic.out | tee realmusic-check.out
 
+      - name: The bar the analyser reports, on a lead-in that is not a whole number of bars
+        continue-on-error: true
+        run: |
+          # Six beats of silence before the music, so an analyser that puts bar one on
+          # the silence comes out half a bar out rather than a hair out.
+          "$SELFTEST" --leadin > leadin.out 2>&1 || true
+          tail -c 2000 leadin.out
+          python3 tools/leadin_check.py leadin.out | tee leadin-check.out
+          grep -q '^PASS' leadin-check.out
+
       - name: The handover starts the incoming deck on its own downbeat
         continue-on-error: true
         run: |
@@ -646,6 +656,8 @@ jobs:
             handover-check.out
             realmusic.out
             realmusic-check.out
+            leadin.out
+            leadin-check.out
             echorate.out
             echorate-check.out
             deckproof/*.json

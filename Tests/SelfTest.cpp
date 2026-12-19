@@ -54,6 +54,7 @@ struct Options
     bool structure = false;
     bool handover = false;
     bool echoRate = false;
+    bool leadIn = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -98,6 +99,8 @@ Options parseOptions (int argc, char** argv)
             options.handover = true;
         else if (arg == "--echorate")
             options.echoRate = true;
+        else if (arg == "--leadin")
+            options.leadIn = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -302,6 +305,50 @@ int main (int argc, char** argv)
 
     const juce::File outDir = juce::File::getCurrentWorkingDirectory().getChildFile (options.outDir);
     outDir.createDirectory();
+
+    // ---- A lead-in that is not a whole number of bars -------------------------
+    //
+    // Real music starts with an intro, and the analyser's first beat is a grid line in
+    // that intro rather than the first kick. On the two real tracks that came out
+    // right by luck, because their lead-ins happened to be near a whole number of
+    // beats (4.07 and 16.0). A lead-in of six beats is not: if the analyser puts the
+    // grid on the silence and calls that bar one, every bar after it is a half bar out
+    // and the transition starts on the wrong bar of the music while every number in the
+    // app says it is fine. The bar a DJ would tap is the one that starts on the first
+    // kick, so that is what this measures.
+    if (options.leadIn)
+    {
+        constexpr double lRate = 48000.0;
+        constexpr double lBpm = 124.0;
+        constexpr double lBeats = 6.0;
+        const double beatSeconds = 60.0 / lBpm;
+        const double leadInSeconds = lBeats * beatSeconds;
+
+        auto material = makeSyntheticTrack (lBpm, 9, true, 16.0, lRate, leadInSeconds);
+        const auto analysis = TrackAnalyzer::analyse (material, lRate);
+
+        const double barOne = analysis.firstBeatSeconds + analysis.barPhaseBeats * beatSeconds;
+        const double gapBeats = (barOne - leadInSeconds) / beatSeconds;
+        const double barsOff = gapBeats / 4.0;
+        const double wholeBars = std::round (barsOff);
+        const double errorBeats = std::abs (barsOff - wholeBars) * 4.0;
+
+        const bool tempoFound = std::abs (analysis.bpm - lBpm) < 0.5;
+        const bool onTheBar = errorBeats <= 0.15;
+
+        std::printf ("{\"leadin\": {\"bpm\": %.2f, \"leadInBeats\": %.1f, \"leadInSeconds\": %.4f, "
+                     "\"firstBeatSeconds\": %.4f, \"barPhaseBeats\": %d, \"barOneSeconds\": %.4f, "
+                     "\"gapBeats\": %.3f, \"barsOff\": %.3f, \"errorBeats\": %.3f, "
+                     "\"tempoFound\": %s, \"onTheBar\": %s, \"passed\": %s}}\n",
+                     analysis.bpm, lBeats, leadInSeconds,
+                     analysis.firstBeatSeconds, analysis.barPhaseBeats, barOne,
+                     gapBeats, barsOff, errorBeats,
+                     tempoFound ? "true" : "false", onTheBar ? "true" : "false",
+                     (tempoFound && onTheBar) ? "true" : "false");
+        std::fflush (stdout);
+
+        return (tempoFound && onTheBar) ? 0 : 1;
+    }
 
     // ---- The echo's tempo follows the deck's rate -----------------------------
     //

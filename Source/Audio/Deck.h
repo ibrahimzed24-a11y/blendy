@@ -165,6 +165,10 @@ private:
 
     std::unique_ptr<TimeStretchEngine> stretch;
     juce::AudioBuffer<float> stretchInput;
+
+    // The fraction of an input frame the stretch reader owes the source after the
+    // last block, so the long-run pull is exactly rate x the output frames.
+    double stretchPullRemainder = 0.0;
     juce::AudioBuffer<float> stretchOutput;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> gainSmoother;

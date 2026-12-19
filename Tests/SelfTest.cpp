@@ -951,15 +951,13 @@ int main (int argc, char** argv)
             const double positionDrift = armPosition - testCase.armAtSeconds * testCase.rate;
 
             // The tolerance is 256 samples, 5.3 ms at 48 kHz and about 1% of a beat
-            // at this tempo, plus one per cent of the wait. A stretched deck's position
-            // advances by the frames the reader pulled, ceil(n x rate) + 2 per block,
-            // so its clock runs about 0.8% fast: the longer the wait for the downbeat,
-            // the earlier the start lands. The error is reported and positionDrift is
-            // printed beside it rather than hidden, and the timeout fallback is 48000
-            // samples late, so it cannot pass this. The clock itself is the next thing
-            // to fix: 0.8% fast is half a beat over a thirty second mix.
+            // at this tempo. It used to have to absorb the deck's own clock running
+            // 0.8% fast while stretched, which is half a beat over a thirty second
+            // mix; the reader now carries its fractional frame instead, so the clock
+            // is exact and the wait for a downbeat lands where it should. The drift is
+            // still printed beside the error, and the workflow gates it separately.
             const double waitSamples = expected - static_cast<double> (armSample);
-            const double tolerance = 256.0 + 0.01 * waitSamples;
+            const double tolerance = 256.0;
             const bool passed = started && targetIsDownbeat && std::abs (errorSamples) <= tolerance;
 
             allPassed = allPassed && passed;

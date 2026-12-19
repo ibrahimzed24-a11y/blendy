@@ -65,9 +65,19 @@ jobs:
       - name: Armed timing (target beat latched, rate 1.000 and tempo-matched)
         run: |
           # The test is the gate: every case must start within 128 samples of the
-          # beat it armed for, at rate 1.000 and at the two rates SYNC produces.
+          # downbeat it armed for, at rate 1.000 and at the two rates SYNC produces,
+          # and the deck's own clock must not drift while it is stretched.
           set -o pipefail
           "$SELFTEST" --armed | tee armed.json
+          python3 - <<'PYARMED'
+          import json
+          rows = [json.loads(line)['armed'] for line in open('armed.json') if line.startswith('{"armed":')]
+          assert rows, 'no armed case ran'
+          for row in rows:
+              assert row['targetIsDownbeat'], row
+              assert abs(row['positionDriftSeconds']) < 0.005, row
+          print(f'{len(rows)} armed cases, every start on its downbeat, clock drift under 5 ms')
+          PYARMED
 
       - name: Report the binary's architectures
         run: |

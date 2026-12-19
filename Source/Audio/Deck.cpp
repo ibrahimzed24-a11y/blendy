@@ -68,6 +68,8 @@ void Deck::reset() noexcept
     if (stretch != nullptr)
         stretch->reset();
 
+    stretchPullRemainder = 0.0;
+
     for (int band = 0; band < numEqBands; ++band)
         for (int ch = 0; ch < 2; ++ch)
             eqFilters[band][ch].reset();
@@ -95,6 +97,8 @@ void Deck::setTrack (std::shared_ptr<const LoadedTrack> newTrack)
 
     if (stretch != nullptr)
         stretch->reset();
+
+    stretchPullRemainder = 0.0;
 
     filter.reset();
 
@@ -359,8 +363,21 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
 
     if (needsStretch && ! isScrubbing)
     {
-        const int inputFrames = juce::jmin (stretchInput.getNumSamples(),
-                                           static_cast<int> (std::ceil (numSamples * playbackRate)) + 2);
+        // The reader has to supply the stretch with exactly rate x the output frames
+        // on average. Asking for ceil() + 2 every block supplies about 0.8% too much
+        // at 256-frame blocks, and the deck's read position then runs that much fast:
+        // half a beat over a thirty second mix, so two beat-matched tracks drift apart
+        // as the transition runs. The fraction is carried instead, which keeps the
+        // long-run rate exact and never undershoots by more than a frame.
+        stretchPullRemainder += numSamples * playbackRate;
+
+        const double wantedFrames = std::ceil (stretchPullRemainder);
+        const int inputFrames = juce::jmin (stretchInput.getNumSamples(), static_cast<int> (wantedFrames));
+
+        if (static_cast<double> (inputFrames) >= wantedFrames)
+            stretchPullRemainder -= static_cast<double> (inputFrames);
+        else
+            stretchPullRemainder = 0.0;   // clamped by the buffer: start again, do not run away
 
         stretch->setRate (playbackRate);
 

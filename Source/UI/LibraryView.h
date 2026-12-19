@@ -192,6 +192,10 @@ private:
     // The rail is drawn only when the panel is tall enough to hold it; at the
     // minimum height the playlists fall back to the chip strip in the header.
     juce::Rectangle<int> railBounds;
+
+    /** False when the panel is too narrow to hold the genre column and a readable
+        title. The rows and the header read this one flag, so they cannot disagree. */
+    bool showGenreColumn = true;
     int selectedCrate = -1;
     int targetCrate = -1;
     int renamingCrate = -1;

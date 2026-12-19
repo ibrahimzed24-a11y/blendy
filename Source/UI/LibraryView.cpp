@@ -22,6 +22,23 @@ constexpr int loadButtonWidth = 26;
 constexpr int controlHeight = metrics::libraryHeader - 2;   // the 22 px header control
 constexpr int crateButtonWidth = metrics::libraryCrateChip;
 
+// The columns that are always there, and the least important one, which goes when the
+// panel is too narrow to hold the title column at a readable width. Without this the
+// title was left with 22 px at the narrow design size while the rows kept drawing a
+// full title over the next column, and the header read "TI.".
+constexpr int titleMinWidth = 120;
+
+int fixedColumnsWidth (bool withGenre)
+{
+    return bpmWidth + keyWidth + durationWidth + labelWidth + artistWidth
+         + (withGenre ? genreWidth : 0) + loadButtonWidth * 3 + metrics::space1 + metrics::space2;
+}
+
+bool fitsWithGenre (int rowWidth, int leftInset)
+{
+    return rowWidth - leftInset - fixedColumnsWidth (true) >= titleMinWidth;
+}
+
 juce::String chipLabel (const juce::String& text)
 {
     return text.toUpperCase();
@@ -159,7 +176,9 @@ public:
         row.removeFromRight (loadButtonWidth * 3 + metrics::space1);
         row.removeFromRight (metrics::space2);
 
-        auto genreArea = row.removeFromRight (genreWidth);
+        const bool withGenre = owner.showGenreColumn;
+
+        auto genreArea = withGenre ? row.removeFromRight (genreWidth) : juce::Rectangle<int>();
         auto labelArea = row.removeFromRight (labelWidth);
         auto durationArea = row.removeFromRight (durationWidth);
         auto keyArea = row.removeFromRight (keyWidth);
@@ -196,7 +215,8 @@ public:
         g.setColour (rowSecondary);
         g.setFont (type::label());
         g.drawText (entry.artist, artistArea, juce::Justification::centredLeft, true);
-        g.drawText (entry.genre, genreArea, juce::Justification::centredLeft, true);
+        if (! genreArea.isEmpty())
+            g.drawText (entry.genre, genreArea, juce::Justification::centredLeft, true);
 
         g.setColour (rowTertiary);
         g.drawText (entry.label, labelArea, juce::Justification::centredLeft, true);
@@ -1206,6 +1226,7 @@ juce::String LibraryView::proofLayout() const
          + ", \"viewport\": " + rect (viewport)
          + ", \"rows\": " + juce::String (rows.size())
          + ", \"rowHeight\": " + juce::String (rowHeight)
+         + ", \"genreColumn\": " + (showGenreColumn ? "true" : "false")
          + ", \"rail\": [" + juce::String (railBounds.getX()) + ", " + juce::String (railBounds.getY())
          + ", " + juce::String (railBounds.getWidth()) + ", " + juce::String (railBounds.getHeight()) + "]" 
          + "}";
@@ -1324,6 +1345,11 @@ void LibraryView::resized()
             placeChip (*chip, chip->getButtonText());
     }
 
+    // One decision for the whole table, taken before either the header or the rows are
+    // laid out, from the width the rows will have.
+    showGenreColumn = fitsWithGenre (juce::jmax (0, bounds.getWidth() - viewport.getScrollBarThickness()),
+                                     numberWidth + thumbWidth + metrics::space2);
+
     // A real header row over the list, sitting on the same column edges the rows
     // use, so the panel reads as a table rather than a list with chips.
     {
@@ -1331,7 +1357,10 @@ void LibraryView::resized()
         headerLine.removeFromLeft (numberWidth + thumbWidth);
         headerLine.removeFromRight (loadButtonWidth * 3 + metrics::space1 + metrics::space2);
 
-        genreHeader.setBounds (headerLine.removeFromRight (genreWidth));
+        genreHeader.setVisible (showGenreColumn);
+
+        if (showGenreColumn)
+            genreHeader.setBounds (headerLine.removeFromRight (genreWidth));
         labelHeader.setBounds (headerLine.removeFromRight (labelWidth));
         timeHeader.setBounds (headerLine.removeFromRight (durationWidth));
         keyHeader.setBounds (headerLine.removeFromRight (keyWidth));

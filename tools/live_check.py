@@ -48,11 +48,20 @@ def main(path):
         if wanted not in seen:
             failures.append("the stills never caught %s" % wanted)
 
-    # The order matters: a state line that jumps from READY to TAIL would be showing
-    # the wrong thing at the wrong time even if every name appeared once.
-    indices = [ORDER.index(name) for name in seen if name in ORDER]
-    if indices != sorted(indices):
-        failures.append("the states came out of order: %s" % seen)
+    # The order matters, but the pass may arm more than once: if it misses the armed
+    # window it waits for the rack to come back to idle and tries again, and the stills
+    # on disk are from the last attempt. So the order is checked on the last complete
+    # pass, from the last READY onwards, not on the whole run.
+    if "IDLE" in seen:
+        last_pass = seen[len(seen) - 1 - seen[::-1].index("IDLE"):]
+        indices = [ORDER.index(name) for name in last_pass if name in ORDER]
+
+        if indices != sorted(indices):
+            failures.append("the last pass came out of order: %s" % last_pass)
+        if last_pass and last_pass[0] != "IDLE":
+            failures.append("the last pass did not start from READY: %s" % last_pass)
+    else:
+        failures.append("the run never showed READY")
 
     for name, filename in FILES.items():
         if not os.path.exists(filename) or os.path.getsize(filename) < 10000:

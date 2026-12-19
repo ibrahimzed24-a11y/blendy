@@ -35,6 +35,7 @@ endif()
 
 set(BLENDY_ENGINE_SOURCES
     Source/Analysis/TrackAnalyzer.cpp
+    Source/Diagnostics/TrailLog.cpp
     Source/Audio/Deck.cpp
     Source/Audio/DeckFilter.cpp
     Source/Audio/DeckEcho.cpp
@@ -88,7 +89,6 @@ if(BLENDY_BUILD_APP)
     target_sources(Blendy PRIVATE
         Source/Main.cpp
         Source/MainComponent.cpp
-        Source/Diagnostics/TrailLog.cpp
         Source/UI/BlendyLookAndFeel.cpp
         Source/UI/DeckView.cpp
         Source/UI/FxView.cpp
@@ -212,7 +212,6 @@ if(BLENDY_BUILD_APP)
     target_sources(blendy_library_proof PRIVATE
         Tests/LibraryProofMain.cpp
         Source/MainComponent.cpp
-        Source/Diagnostics/TrailLog.cpp
         Source/UI/BlendyLookAndFeel.cpp
         Source/UI/DeckView.cpp
         Source/UI/FxView.cpp

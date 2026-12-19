@@ -398,6 +398,23 @@ jobs:
           tail -c 4000 realmusic.out
           python3 tools/realmusic_check.py realmusic.out | tee realmusic-check.out
 
+      - name: Every key, its name against its Camelot code
+        continue-on-error: true
+        run: |
+          # A DJ reads the key off the wheel: the name and the number have to agree.
+          # The expected pairs are written out from the wheel in the test, not derived
+          # from the app's tables, so a wrong table cannot agree with itself.
+          "$SELFTEST" --keys > keys.out 2>&1 || true
+          cat keys.out
+          python3 - <<'PYKEYS'
+          import json
+          rows = [json.loads(line) for line in open('keys.out') if line.startswith('{"keys"')]
+          assert rows, 'the key check did not run'
+          summary = rows[-1]['keys']
+          assert summary['mismatches'] == 0, summary
+          print(f"{summary['pairs']} key pairs, name and Camelot code agree on every one")
+          PYKEYS
+
       - name: The bar the analyser reports, on a lead-in that is not a whole number of bars
         continue-on-error: true
         run: |
@@ -658,6 +675,7 @@ jobs:
             realmusic-check.out
             leadin.out
             leadin-check.out
+            keys.out
             echorate.out
             echorate-check.out
             deckproof/*.json

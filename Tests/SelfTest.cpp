@@ -55,6 +55,7 @@ struct Options
     bool handover = false;
     bool echoRate = false;
     bool leadIn = false;
+    bool keys = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -101,6 +102,8 @@ Options parseOptions (int argc, char** argv)
             options.echoRate = true;
         else if (arg == "--leadin")
             options.leadIn = true;
+        else if (arg == "--keys")
+            options.keys = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -305,6 +308,58 @@ int main (int argc, char** argv)
 
     const juce::File outDir = juce::File::getCurrentWorkingDirectory().getChildFile (options.outDir);
     outDir.createDirectory();
+
+    // ---- Every key, name against Camelot code ---------------------------------
+    //
+    // A DJ reads the key off the wheel, so the name and the number have to say the same
+    // thing. The canonical pairs are written out here from the wheel itself rather than
+    // derived from the app's tables, so a wrong table cannot agree with itself and pass.
+    if (options.keys)
+    {
+        // Camelot number by pitch class, major and minor, from the standard wheel.
+        static const int canonicalMajor[12] = { 8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1 };
+        static const int canonicalMinor[12] = { 5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10 };
+
+        // The name the wheel gives each pitch class, so a name that does not belong to
+        // its number is caught even when both come from the same table.
+        static const char* majorNames[12] = { "C", "C#", "D", "D#", "E", "F",
+                                              "F#", "G", "G#", "A", "A#", "B" };
+
+        int mismatches = 0;
+
+        for (int root = 0; root < 12; ++root)
+        {
+            for (int minor = 0; minor < 2; ++minor)
+            {
+                KeySignature key;
+                key.root = root;
+                key.isMinor = minor == 1;
+
+                const int expectedNumber = minor == 1 ? canonicalMinor[root] : canonicalMajor[root];
+                const juce::String expectedName = juce::String (majorNames[root]) + (minor == 1 ? " min" : " maj");
+                const juce::String expectedCamelot = juce::String (expectedNumber) + (minor == 1 ? "A" : "B");
+
+                const bool nameOk = key.name() == expectedName;
+                const bool camelotOk = key.camelot() == expectedCamelot;
+
+                if (! nameOk || ! camelotOk)
+                {
+                    ++mismatches;
+                    std::printf ("{\"keyMismatch\": {\"root\": %d, \"minor\": %s, \"name\": \"%s\", "
+                                 "\"expectedName\": \"%s\", \"camelot\": \"%s\", \"expectedCamelot\": \"%s\"}}\n",
+                                 root, minor == 1 ? "true" : "false",
+                                 key.name().toRawUTF8(), expectedName.toRawUTF8(),
+                                 key.camelot().toRawUTF8(), expectedCamelot.toRawUTF8());
+                }
+            }
+        }
+
+        std::printf ("{\"keys\": {\"pairs\": 24, \"mismatches\": %d, \"passed\": %s}}\n",
+                     mismatches, mismatches == 0 ? "true" : "false");
+        std::fflush (stdout);
+
+        return mismatches == 0 ? 0 : 1;
+    }
 
     // ---- A lead-in that is not a whole number of bars -------------------------
     //

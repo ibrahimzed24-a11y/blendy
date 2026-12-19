@@ -593,11 +593,46 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
     // blocks labelled by how loud they are relative to the rest of the track.
     const double beatSeconds = 60.0 / refinedBpm;
     const double durationSeconds = static_cast<double> (audio.getNumSamples()) / sampleRate;
-    const int numBeats = static_cast<int> (std::floor ((durationSeconds - result.firstBeatSeconds) / beatSeconds));
+    int numBeats = static_cast<int> (std::floor ((durationSeconds - result.firstBeatSeconds) / beatSeconds));
 
     if (numBeats >= 16)
     {
-        const auto features = beatFeatures (audio, sampleRate, result.firstBeatSeconds, beatSeconds, numBeats);
+        auto features = beatFeatures (audio, sampleRate, result.firstBeatSeconds, beatSeconds, numBeats);
+
+        // The grid belongs on the music, not on the silence in front of it. The anchor
+        // search walks back from the first strong onset a whole number of beats at a
+        // time, which on a track with a quiet or silent intro keeps going until it runs
+        // out of track: the first beat then sits in the intro and the bar lines come out
+        // a beat or a bar away from the music. A lead-in of six beats is one and a half
+        // bars, and the bars came out 0.975 of a beat from the first kick. So skip
+        // forward to the first beat that actually carries energy, and measure the phase
+        // from there.
+        {
+            std::vector<double> rms;
+
+            for (const auto& feature : features)
+                rms.push_back (feature.rms);
+
+            std::vector<double> sorted = rms;
+            std::sort (sorted.begin(), sorted.end());
+            const double median = sorted[sorted.size() / 2];
+
+            if (median > 0.0)
+            {
+                int skip = 0;
+
+                while (skip < static_cast<int> (features.size())
+                       && features[static_cast<size_t> (skip)].rms < 0.25 * median)
+                    ++skip;
+
+                if (skip > 0 && skip + 16 <= static_cast<int> (features.size()))
+                {
+                    result.firstBeatSeconds += skip * beatSeconds;
+                    numBeats = static_cast<int> (std::floor ((durationSeconds - result.firstBeatSeconds) / beatSeconds));
+                    features = beatFeatures (audio, sampleRate, result.firstBeatSeconds, beatSeconds, numBeats);
+                }
+            }
+        }
 
         double phaseScore[4] = { 0.0, 0.0, 0.0, 0.0 };
 

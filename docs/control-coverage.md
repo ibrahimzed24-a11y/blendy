@@ -42,6 +42,7 @@ Artifacts are the ones each CI run uploads: `blendy-proofs` for the check output
 | SPLIT | cue proof | `cue.out`: measured separation between the two outputs |
 | Crossfader | deck case 7 | `deck.out` case 7: A falls and B rises across the travel |
 | Echo tempo under tempo match | `selftest --echorate`: the master echo on a deck at rate 0.8, one hit and silence | `echorate-check.out`: the reported delay and the repeats in the recording both equal the deck's real beat period, not the file's |
+| Bar one on a lead-in | `selftest --leadin`: a track whose music starts after six beats of silence, analysed | `leadin-check.out`: tempo found, and bar one (first beat plus bar phase) a whole number of bars from the first kick within a tenth of a beat. Before the fix it came out 0.975 of a beat off on a six-beat lead-in, which is the same defect the two real tracks nearly escaped by luck |
 | Handover beat phase | `selftest --handover`: the rack's own start of the incoming deck, on a fixture whose first kick is 0.31 s in | `handover-check.out`: the analyser finds the lead-in, the rack starts, the two decks' beats agree within 6 ms, and the handover lands on a downbeat of the outgoing deck |
 | Transition state line | `--liveproof`, the transition button | `live-check.out`: READY, ARMED, RUNNING and TAIL in order, with the strip saying RUNNING and TAIL; four stills |
 

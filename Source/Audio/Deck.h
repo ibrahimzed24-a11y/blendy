@@ -98,6 +98,23 @@ public:
     double getBpm() const noexcept { return publishedBpm.load (std::memory_order_relaxed); }
     double getFirstBeatSeconds() const noexcept { return publishedFirstBeat.load (std::memory_order_relaxed); }
 
+    /** Which beat of the bar is the downbeat, 0-3. The analyser's answer, moved by
+        hand when it read the wrong one. */
+    int getBarPhaseBeats() const noexcept { return publishedBarPhase.load (std::memory_order_relaxed); }
+    void setBarPhaseBeats (int beats) noexcept
+    {
+        publishedBarPhase.store (juce::jlimit (0, 3, beats), std::memory_order_relaxed);
+    }
+
+    /** The time of the track's first downbeat: the first beat plus the bar phase. */
+    double getFirstDownbeatSeconds() const noexcept
+    {
+        const double bpm = getBpm();
+        if (bpm <= 0.0)
+            return getFirstBeatSeconds();
+        return getFirstBeatSeconds() + getBarPhaseBeats() * 60.0 / bpm;
+    }
+
     /** Moves the beat grid: the first beat the analyser found, plus whatever the hand
         has added. The loop, the waveform and the queue all read the grid from here. */
     void setFirstBeatSeconds (double seconds) noexcept
@@ -133,6 +150,7 @@ private:
     std::atomic<double> publishedPosition { 0.0 };
     std::atomic<double> publishedBpm { 0.0 };
     std::atomic<double> publishedFirstBeat { 0.0 };
+    std::atomic<int> publishedBarPhase { 0 };
     std::atomic<double> publishedDuration { 0.0 };
     std::atomic<double> seekRequest { -1.0 };
     std::atomic<double> nudgeRequest { 0.0 };

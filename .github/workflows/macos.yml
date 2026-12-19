@@ -354,6 +354,17 @@ jobs:
           python3 tools/grid_check.py grid-write.out grid-read.out | tee grid-check.out
           grep -q '^PASS' grid-check.out
 
+      - name: The handover starts the incoming deck on its own downbeat
+        continue-on-error: true
+        run: |
+          # The fixture's incoming track has a 0.31 s lead-in, so a deck started from
+          # the top of the file is a fraction of a beat out of phase with the outgoing
+          # one. A fixture that starts on the one cannot tell the two behaviours apart.
+          "$SELFTEST" --handover > handover.out 2>&1 || true
+          tail -c 2000 handover.out
+          python3 tools/handover_check.py handover.out | tee handover-check.out
+          grep -q '^PASS' handover-check.out
+
       - name: The jog wheel and the platter touch
         continue-on-error: true
         run: |
@@ -580,6 +591,8 @@ jobs:
             grid-write.out
             grid-read.out
             grid-check.out
+            handover.out
+            handover-check.out
             deckproof/*.json
             deckproof/*.wav
             modeproof/*.json

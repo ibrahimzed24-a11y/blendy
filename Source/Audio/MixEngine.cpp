@@ -327,12 +327,31 @@ void MixEngine::beginTransition (juce::int64 sampleIndex) noexcept
         if (incomingDeck.hasTrack())
         {
             // A deck that is about to run out cannot carry the handover, so it goes
-            // back to the start rather than fading into silence halfway through.
+            // back to its first downbeat rather than fading into silence halfway
+            // through.
             const double transitionSeconds = transitionSamples / sampleRate;
             const double remaining = incomingDeck.getDurationSeconds() - incomingDeck.getPositionSeconds();
 
-            if (! incomingDeck.isPlaying() || remaining < transitionSeconds + 0.25)
-                incomingDeck.seekSeconds (0.0);
+            // The rack only moves a deck it is starting itself: one sitting at the
+            // top of its file, one that is stopped, or one with too little left. A
+            // deck he has already cued somewhere is left exactly where his hand put
+            // it.
+            const bool parkedAtTop = incomingDeck.getPositionSeconds() < 0.5;
+
+            if (! incomingDeck.isPlaying() || remaining < transitionSeconds + 0.25 || parkedAtTop)
+            {
+                // The handover starts on a beat of the outgoing deck. A deck started
+                // from the top of the file puts its own first beat wherever its
+                // lead-in ends, so the two kicks sit apart for the whole fade and the
+                // mix is a beat out on any track that does not begin on the one.
+                // Starting it on its own downbeat puts its bar 1 on the handover.
+                double start = incomingDeck.getFirstDownbeatSeconds();
+
+                if (start <= 0.0 || start >= incomingDeck.getDurationSeconds() - 0.05)
+                    start = 0.0;
+
+                incomingDeck.seekSeconds (start);
+            }
 
             incomingDeck.setPlaying (true);
         }

@@ -41,6 +41,7 @@ Artifacts are the ones each CI run uploads: `blendy-proofs` for the check output
 | PHONES level | cue proof | `cue.out`: the cue bus moves, the master does not |
 | SPLIT | cue proof | `cue.out`: measured separation between the two outputs |
 | Crossfader | deck case 7 | `deck.out` case 7: A falls and B rises across the travel |
+| Handover beat phase | `selftest --handover`: the rack's own start of the incoming deck, on a fixture whose first kick is 0.31 s in | `handover-check.out`: the analyser finds the lead-in, the rack starts, and the two decks' beats agree within 6 ms at the block the transition starts on |
 | Transition state line | `--liveproof`, the transition button | `live-check.out`: READY, ARMED, RUNNING and TAIL in order, with the strip saying RUNNING and TAIL; four stills |
 
 ## Bottom panel
@@ -87,3 +88,7 @@ Artifacts are the ones each CI run uploads: `blendy-proofs` for the check output
   keeps rendering; it cannot switch between two interfaces on a runner with one.
 - How any of it sounds: every level in this document is measured from the app's own
   recording, and nobody has listened to it.
+- Tracks whose first beat is not at zero: every generated fixture starts its first
+  kick at 0.000 s, so a deck started from the top of its file is on the beat by
+  accident. `--handover` is the one proof built on a lead-in fixture, and it is the
+  reason the handover alignment is measured at all.

@@ -102,6 +102,7 @@ void Deck::setTrack (std::shared_ptr<const LoadedTrack> newTrack)
     {
         publishedBpm.store (newTrack->info.bpm);
         publishedFirstBeat.store (newTrack->info.firstBeatSeconds);
+        publishedBarPhase.store (juce::jlimit (0, 3, newTrack->info.barPhaseBeats));
         publishedDuration.store (newTrack->info.durationSeconds);
         publishedPosition.store (0.0);
     }
@@ -109,6 +110,7 @@ void Deck::setTrack (std::shared_ptr<const LoadedTrack> newTrack)
     {
         publishedBpm.store (0.0);
         publishedFirstBeat.store (0.0);
+        publishedBarPhase.store (0);
         publishedDuration.store (0.0);
         publishedPosition.store (0.0);
     }

@@ -52,6 +52,7 @@ struct Options
     bool tap = false;
     bool armed = false;
     bool structure = false;
+    bool handover = false;
 };
 
 Options parseOptions (int argc, char** argv)
@@ -92,6 +93,8 @@ Options parseOptions (int argc, char** argv)
             options.armed = true;
         else if (arg == "--structure")
             options.structure = true;
+        else if (arg == "--handover")
+            options.handover = true;
         else if (arg == "--out" && i + 1 < argc)
             options.outDir = juce::String (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
@@ -105,9 +108,11 @@ Options parseOptions (int argc, char** argv)
 
 /** A musically structured test track: kick, hats, bass and a triad pad. */
 juce::AudioBuffer<float> makeSyntheticTrack (double bpm, int rootPitchClass, bool minor,
-                                             double seconds, double sampleRate)
+                                             double seconds, double sampleRate,
+                                             double leadInSeconds = 0.0)
 {
     const int numSamples = static_cast<int> (seconds * sampleRate);
+    const int leadInSamples = static_cast<int> (leadInSeconds * sampleRate);
     juce::AudioBuffer<float> buffer (2, numSamples);
     buffer.clear();
 
@@ -125,7 +130,7 @@ juce::AudioBuffer<float> makeSyntheticTrack (double bpm, int rootPitchClass, boo
     for (int beat = 0; beat < beats; ++beat)
     {
         const double startTime = beat * beatSeconds;
-        const int startSample = static_cast<int> (startTime * sampleRate);
+        const int startSample = leadInSamples + static_cast<int> (startTime * sampleRate);
 
         // Kick on every beat.
         const int kickLength = static_cast<int> (0.16 * sampleRate);
@@ -294,6 +299,139 @@ int main (int argc, char** argv)
 
     const juce::File outDir = juce::File::getCurrentWorkingDirectory().getChildFile (options.outDir);
     outDir.createDirectory();
+
+    // ---- The handover: both decks in beat phase when the rack starts them -----
+    //
+    // The rack starts the incoming deck itself on an automated or a hand
+    // transition. Started from the top of the file, that deck's first kick lands
+    // wherever its lead-in ends, so the two kicks sit apart for the whole fade and
+    // the mix is a beat out on any track that does not begin on the one. The fixture
+    // here has a 0.31 s lead-in on the incoming side on purpose: a fixture that
+    // starts its first kick at zero cannot tell the two behaviours apart, which is
+    // why every other proof in this file is blind to it.
+    if (options.handover)
+    {
+        constexpr double hRate = 48000.0;
+        constexpr int hBlock = 256;
+        constexpr double hBpm = 124.0;
+        constexpr double leadIn = 0.31;
+        constexpr int hBeats = 8;
+
+        auto materialA = makeSyntheticTrack (hBpm, 9, true, 16.0, hRate, 0.0);
+        auto materialB = makeSyntheticTrack (hBpm, 0, false, 16.0, hRate, leadIn);
+
+        const auto analysisA = TrackAnalyzer::analyse (materialA, hRate);
+        const auto analysisB = TrackAnalyzer::analyse (materialB, hRate);
+
+        TrackInfo hInfoA;
+        hInfoA.title = "Lead-in A";
+        hInfoA.bpm = analysisA.bpm;
+        hInfoA.bpmConfidence = analysisA.bpmConfidence;
+        hInfoA.firstBeatSeconds = analysisA.firstBeatSeconds;
+        hInfoA.barPhaseBeats = analysisA.barPhaseBeats;
+        hInfoA.key = analysisA.key;
+        hInfoA.durationSeconds = materialA.getNumSamples() / hRate;
+        hInfoA.sampleRate = hRate;
+        hInfoA.numChannels = 2;
+
+        TrackInfo hInfoB = hInfoA;
+        hInfoB.title = "Lead-in B";
+        hInfoB.bpm = analysisB.bpm;
+        hInfoB.firstBeatSeconds = analysisB.firstBeatSeconds;
+        hInfoB.barPhaseBeats = analysisB.barPhaseBeats;
+
+        auto makeH = [] (juce::AudioBuffer<float>&& audio, const TrackInfo& info)
+        {
+            auto loaded = std::make_shared<Deck::LoadedTrack>();
+            loaded->audio = std::make_shared<juce::AudioBuffer<float>> (std::move (audio));
+            loaded->info = info;
+            loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+            loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+            return loaded;
+        };
+
+        MixEngine hEngine;
+        hEngine.prepare (hRate, hBlock);
+        hEngine.deck (0).setTrack (makeH (std::move (materialA), hInfoA));
+        hEngine.deck (1).setTrack (makeH (std::move (materialB), hInfoB));
+        hEngine.setTransitionBeats (hBeats);
+        hEngine.setRackMode (0);
+        hEngine.setCrossfader (0.0f);
+
+        // Deck A plays; deck B is loaded and stopped, which is the state a hand
+        // transition is normally pressed in.
+        hEngine.deck (0).setPlaying (true);
+        hEngine.deck (1).setPlaying (false);
+        hEngine.deck (1).seekSeconds (0.0);
+
+        juce::AudioBuffer<float> hMaster (2, hBlock);
+
+        for (int i = 0; i < 200; ++i)   // a second of the outgoing deck first
+        {
+            hMaster.clear();
+            hEngine.render (hMaster, hBlock);
+        }
+
+        hEngine.startTransitionFrom (0);
+
+        int blocksToStart = 0;
+        bool started = false;
+
+        for (int i = 0; i < 2000; ++i)
+        {
+            hMaster.clear();
+            hEngine.render (hMaster, hBlock);
+            ++blocksToStart;
+
+            if (hEngine.getTransitionState() == MixEngine::TransitionState::running)
+            {
+                started = true;
+                break;
+            }
+        }
+
+        const double posA = hEngine.deck (0).getPositionSeconds();
+        const double posB = hEngine.deck (1).getPositionSeconds();
+
+        const double beatA = hInfoA.bpm > 0.0 ? 60.0 / hInfoA.bpm : 0.5;
+        const double beatB = hInfoB.bpm > 0.0 ? 60.0 / hInfoB.bpm : 0.5;
+
+        const double gridA = hInfoA.firstBeatSeconds + hInfoA.barPhaseBeats * beatA;
+        const double gridB = hInfoB.firstBeatSeconds + hInfoB.barPhaseBeats * beatB;
+
+        // How far each deck is from its own grid, measured at the same block, so the
+        // one block of lag both sides share cancels out of the difference.
+        const double phaseA = posA - gridA;
+        const double phaseB = posB - gridB;
+
+        // The outgoing deck is a whole number of beats from its grid at the handover,
+        // and the incoming one starts on its own downbeat, so the two are in phase
+        // when their difference is a whole number of beats: the number that matters
+        // is the distance to the nearest beat, not to zero.
+        const double gapBeatsRaw = (phaseB - phaseA) / beatA;
+        const double gapBeats = gapBeatsRaw - std::round (gapBeatsRaw);
+        const double audibleGapSeconds = gapBeats * beatA;
+
+        const bool leadInFound = std::abs (hInfoB.firstBeatSeconds - leadIn) < 0.05;
+        const bool startedOnTime = started && blocksToStart > 0;
+        const bool inPhase = started && std::abs (audibleGapSeconds) <= 0.006;
+
+        std::printf ("{\"handover\": {\"bpm\": %.2f, \"leadIn\": %.3f, "
+                     "\"analysedFirstBeatB\": %.4f, \"barPhaseB\": %d, "
+                     "\"blocksToStart\": %d, \"outgoingPos\": %.4f, \"incomingPos\": %.4f, "
+                     "\"incomingDownbeat\": %.4f, \"phaseGapSeconds\": %.4f, "
+                     "\"phaseGapBeats\": %.4f, \"gapBeatsRaw\": %.4f, \"leadInFound\": %s, \"started\": %s, "
+                     "\"inPhase\": %s, \"passed\": %s}}\n",
+                     hInfoA.bpm, leadIn, hInfoB.firstBeatSeconds, hInfoB.barPhaseBeats,
+                     blocksToStart, posA, posB, gridB, audibleGapSeconds, gapBeats,
+                     gapBeatsRaw,
+                     leadInFound ? "true" : "false", startedOnTime ? "true" : "false",
+                     inPhase ? "true" : "false",
+                     (leadInFound && startedOnTime && inPhase) ? "true" : "false");
+        std::fflush (stdout);
+
+        return (leadInFound && startedOnTime && inPhase) ? 0 : 1;
+    }
 
     juce::AudioBuffer<float> trackA, trackB;
     double rateA = 0.0, rateB = 0.0;

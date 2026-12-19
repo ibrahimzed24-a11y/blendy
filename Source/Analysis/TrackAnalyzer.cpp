@@ -577,7 +577,38 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
                     if (static_cast<double> (frame) < anchorFrames - 0.5 * period)
                     {
                         const double steps = std::floor ((anchorFrames - static_cast<double> (frame)) / period + 0.5);
-                        anchorFrames = juce::jmax (0.0, anchorFrames - steps * period);
+                        const double candidate = anchorFrames - steps * period;
+
+                        // Never walk back into silence. A quiet or silent intro is not
+                        // music, and a grid that starts there puts bar one in the intro:
+                        // on a track whose music begins after six beats of silence the
+                        // bars came out 0.975 of a beat from the first kick, which is a
+                        // whole beat out, and on real music the same walk-back landed on
+                        // an intro note rather than the first kick. The step is only
+                        // taken while the beat at the destination still carries a real
+                        // share of the energy at the onset.
+                        const auto meanEnvelope = [&] (double centre)
+                        {
+                            const int from = juce::jmax (0, static_cast<int> (centre - 0.5 * period));
+                            const int to = juce::jmin (static_cast<int> (envelope.size()),
+                                                       static_cast<int> (centre + 0.5 * period));
+
+                            double sum = 0.0;
+                            int count = 0;
+
+                            for (int i = from; i < to; ++i)
+                            {
+                                sum += envelope[static_cast<size_t> (i)];
+                                ++count;
+                            }
+
+                            return count > 0 ? sum / count : 0.0;
+                        };
+
+                        const double here = meanEnvelope (anchorFrames);
+
+                        if (candidate <= 0.0 || meanEnvelope (candidate) >= 0.25 * here)
+                            anchorFrames = juce::jmax (0.0, candidate);
                     }
 
                     break;
@@ -598,41 +629,6 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
     if (numBeats >= 16)
     {
         auto features = beatFeatures (audio, sampleRate, result.firstBeatSeconds, beatSeconds, numBeats);
-
-        // The grid belongs on the music, not on the silence in front of it. The anchor
-        // search walks back from the first strong onset a whole number of beats at a
-        // time, which on a track with a quiet or silent intro keeps going until it runs
-        // out of track: the first beat then sits in the intro and the bar lines come out
-        // a beat or a bar away from the music. A lead-in of six beats is one and a half
-        // bars, and the bars came out 0.975 of a beat from the first kick. So skip
-        // forward to the first beat that actually carries energy, and measure the phase
-        // from there.
-        {
-            std::vector<double> rms;
-
-            for (const auto& feature : features)
-                rms.push_back (feature.rms);
-
-            std::vector<double> sorted = rms;
-            std::sort (sorted.begin(), sorted.end());
-            const double median = sorted[sorted.size() / 2];
-
-            if (median > 0.0)
-            {
-                int skip = 0;
-
-                while (skip < static_cast<int> (features.size())
-                       && features[static_cast<size_t> (skip)].rms < 0.25 * median)
-                    ++skip;
-
-                if (skip > 0 && skip + 16 <= static_cast<int> (features.size()))
-                {
-                    result.firstBeatSeconds += skip * beatSeconds;
-                    numBeats = static_cast<int> (std::floor ((durationSeconds - result.firstBeatSeconds) / beatSeconds));
-                    features = beatFeatures (audio, sampleRate, result.firstBeatSeconds, beatSeconds, numBeats);
-                }
-            }
-        }
 
         double phaseScore[4] = { 0.0, 0.0, 0.0, 0.0 };
 

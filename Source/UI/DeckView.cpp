@@ -1,5 +1,6 @@
 #include "UI/DeckView.h"
 
+#include "UI/KeyReadout.h"
 #include "UI/Tokens.h"
 
 #include <cmath>
@@ -55,10 +56,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     bpmLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (bpmLabel);
 
-    keyLabel.setText ("--", juce::dontSendNotification);
-    keyLabel.setFont (type::numericSm());
-    keyLabel.setColour (juce::Label::textColourId, colour::textSecondary);
-    keyLabel.setJustificationType (juce::Justification::centredRight);
+    keyLabel.setKey ("--", {});
     addAndMakeVisible (keyLabel);
 
     stateLabel.setFont (type::label());
@@ -444,6 +442,21 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
 
 DeckView::~DeckView() = default;
 
+void DeckView::KeyLabel::setKey (const juce::String& nameText, const juce::String& camelotText)
+{
+    if (name == nameText && code == camelotText)
+        return;
+
+    name = nameText;
+    code = camelotText;
+    repaint();
+}
+
+void DeckView::KeyLabel::paint (juce::Graphics& g)
+{
+    keyreadout::paint (g, getLocalBounds(), name, code, colour::textSecondary, colour::textTertiary);
+}
+
 void DeckView::applyBend (double amount)
 {
     if (deck == nullptr)
@@ -487,7 +500,8 @@ void DeckView::setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::v
     trackBpm = info.bpm;
     shownRate = 1.0;
     refreshTempoReadout();
-    keyLabel.setText (info.keyText(), juce::dontSendNotification);
+    keyLabel.setKey (info.key.isValid() ? info.key.name() : juce::String ("--"),
+                     info.key.isValid() ? info.key.camelot() : juce::String());
     stateLabel.setText ({}, juce::dontSendNotification);
     analysing = false;
 

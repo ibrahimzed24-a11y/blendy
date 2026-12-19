@@ -804,6 +804,13 @@ jobs:
             handover-check.out
             realmusic.out
             realmusic-check.out
+            keys.out
+            trail-check.out
+            loadrace-check.out
+            devicechange.out
+            devicechange-check.out
+            jogbend.out
+            jogbend-check.out
             leadin.out
             leadin-check.out
             keys.out

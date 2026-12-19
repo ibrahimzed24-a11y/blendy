@@ -226,7 +226,20 @@ private:
 
     juce::Label titleLabel;
     juce::Label bpmLabel;
-    juce::Label keyLabel;
+    /** The key, drawn rather than laid out as a string: the accidental is its own
+        larger run, because at eleven pixels a sharp reads as an F. */
+    class KeyLabel final : public juce::Component
+    {
+    public:
+        void setKey (const juce::String& nameText, const juce::String& camelotText);
+        void paint (juce::Graphics& g) override;
+
+    private:
+        juce::String name { "--" };
+        juce::String code;
+    };
+
+    KeyLabel keyLabel;
     juce::Label stateLabel;
 
     juce::Slider eqLow { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };

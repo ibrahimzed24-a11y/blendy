@@ -3,6 +3,7 @@
 #include "Diagnostics/TrailLog.h"
 #include "MainComponent.h"
 #include "UI/BlendyLookAndFeel.h"
+#include "UI/KeyReadout.h"
 #include "UI/Tokens.h"
 
 namespace blendy
@@ -244,10 +245,11 @@ public:
                             const int row = root * 2 + minor;
                             auto area = juce::Rectangle<int> (0, row * 22, getWidth(), 22).reduced (8, 0);
 
-                            g.setFont (tokens::type::numericSm());
-                            g.setColour (tokens::colour::textSecondary);
-                            g.drawText (key.name() + "  " + key.camelot(), area,
-                                        juce::Justification::centredLeft, false);
+                            // The deck's own painter, so the strip shows what the deck
+                            // draws rather than an approximation of it.
+                            keyreadout::paint (g, area.removeFromLeft (getWidth() / 2), key.name(),
+                                               key.camelot(), tokens::colour::textSecondary,
+                                               tokens::colour::textTertiary);
 
                             g.setColour (tokens::colour::textTertiary);
                             g.setFont (tokens::type::label());

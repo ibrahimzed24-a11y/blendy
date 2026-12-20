@@ -118,6 +118,10 @@ public:
     /** What the tempo readout says, which is the number a DJ compares across decks. */
     juce::String tempoReadoutText() const { return bpmLabel.getText(); }
     void setCueState (const std::array<double, Deck::numCuePoints>& cues);
+
+    /** What the eight cue pads actually show, as data rather than as pixels: each pad's
+        colour and whether it reads as set. A screenshot cannot be counted by eye. */
+    juce::String cuePadState() const;
     void setLoopState (bool active, int beats);
     void setMixOut (bool active, double seconds);
     void setFilterAmount (double amount);

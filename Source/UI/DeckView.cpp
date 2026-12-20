@@ -615,6 +615,25 @@ void DeckView::setFilterAmount (double amount)
     filterValue.setText (describeFilter (static_cast<float> (amount)), juce::dontSendNotification);
 }
 
+juce::String DeckView::cuePadState() const
+{
+    juce::String out;
+
+    for (int pad = 0; pad < Deck::numCuePoints; ++pad)
+    {
+        const auto& button = cuePads[static_cast<size_t> (pad)];
+
+        out << (pad > 0 ? ", " : "")
+            << "{\"pad\": " << (pad + 1)
+            << ", \"set\": " << (button.findColour (juce::TextButton::buttonColourId)
+                                       == juce::Colour (0xff2f6f7f) ? "true" : "false")
+            << ", \"colour\": \"" << button.findColour (juce::TextButton::buttonColourId).toDisplayString (true)
+            << "\", \"on\": " << (button.getToggleState() ? "true" : "false") << "}";
+    }
+
+    return "[" + out + "]";
+}
+
 void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& cues)
 {
     for (int pad = 0; pad < Deck::numCuePoints; ++pad)

@@ -1550,6 +1550,12 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         targetView.setPlayingState (false);
         targetView.setCueState (applyAutoCues (loaded->info));
 
+        // The pads as data, not as pixels: the screenshot can be checked against this
+        // instead of counted by eye.
+        std::printf ("{\"cuePadsShown\": {\"deck\": \"%s\", \"pads\": %s}}\n",
+                     index == 0 ? "A" : "B", targetView.cuePadState().toRawUTF8());
+        std::fflush (stdout);
+
         // The analyser's grid is kept per file, then the deck and the queue are put on
         // the grid the performer left that file on.
         storeAnalysedGrid (loaded->info.filePath, loaded->info.firstBeatSeconds, loaded->info.barPhaseBeats);

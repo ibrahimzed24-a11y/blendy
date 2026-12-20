@@ -2953,6 +2953,8 @@ juce::String MainComponent::soakReport()
          << ", \"limiterReductionDb\": " << juce::String (engine.getLimiterReductionDb(), 2)
          << ", \"queueTracks\": " << queue.getNumTracks()
          << ", \"waveformZoom\": " << juce::String (deckA->getWaveformZoom(), 1)
+         << ", \"cuePadsA\": \"" << deckA->cuePadState().replace ("\"", "\\\"") << "\""
+         << ", \"cuePadsB\": \"" << deckB->cuePadState().replace ("\"", "\\\"") << "\""
          << ", \"queueIndex\": " << queue.getCurrentIndex()
          << ", \"queueRunning\": " << (autoMixRunning ? "true" : "false")
          << ", \"crossfader\": " << juce::String (engine.getCrossfader(), 2)

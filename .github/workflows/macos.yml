@@ -169,7 +169,11 @@ jobs:
           ls -la "$HOME/Library/Blendy" 2>/dev/null || echo "no app data left"
           echo "music folder:"
           ls -la soak-music
-          "$APP/Contents/MacOS/Blendy" --soak 10 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee soak.json
+          # Long enough that a pad keeping its cue is a real stretch of time, not a
+          # single tick: the session runs the queue, the recorder and the decks for
+          # twenty minutes and the cue pads are read at the start and at the end.
+          "$APP/Contents/MacOS/Blendy" --soak 20 --library soak-music soak-music/synthetic-a.wav soak-music/synthetic-b.wav | tee soak.json
+          python3 tools/soak_cues_check.py soak.json | tee soak-cues-check.out
           python3 - <<'PYSOAK'
           import json, pathlib, shutil
           rows = [json.loads(line)['soak'] for line in open('soak.json') if line.startswith('{"soak":')]
@@ -791,6 +795,9 @@ jobs:
           if [ ! -f cuemarks-check.out ] || grep -q '^FAIL' cuemarks-check.out; then
             echo "the cue mark measurement failed"; failed=1
           fi
+          if [ ! -f soak-cues-check.out ] || grep -q '^FAIL' soak-cues-check.out; then
+            echo "the long session lost a cue or dropped audio"; failed=1
+          fi
           exit $failed
 
       - name: Package unsigned dmg
@@ -924,6 +931,8 @@ jobs:
             analysing-check.out
             cueshot.out
             cuemarks-check.out
+            soak.json
+            soak-cues-check.out
             makelong.out
             keys.out
             echorate.out

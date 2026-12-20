@@ -39,7 +39,8 @@ inline double tempoPrior (double bpm)
 
 struct OnsetEnvelope
 {
-    std::vector<float> values;   // one value per hop
+    std::vector<float> values;   // one value per hop, full-band flux
+    std::vector<float> low;      // one value per hop, flux below 150 Hz
     std::vector<float> chroma;   // 12 pitch classes, energy weighted
     int fftOrderUsed = fftOrder;
 };
@@ -90,9 +91,11 @@ OnsetEnvelope buildOnsetEnvelope (const juce::AudioBuffer<float>& audio, double 
 
     std::vector<float> fftBuffer (2 * fftSize, 0.0f);
     std::vector<float> previousMagnitude (fftSize / 2, 0.0f);
+    std::vector<float> previousLowMagnitude (fftSize / 2, 0.0f);
 
     const int numFrames = (numSamples - fftSize) / hopSize + 1;
     env.values.reserve (static_cast<size_t> (numFrames));
+    env.low.reserve (static_cast<size_t> (numFrames));
 
     const double binHz = sampleRate / static_cast<double> (fftSize);
 
@@ -118,6 +121,27 @@ OnsetEnvelope buildOnsetEnvelope (const juce::AudioBuffer<float>& audio, double 
         }
 
         env.values.push_back (flux);
+
+        // The low band's own flux. A kick is an attack down here and a cymbal or a vocal
+        // stab is not, which is the difference the full-band flux cannot see.
+        float lowFlux = 0.0f;
+
+        for (int bin = 1; bin < fftSize / 2; ++bin)
+        {
+            const float magnitude = fftBuffer[static_cast<size_t> (bin)];
+
+            if (static_cast<double> (bin) * binHz < 150.0)
+            {
+                const float diff = magnitude - previousLowMagnitude[static_cast<size_t> (bin)];
+
+                if (diff > 0.0f)
+                    lowFlux += diff;
+            }
+
+            previousLowMagnitude[static_cast<size_t> (bin)] = magnitude;
+        }
+
+        env.low.push_back (lowFlux);
     }
 
     // Chroma: every fourth hop, a 4096-point spectrum, peak-picked and mapped to
@@ -655,6 +679,52 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
             // music for the whole track.
             const double steps = std::floor ((static_cast<double> (firstOnset) - anchorFrames) / period + 0.5);
             anchorFrames += steps * period;
+        }
+    }
+
+    // The grid starts where the kick is playing. Sampling the low band on the grid the
+    // comb search already found, rather than hunting for a peak, is what makes this
+    // robust: it does not care about an onset at sample zero, and it does not care how
+    // loud the first kick is compared with the loudest one in the track. keep-me's intro
+    // figure sits on the first grid beats and its kick arrives three beats later; the
+    // fixture's kick is on every beat from the start, so neither moves on a guess.
+    if (env.low.size() > static_cast<size_t> (period * 2.0))
+    {
+        std::vector<float> atBeat;
+
+        for (int beat = 0; beat < 16; ++beat)
+        {
+            const double centre = anchorFrames + beat * period;
+
+            if (centre + 0.25 * period >= static_cast<double> (env.low.size()))
+                break;
+
+            float best = 0.0f;
+
+            for (double frame = centre - 0.25 * period; frame <= centre + 0.25 * period; frame += 1.0)
+            {
+                const int index = juce::jlimit (0, static_cast<int> (env.low.size()) - 1,
+                                                static_cast<int> (std::llround (frame)));
+                best = juce::jmax (best, env.low[static_cast<size_t> (index)]);
+            }
+
+            atBeat.push_back (best);
+        }
+
+        if (atBeat.size() >= 4)
+        {
+            auto sorted = atBeat;
+            std::sort (sorted.begin(), sorted.end());
+            const float median = sorted[sorted.size() / 2];
+
+            for (size_t beat = 0; beat < atBeat.size(); ++beat)
+            {
+                if (atBeat[beat] >= 0.5f * median)
+                {
+                    anchorFrames += static_cast<double> (beat) * period;
+                    break;
+                }
+            }
         }
     }
 

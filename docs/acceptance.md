@@ -195,10 +195,9 @@ has a 0.75 s lead-in, so a cue at zero would fail it.
 
 - synthetic 128 BPM, 0.75 s lead-in: 7 cues, 7 on a beat, worst grid offset
   0.000 ms, worst onset offset 2.1 ms.
-- keep-me.mp3, 124.01 BPM: 7 cues, 4 on a beat, worst onset offset 6.8 ms, and 3
-  cues over a stretch with no beat in it (onset ratio 0.58, 1.37, 1.13). The grid
-  is right; the music has no kick there. That is reported, not counted as a
-  failure, because a cue cannot land on a beat that is not playing.
+- keep-me.mp3, 124.01 BPM: 7 cues, 7 on a beat, none over a quiet stretch, worst
+  onset offset 6.8 ms, after the anchor was put on the first kick (1.9600 s instead
+  of 0.5085 s).
 - rooftop-club.mp3, 126.01 BPM: 7 cues, 7 on a beat, worst onset offset 7.9 ms.
 
 Cue 8 is the mix-out marker the queue follows, so the generated cues stop at cue

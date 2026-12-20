@@ -108,7 +108,20 @@ header reads "GF min" where the key is G sharp minor, because the sharp sign at
 11 px in the default monospaced face reads as an F. The strip render added in
 d11077a draws all twenty-four labels at that size so the glyph can be looked at.
 
-## keep-me's grid anchor is not on a kick (20 Dec)
+## keep-me's grid anchor is not on a kick (20 Dec) - FIXED 20 Dec
+
+Fixed by sampling the low band on the grid the comb search already found, instead of
+hunting for the first peak: for the first sixteen grid beats, take the low-band value
+at each beat, take their median, and start the grid at the first beat that reaches
+half of it. keep-me's first beat is now 1.9600 s, on its first kick, and all seven of
+its generated cues land on a beat with none over silence (it was 0.5085 s with 4 of 7
+on a beat). The two fixtures and rooftop-club do not move: 0.000 s, 2.8916 s lead-in,
+8.1150 s. Its section labels move with the anchor: the Intro label goes, because the
+grid now starts where the kick does, and the blocks re-phase. The Outro/Groove
+flip-flop across its back half is still there and is a separate fault in the labelling.
+
+What was tried before this and reverted is kept below, because each attempt is a
+measurement of what does not work.
 
 The hot-cue measurement puts every generated cue on the grid, and then asks the
 audio where the beats are. On keep-me the grid's own anchor is at 0.5085 s while

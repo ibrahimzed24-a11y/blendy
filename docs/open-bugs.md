@@ -119,3 +119,19 @@ onset; cues 4 and 5 sit over quiet stretches (ratio 1.37 and 1.13).
 The cues are right for the grid the deck plays to. The open question is the
 anchor, which is the same one the section labels depend on. Nothing here is fixed
 by moving the cues: a cue placed anywhere else would no longer be on the grid.
+
+Two attempts at the anchor, both measured and both reverted:
+
+1. The forward walk looked for a local peak clearing half the loudest onset, with
+   its half-beat neighbourhood carrying 35% of the track's median. keep-me did not
+   move (0.5085 s, unchanged), and rooftop-club moved from 8.1150 s to 9.0674 s,
+   two beats later, which changed its section labels without breaking its grid
+   (still 7 cues on a beat).
+2. The same, with a whole bar as the neighbourhood and 50% of the median. Same
+   result: keep-me unchanged, rooftop still two beats later.
+
+What that means: the onset at 0.5085 s in keep-me is genuinely strong in the
+full-band onset envelope, so a threshold on that envelope cannot tell it from the
+first kick. The next attempt has to look at what a kick is - energy below about
+150 Hz at the onset - rather than how loud the onset is overall. That is not in
+the build: the envelope carries one full-band value per frame and no band split.

@@ -4072,25 +4072,38 @@ juce::String MainComponent::proofMidiCuePad (int pad)
         return juce::String ("{\"cuePadMidi\": {\"pad\": ") + juce::String (pad + 1)
              + ", \"bound\": false, \"error\": \"the profile binds no pad to this cue\"}}";
 
-    const auto message = binding.isNote
-                             ? juce::MidiMessage::noteOn (binding.channel, binding.number, 1.0f)
-                             : juce::MidiMessage::controllerEvent (binding.channel, binding.number, 127);
+    // Two channels: the one the profile documents, and the one his unit reports. Each
+    // press starts with the playhead somewhere else, so a jump is a jump and not a
+    // playhead that never moved.
+    juce::String lines;
 
-    const auto bound = midiMapping.targetFor (message);
-    handleMidiOnMessageThread (message);
+    for (const int channel : { binding.channel, 7 })
+    {
+        proofPlacePlayhead (20.0);
 
-    const auto cues = cuesFor (track->info.filePath);
-    const double cue = cues[static_cast<size_t> (pad)];
-    const double position = engine.deck (0).getPositionSeconds();
+        const auto message = juce::MidiMessage::noteOn (channel, binding.number, 1.0f);
+        const auto bound = midiMapping.targetFor (message);
+        const double before = engine.deck (0).getPositionSeconds();
 
-    return juce::String ("{\"cuePadMidi\": {\"pad\": ") + juce::String (pad + 1)
-         + ", \"channel\": " + juce::String (binding.channel)
-         + ", \"note\": " + juce::String (binding.number)
-         + ", \"bound\": " + (bound.kind == MidiTargetKind::hotCue && bound.index == pad ? "true" : "false")
-         + ", \"cueSeconds\": " + juce::String (cue, 4)
-         + ", \"pos\": " + juce::String (position, 4)
-         + ", \"errorMs\": " + juce::String ((position - cue) * 1000.0, 2)
-         + ", \"status\": \"" + statusLabel.getText() + "\"}}";
+        handleMidiOnMessageThread (message);
+
+        const auto cues = cuesFor (track->info.filePath);
+        const double cue = cues[static_cast<size_t> (pad)];
+        const double position = engine.deck (0).getPositionSeconds();
+
+        lines << "{\"cuePadMidi\": {\"pad\": " << (pad + 1)
+              << ", \"channel\": " << channel
+              << ", \"note\": " << binding.number
+              << ", \"profileChannel\": " << (channel == binding.channel ? "true" : "false")
+              << ", \"bound\": " << (bound.kind == MidiTargetKind::hotCue && bound.index == pad ? "true" : "false")
+              << ", \"cueSeconds\": " << juce::String (cue, 4)
+              << ", \"from\": " << juce::String (before, 4)
+              << ", \"pos\": " << juce::String (position, 4)
+              << ", \"errorMs\": " << juce::String ((position - cue) * 1000.0, 2)
+              << ", \"status\": \"" << statusLabel.getText() << "\"}}\n";
+    }
+
+    return lines.trimEnd();
 }
 
 void MainComponent::proofJogTurn (int ticks)

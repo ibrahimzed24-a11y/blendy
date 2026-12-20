@@ -421,6 +421,26 @@ bool MidiMapping::hasTarget (const MidiTarget& target) const
     return false;
 }
 
+namespace
+{
+/** The pad sections of the DDJ-REV1 arrive on the profile's channels, 8 for deck A and
+    10 for deck B, and his unit sends deck A's pads one channel lower, on 7. That extra
+    channel is an accepted alias for the profile's, not a second profile: the note
+    numbers and the targets stay the profile's own, and nothing else about the map
+    changes. The exact channel is always tried first, so a map that binds 7 to something
+    else keeps that binding. */
+int aliasOfPadChannel (int channel)
+{
+    if (channel == 7)
+        return 8;
+
+    if (channel == 9)
+        return 10;
+
+    return channel;
+}
+} // namespace
+
 MidiBinding MidiMapping::bindingFor (const juce::MidiMessage& message) const
 {
     const bool isNote = message.isNoteOn() || message.isNoteOff();
@@ -434,6 +454,15 @@ MidiBinding MidiMapping::bindingFor (const juce::MidiMessage& message) const
     for (const auto& binding : bindings)
         if (binding.isNote == isNote && binding.channel == channel && binding.number == number)
             return binding;
+
+    // Nothing on that channel: try the pad channel the profile uses for it, so the
+    // pads answer on both.
+    const int alias = aliasOfPadChannel (channel);
+
+    if (alias != channel)
+        for (const auto& binding : bindings)
+            if (binding.isNote == isNote && binding.channel == alias && binding.number == number)
+                return binding;
 
     return {};
 }

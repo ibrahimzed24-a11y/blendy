@@ -450,13 +450,19 @@ int main (int argc, char** argv)
             if (! caseOk)
                 ++failed;
 
+            juce::String sectionText;
+
+            for (const auto& section : analysis.sections)
+                sectionText << (sectionText.isEmpty() ? "" : " | ") << section.name << " "
+                            << section.startBar << "+" << section.barCount;
+
             std::printf ("{\"autocueSummary\": {\"track\": \"%s\", \"bpm\": %.2f, \"firstBeat\": %.4f, "
                          "\"duration\": %.2f, \"cues\": %d, \"expectedCues\": %d, "
-                         "\"cuesOnBeat\": %d, \"cuesQuiet\": %d, "
+                         "\"cuesOnBeat\": %d, \"cuesQuiet\": %d, \"sections\": \"%s\", "
                          "\"worstGridOffsetMs\": %.3f, \"worstOnsetOffsetMs\": %.3f, \"passed\": %s}}\n",
                          c.label.toRawUTF8(), analysis.bpm, analysis.firstBeatSeconds, duration,
                          static_cast<int> (cues.size()), expectedCount, onBeat, quiet,
-                         worstGridMs, worstOnsetMs, caseOk ? "true" : "false");
+                         sectionText.toRawUTF8(), worstGridMs, worstOnsetMs, caseOk ? "true" : "false");
         }
 
         std::printf ("{\"autocueDone\": {\"cases\": %d, \"cues\": %d, \"failed\": %d, \"passed\": %s}}\n",

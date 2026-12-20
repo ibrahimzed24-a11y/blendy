@@ -76,10 +76,10 @@ Measured today: **partial**. The app's own cue buttons are measured through the
 real controls (the cue-pad proof passes), and the controller's pads are now
 measured too: the proof sends the note the DDJ-REV1 profile binds to each of the
 eight hot cues through the same handler a real message takes, and each one lands
-on its cue (eight pads, worst error in the run below 5 ms). What is still not
-measured is his unit: the profile puts the pads on channels 8 and 10, his build
-reports channel 7, and until a photograph of that status line arrives the app is
-proven to answer the profile, not proven to answer his controller.
+on its cue, on the profile's channel and on channel 7 (the alias his unit
+reports). What is still not measured is his hardware itself: the app is proven to
+answer both channels through its own MIDI entry point, not proven to answer the
+unit on his desk.
 
 ## 6. Loop
 

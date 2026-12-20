@@ -109,7 +109,9 @@ jobs:
       - name: Captures at both design sizes, with two tracks loaded
         run: |
           "$APP/Contents/MacOS/Blendy" --capture capture-1440x900.png --size 1440x900 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
-          "$APP/Contents/MacOS/Blendy" --capture capture-1180x800.png --size 1180x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav | tee capture-1180x800.out
+          # BLENDY_TRACE_CUES makes the deck print every cue array it is given, so a pad
+          # that loses its cue can be traced to the call that dropped it.
+          BLENDY_TRACE_CUES=1 "$APP/Contents/MacOS/Blendy" --capture capture-1180x800.png --size 1180x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav | tee capture-1180x800.out
           "$APP/Contents/MacOS/Blendy" --capture capture-library-1440x900.png --tab library --size 1440x900 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           # The two sizes the reference is compared at: a laptop window and a phone.
           "$APP/Contents/MacOS/Blendy" --capture capture-1280x800.png --size 1280x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav

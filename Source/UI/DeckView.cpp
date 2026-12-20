@@ -1,5 +1,7 @@
 #include "UI/DeckView.h"
 
+#include <cstdio>
+
 #include "UI/KeyReadout.h"
 #include "UI/Tokens.h"
 
@@ -593,6 +595,21 @@ void DeckView::refreshTempoReadout()
 
 void DeckView::setCueState (const std::array<double, Deck::numCuePoints>& cues)
 {
+    // A proof can ask for the whole sequence of cue arrays this deck was given, which is
+    // how a pad that quietly loses its cue gets found: the log shows the call that drops
+    // it rather than only the state at the end.
+    if (juce::SystemStats::getEnvironmentVariable ("BLENDY_TRACE_CUES", {}) == "1")
+    {
+        juce::String line;
+
+        for (size_t i = 0; i < cues.size(); ++i)
+            line << (i > 0 ? ", " : "") << juce::String (cues[i], 3);
+
+        std::printf ("{\"setCueState\": {\"deck\": \"%s\", \"cues\": [%s]}}\n",
+                     name.toRawUTF8(), line.toRawUTF8());
+        std::fflush (stdout);
+    }
+
     updateCueButtons (cues);
     detail.setCues (cues);
 }

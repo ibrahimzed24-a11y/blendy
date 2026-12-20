@@ -488,6 +488,23 @@ void MixEngineSource::renderInto (const juce::AudioSourceChannelInfo& info, int 
 // ---------------------------------------------------------------------------
 // Main component
 // ---------------------------------------------------------------------------
+namespace
+{
+/** Where the app keeps its files. A proof can point this somewhere of its own, which
+    is what stops two proofs running at the same time from writing each other's cue
+    store: the gate launches several in parallel and they were sharing one. */
+juce::File blendyDataDirectory()
+{
+    const auto override = juce::SystemStats::getEnvironmentVariable ("BLENDY_DATA_DIR", {});
+
+    if (override.isNotEmpty())
+        return juce::File (override);
+
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+               .getChildFile ("Blendy");
+}
+} // namespace
+
 MainComponent::MainComponent()
 {
     deckA = std::make_unique<DeckView> (0, "DECK A");
@@ -872,9 +889,7 @@ MainComponent::MainComponent()
     deckA->onLibraryDropped = [this] (int index) { loadFromLibrary (index, 0); };
     deckB->onLibraryDropped = [this] (int index) { loadFromLibrary (index, 1); };
 
-    cueFile = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                  .getChildFile ("Blendy")
-                  .getChildFile ("cues.json");
+    cueFile = blendyDataDirectory().getChildFile ("cues.json");
     cueFile.getParentDirectory().createDirectory();
     loadCueData();
 
@@ -4301,8 +4316,7 @@ void MainComponent::applyDisplaySettings()
 
 void MainComponent::loadDisplaySettings()
 {
-    const auto file = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                          .getChildFile ("Blendy").getChildFile ("display.json");
+    const auto file = blendyDataDirectory().getChildFile ("display.json");
 
     if (! file.existsAsFile())
         return;
@@ -4321,8 +4335,7 @@ void MainComponent::loadDisplaySettings()
 
 void MainComponent::saveDisplaySettings()
 {
-    const auto folder = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                            .getChildFile ("Blendy");
+    const auto folder = blendyDataDirectory();
     folder.createDirectory();
 
     auto* object = new juce::DynamicObject();

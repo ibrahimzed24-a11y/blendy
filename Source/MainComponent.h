@@ -211,9 +211,12 @@ public:
     juce::String proofCuePadState (int pad, bool afterRecall) const;
 
     /** The same pad, pressed on the controller: the note the DDJ-REV1 profile binds
-        to that hot cue, sent through the handler a real message takes. Prints the
-        binding it found, the cue it should land on, and where the playhead ended. */
-    juce::String proofMidiCuePad (int pad);
+        to that hot cue, sent through the handler a real message takes. Slot 0 is the
+        channel the profile documents, slot 1 the channel his unit reports. Press and
+        state are separate so the seek can settle in between. */
+    void proofMidiCuePress (int pad, int slot);
+    juce::String proofMidiCueState (int pad, int slot) const;
+    bool proofMidiCueBinding (int pad, int channel, int& note) const;
 
     /** Clears every stored cue for the track in deck A, so a proof that presses pads
         to set cues starts from empty pads instead of the generated ones. */
@@ -331,6 +334,10 @@ private:
     void storeCue (const juce::String& path, int pad, double seconds);
     void loadCueData();
     void saveCueData();
+
+    /** Set when the cue store has changed and has not been written yet: the write
+        happens on the timer, never inside a load. */
+    bool cueStoreDirty = false;
 
     juce::var cueStore;
     juce::File cueFile;

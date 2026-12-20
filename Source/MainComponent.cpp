@@ -1026,7 +1026,11 @@ std::array<double, Deck::numCuePoints> MainComponent::applyAutoCues (const Track
                 values.add (cues[static_cast<size_t> (i)]);
 
             object->setProperty (juce::Identifier (info.filePath), values);
-            saveCueData();
+
+            // Written by the timer, not here: this runs on the message thread the
+            // moment a load lands, and a file write there changed the timing of the
+            // two-loads proof enough that the deck ended up holding nothing.
+            cueStoreDirty = true;
         }
 
         trail::write ("CUES   " + juce::String (static_cast<int> (info.autoCueSeconds.size()))
@@ -4044,66 +4048,69 @@ void MainComponent::proofClearCues()
     deckA->setCueState (cuesFor (path));
 }
 
-juce::String MainComponent::proofMidiCuePad (int pad)
+bool MainComponent::proofMidiCueBinding (int pad, int, int& note) const
 {
+    for (const auto& candidate : rev1Profile())
+        if (candidate.target.kind == MidiTargetKind::hotCue && candidate.target.deck == 0
+            && candidate.target.index == pad)
+        {
+            note = candidate.number;
+            return true;
+        }
+
+    return false;
+}
+
+void MainComponent::proofMidiCuePress (int pad, int slot)
+{
+    int note = 0;
+
+    if (! proofMidiCueBinding (pad, slot, note))
+        return;
+
+    // Slot 0 is the channel the profile documents, slot 1 the one his unit reports.
+    const int channel = slot == 0 ? 8 : 7;
+
+    proofPlacePlayhead (20.0);
+
+    // The seek lands on the audio thread, so the note is sent on a later message: a
+    // note sent in the same turn reads the playhead before the seek and measures
+    // nothing.
+    juce::MessageManager::callAsync ([this, channel, note]
+    {
+        handleMidiOnMessageThread (juce::MidiMessage::noteOn (channel, note, 1.0f));
+    });
+}
+
+juce::String MainComponent::proofMidiCueState (int pad, int slot) const
+{
+    int note = 0;
+
+    if (! proofMidiCueBinding (pad, slot, note))
+        return juce::String ("{\"cuePadMidi\": {\"pad\": ") + juce::String (pad + 1)
+             + ", \"bound\": false, \"error\": \"the profile binds no pad to this cue\"}}";
+
     const auto track = engine.deck (0).getTrack();
 
     if (track == nullptr)
         return juce::String ("{\"cuePadMidi\": {\"pad\": ") + juce::String (pad + 1)
              + ", \"bound\": false, \"error\": \"no track in deck A\"}}";
 
-    // The note comes from the profile, not from a number written here: if the map
-    // moves, this proof moves with it.
-    MidiBinding binding;
-    bool found = false;
+    const int channel = slot == 0 ? 8 : 7;
+    const auto bound = midiMapping.targetFor (juce::MidiMessage::noteOn (channel, note, 1.0f));
+    const auto cues = cuesFor (track->info.filePath);
+    const double cue = cues[static_cast<size_t> (pad)];
+    const double position = engine.deck (0).getPositionSeconds();
 
-    for (const auto& candidate : rev1Profile())
-    {
-        if (candidate.target.kind == MidiTargetKind::hotCue && candidate.target.deck == 0
-            && candidate.target.index == pad)
-        {
-            binding = candidate;
-            found = true;
-            break;
-        }
-    }
-
-    if (! found)
-        return juce::String ("{\"cuePadMidi\": {\"pad\": ") + juce::String (pad + 1)
-             + ", \"bound\": false, \"error\": \"the profile binds no pad to this cue\"}}";
-
-    // Two channels: the one the profile documents, and the one his unit reports. Each
-    // press starts with the playhead somewhere else, so a jump is a jump and not a
-    // playhead that never moved.
-    juce::String lines;
-
-    for (const int channel : { binding.channel, 7 })
-    {
-        proofPlacePlayhead (20.0);
-
-        const auto message = juce::MidiMessage::noteOn (channel, binding.number, 1.0f);
-        const auto bound = midiMapping.targetFor (message);
-        const double before = engine.deck (0).getPositionSeconds();
-
-        handleMidiOnMessageThread (message);
-
-        const auto cues = cuesFor (track->info.filePath);
-        const double cue = cues[static_cast<size_t> (pad)];
-        const double position = engine.deck (0).getPositionSeconds();
-
-        lines << "{\"cuePadMidi\": {\"pad\": " << (pad + 1)
-              << ", \"channel\": " << channel
-              << ", \"note\": " << binding.number
-              << ", \"profileChannel\": " << (channel == binding.channel ? "true" : "false")
-              << ", \"bound\": " << (bound.kind == MidiTargetKind::hotCue && bound.index == pad ? "true" : "false")
-              << ", \"cueSeconds\": " << juce::String (cue, 4)
-              << ", \"from\": " << juce::String (before, 4)
-              << ", \"pos\": " << juce::String (position, 4)
-              << ", \"errorMs\": " << juce::String ((position - cue) * 1000.0, 2)
-              << ", \"status\": \"" << statusLabel.getText() << "\"}}\n";
-    }
-
-    return lines.trimEnd();
+    return juce::String ("{\"cuePadMidi\": {\"pad\": ") + juce::String (pad + 1)
+         + ", \"channel\": " + juce::String (channel)
+         + ", \"note\": " + juce::String (note)
+         + ", \"profileChannel\": " + (slot == 0 ? "true" : "false")
+         + ", \"bound\": " + (bound.kind == MidiTargetKind::hotCue && bound.index == pad ? "true" : "false")
+         + ", \"cueSeconds\": " + juce::String (cue, 4)
+         + ", \"pos\": " + juce::String (position, 4)
+         + ", \"errorMs\": " + juce::String ((position - cue) * 1000.0, 2)
+         + ", \"status\": \"" + statusLabel.getText() + "\"}}";
 }
 
 void MainComponent::proofJogTurn (int ticks)
@@ -4400,6 +4407,12 @@ void MainComponent::updateTransitionUi()
 
 void MainComponent::timerCallback()
 {
+    if (cueStoreDirty)
+    {
+        cueStoreDirty = false;
+        saveCueData();
+    }
+
     // A controller plugged in while the app is running has to be found, and the
     // device list is cheap enough to re-read a couple of times a second.
     if (++midiPollTicks >= 30)

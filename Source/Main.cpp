@@ -456,6 +456,12 @@ public:
             }
             else if (tick == 6)
             {
+                // The cue case sets a cue at six seconds. The analysis pass fills the pads
+                // when a track loads, and a press on a pad that already holds one jumps
+                // instead of setting one, so this case starts from empty pads.
+                if (caseIndex == 16)
+                    component.proofClearCues();
+
                 component.proofDeckStep (caseIndex);
                 std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", caseIndex, tick);
             }
@@ -1433,13 +1439,29 @@ public:
                 switch (phase)
                 {
                     case 0:
-                        component.proofPlacePlayhead (awayPosition);
+                        // The seek lands on the audio thread, so the note waits two ticks.
+                        component.proofMidiCuePress (pad, slot);
                         phase = 1;
-                        wait = 2;
+                        wait = 3;
                         break;
 
                     case 1:
-                        std::printf ("%s\n", component.proofMidiCuePad (pad).toRawUTF8());
+                        std::printf ("%s\n", component.proofMidiCueState (pad, slot).toRawUTF8());
+                        phase = 2;
+                        wait = 2;
+                        break;
+
+                    case 2:
+                        // Second pass: the same pad on the channel his unit reports.
+                        if (slot == 0)
+                        {
+                            slot = 1;
+                            phase = 0;
+                            wait = 2;
+                            break;
+                        }
+
+                        slot = 0;
 
                         if (++pad >= 8)
                             finish();
@@ -1520,6 +1542,7 @@ public:
         int phase = 0;
         int wait = 0;
         int pad = 0;
+        int slot = 0;
         bool midiPhase = false;
         bool ready = false;
     };

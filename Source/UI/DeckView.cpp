@@ -899,7 +899,7 @@ void DeckView::resized()
     const int transportHeight = compact ? 42 : 64;
     const int loopHeight = compact ? 22 : 32;
     const int cueHeight = compact ? 32 : 44;
-    const int eqHeight = compact ? 62 : 88;
+    const int eqHeight = compact ? 56 : 88;
     const int transportButton = compact ? 30 : 48;
     const int knobSize = compact ? 30 : 44;
 
@@ -918,7 +918,7 @@ void DeckView::resized()
     overview.setBounds (bounds.removeFromTop (overviewHeight));
     bounds.removeFromTop (metrics::space2);
 
-    auto mainRow = bounds.removeFromTop (juce::jmax (compact ? 84 : 110,
+    auto mainRow = bounds.removeFromTop (juce::jmax (compact ? 72 : 110,
                                                      bounds.getHeight() - transportHeight - loopHeight
                                                      - cueHeight - eqHeight - metrics::space3 * 3));
 
@@ -1037,20 +1037,31 @@ void DeckView::resized()
 
     meter.setBounds (meterArea.reduced (0, 8));
 
+    // The row is the last block on the deck, so at the smallest window it gets whatever
+    // height is left rather than the height it asked for. Sizing the knob from the cell
+    // it actually got is what stops the label, the knob and the value being drawn on top
+    // of each other: at 1180x800 the label sat across the knob and the pointer ran
+    // through the word.
+    const int labelHeight = juce::jlimit (9, 12, eqRow.getHeight() / 5);
+    const int valueHeight = juce::jlimit (10, 14, eqRow.getHeight() / 4);
+    const int knobRoom = juce::jmax (16, eqRow.getHeight() - labelHeight - valueHeight - 2);
+    const int knobHere = juce::jmin (knobSize, knobRoom);
+
     const int cellWidth = eqRow.getWidth() / 6;
-    auto placeKnob = [&eqRow, cellWidth, knobSize] (juce::Slider& slider, juce::Label& label, juce::Label& value)
+    auto placeKnob = [&eqRow, cellWidth, knobHere, labelHeight, valueHeight]
+                     (juce::Slider& slider, juce::Label& label, juce::Label& value)
     {
         auto cell = eqRow.removeFromLeft (cellWidth);
-        label.setBounds (cell.removeFromTop (12));
-        value.setBounds (cell.removeFromBottom (14));
-        slider.setBounds (cell.withSizeKeepingCentre (knobSize, knobSize));
+        label.setBounds (cell.removeFromTop (labelHeight));
+        value.setBounds (cell.removeFromBottom (valueHeight));
+        slider.setBounds (cell.withSizeKeepingCentre (knobHere, knobHere));
     };
 
     {
         auto cell = eqRow.removeFromLeft (cellWidth);
-        gainLabel.setBounds (cell.removeFromTop (12));
-        gainValue.setBounds (cell.removeFromBottom (14));
-        gainTrim.setBounds (cell.withSizeKeepingCentre (knobSize, knobSize));
+        gainLabel.setBounds (cell.removeFromTop (labelHeight));
+        gainValue.setBounds (cell.removeFromBottom (valueHeight));
+        gainTrim.setBounds (cell.withSizeKeepingCentre (knobHere, knobHere));
     }
 
     placeKnob (eqLow, eqLowLabel, eqLowValue);
@@ -1060,8 +1071,8 @@ void DeckView::resized()
     placeKnob (filterKnob, filterLabel, filterValue);
     placeKnob (fxKnob, fxLabel, fxValue);
 
-    levelLabel.setBounds (faderArea.removeFromTop (12));
-    levelValue.setBounds (faderArea.removeFromBottom (14));
+    levelLabel.setBounds (faderArea.removeFromTop (labelHeight));
+    levelValue.setBounds (faderArea.removeFromBottom (valueHeight));
     channelFader.setBounds (faderArea);
 }
 

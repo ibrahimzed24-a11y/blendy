@@ -2,6 +2,8 @@
 
 #include <juce_dsp/juce_dsp.h>
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <array>
 #include <cmath>
 #include <vector>
@@ -562,6 +564,24 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
     for (const auto value : envelope)
         envelopePeak = juce::jmax (envelopePeak, value);
 
+    /** The mean of the onset envelope between two frames, in frames. */
+    const auto meanEnvelopeBetween = [&] (double fromFrames, double toFrames)
+    {
+        const int from = juce::jmax (0, static_cast<int> (fromFrames));
+        const int to = juce::jmin (static_cast<int> (envelope.size()), static_cast<int> (toFrames));
+
+        double sum = 0.0;
+        int count = 0;
+
+        for (int i = from; i < to; ++i)
+        {
+            sum += envelope[static_cast<size_t> (i)];
+            ++count;
+        }
+
+        return count > 0 ? sum / count : 0.0;
+    };
+
     {
         if (envelopePeak > 0.0f)
         {
@@ -590,20 +610,7 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
                         // share of the energy at the onset.
                         const auto meanEnvelope = [&] (double centre)
                         {
-                            const int from = juce::jmax (0, static_cast<int> (centre - 0.5 * period));
-                            const int to = juce::jmin (static_cast<int> (envelope.size()),
-                                                       static_cast<int> (centre + 0.5 * period));
-
-                            double sum = 0.0;
-                            int count = 0;
-
-                            for (int i = from; i < to; ++i)
-                            {
-                                sum += envelope[static_cast<size_t> (i)];
-                                ++count;
-                            }
-
-                            return count > 0 ? sum / count : 0.0;
+                            return meanEnvelopeBetween (centre - 0.5 * period, centre + 0.5 * period);
                         };
 
                         const double here = meanEnvelope (anchorFrames);
@@ -639,8 +646,20 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
 
         if (firstOnset >= 0 && static_cast<double> (firstOnset) > anchorFrames + 0.5 * period)
         {
-            const double steps = std::floor ((static_cast<double> (firstOnset) - anchorFrames) / period + 0.5);
-            anchorFrames += steps * period;
+            // Only out of a silent lead-in. A track that starts with music carries
+            // energy from the first frame, and moving the anchor forward there would
+            // shift the bars onto the second beat of the intro: the section labels on a
+            // track with a real intro came out one block short when the move was made
+            // unconditionally.
+            const double before = meanEnvelopeBetween (anchorFrames, static_cast<double> (firstOnset));
+            const double after = meanEnvelopeBetween (static_cast<double> (firstOnset),
+                                                      static_cast<double> (firstOnset) + 2.0 * period);
+
+            if (after > 0.0 && before < 0.15 * after)
+            {
+                const double steps = std::floor ((static_cast<double> (firstOnset) - anchorFrames) / period + 0.5);
+                anchorFrames += steps * period;
+            }
         }
     }
 
@@ -684,6 +703,10 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
             if (highest <= 0.0 || highest < 1.08 * middle)
                 phase = 0;
         }
+
+        if (std::getenv ("BLENDY_PHASE_DEBUG") != nullptr)
+            std::fprintf (stderr, "phaseScores %.4f %.4f %.4f %.4f -> %d\n",
+                          phaseScore[0], phaseScore[1], phaseScore[2], phaseScore[3], phase);
 
         result.barPhaseBeats = phase;
 

@@ -2951,15 +2951,11 @@ void MainComponent::stageForCapture()
     if (durationB > 20.0)
         deckOne.seekSeconds (durationB * 0.22);
 
-    std::array<double, Deck::numCuePoints> cuesA;
-    cuesA.fill (-1.0);
-    if (durationA > 8.0)
-    {
-        cuesA[0] = durationA * 0.12;
-        cuesA[1] = durationA * 0.45;
-        cuesA[2] = durationA * 0.78;
-    }
-    deckA->setCueState (cuesA);
+    // The cues are left alone: the analysis pass put them on the track when it loaded,
+    // and the still has to show what the app really does. The staging used to paint its
+    // own three and two markers at fractions of the track, which is why the pictures
+    // showed three lit pads on one deck and two on the other while the app reported four
+    // on each.
 
     // The loop is placed from the position the deck was just sent to, not from
     // the position it publishes: the seek is applied on the next audio block.
@@ -2981,14 +2977,6 @@ void MainComponent::stageForCapture()
     engine.deck (1).setFilterAmount (0.35f);
     deckB->setFilterAmount (0.35);
 
-    std::array<double, Deck::numCuePoints> cuesB;
-    cuesB.fill (-1.0);
-    if (durationB > 8.0)
-    {
-        cuesB[0] = durationB * 0.22;
-        cuesB[1] = durationB * 0.60;
-    }
-    deckB->setCueState (cuesB);
 }
 
 juce::String MainComponent::captureState()

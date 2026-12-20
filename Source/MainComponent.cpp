@@ -156,12 +156,14 @@ class MainComponent::LoadJob final : public juce::Thread
 public:
     LoadJob (int deckIndex, juce::File fileToLoad,
              std::function<void (int, Deck::LoadedTrack*)> onReadyToUse,
-             std::function<void (int, const juce::String&)> onFailedToUse)
+             std::function<void (int, const juce::String&)> onFailedToUse,
+             std::function<void (float)> onProgressToUse = {})
         : juce::Thread ("blendy-load"),
           index (deckIndex),
           file (std::move (fileToLoad)),
           onReady (std::move (onReadyToUse)),
-          onFailed (std::move (onFailedToUse))
+          onFailed (std::move (onFailedToUse)),
+          onProgress (std::move (onProgressToUse))
     {
     }
 
@@ -226,7 +228,11 @@ public:
             return;
 
         const double sampleRate = reader->sampleRate;
-        const auto analysis = TrackAnalyzer::analyse (*loaded->audio, sampleRate);
+
+        // The deck shows the analyser's own frame count, so a long file moves instead of
+        // sitting at zero. The reporter was handed in by the component, which owns the
+        // deck and can post to the message thread.
+        const auto analysis = TrackAnalyzer::analyse (*loaded->audio, sampleRate, onProgress);
 
         TrackInfo info;
         info.title = file.getFileNameWithoutExtension();
@@ -361,6 +367,7 @@ private:
     juce::File file;
     std::function<void (int, Deck::LoadedTrack*)> onReady;
     std::function<void (int, const juce::String&)> onFailed;
+    std::function<void (float)> onProgress;
     std::shared_ptr<std::atomic<bool>> cancelled { std::make_shared<std::atomic<bool>> (false) };
 };
 
@@ -1651,17 +1658,30 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         setStatus (message, true);
     };
 
+    // The analyser's own frame count, posted to the message thread so the deck's state
+    // line moves instead of sitting at zero on a long file.
+    juce::Component::SafePointer<DeckView> safeView (&view);
+    auto onProgress = [safeView] (float fraction)
+    {
+        juce::MessageManager::callAsync ([safeView, fraction]
+        {
+            if (auto* target = safeView.getComponent())
+                target->setAnalysing (true, fraction, {});
+        });
+    };
+
     trail::write ("LOAD  deck " + juce::String (deckIndex == 0 ? "A" : "B") + "  " + file.getFullPathName());
 
     if (deckIndex == 0)
-        startLoadJob (loadJobA, 0, file, onReady, onFailed);
+        startLoadJob (loadJobA, 0, file, onReady, onFailed, onProgress);
     else
-        startLoadJob (loadJobB, 1, file, onReady, onFailed);
+        startLoadJob (loadJobB, 1, file, onReady, onFailed, onProgress);
 }
 
 void MainComponent::startLoadJob (std::unique_ptr<LoadJob>& slot, int deckIndex, const juce::File& file,
                                   const std::function<void (int, Deck::LoadedTrack*)>& onReady,
-                                  const std::function<void (int, const juce::String&)>& onFailed)
+                                  const std::function<void (int, const juce::String&)>& onFailed,
+                                  std::function<void (float)> onProgress)
 {
     // Finished jobs are dropped here, so the parking list only ever holds work
     // that is actually still running.
@@ -1687,7 +1707,7 @@ void MainComponent::startLoadJob (std::unique_ptr<LoadJob>& slot, int deckIndex,
         }
     }
 
-    slot = std::make_unique<LoadJob> (deckIndex, file, onReady, onFailed);
+    slot = std::make_unique<LoadJob> (deckIndex, file, onReady, onFailed, std::move (onProgress));
     slot->startThread();
 }
 

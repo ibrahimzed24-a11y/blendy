@@ -385,7 +385,8 @@ private:
 
     void startLoadJob (std::unique_ptr<LoadJob>& slot, int deckIndex, const juce::File& file,
                        const std::function<void (int, Deck::LoadedTrack*)>& onReady,
-                       const std::function<void (int, const juce::String&)>& onFailed);
+                       const std::function<void (int, const juce::String&)>& onFailed,
+                       std::function<void (float)> onProgress);
 
     MixEngine engine;
     juce::AudioDeviceManager deviceManager;

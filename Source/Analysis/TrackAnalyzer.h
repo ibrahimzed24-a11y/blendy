@@ -3,6 +3,8 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 #include <juce_core/juce_core.h>
 
+#include <functional>
+
 #include "Model/TrackInfo.h"
 
 namespace blendy
@@ -49,8 +51,14 @@ public:
         std::vector<Section> sections;
     };
 
-    /** Analyses a decoded track. Safe to call off the message thread. */
-    static Result analyse (const juce::AudioBuffer<float>& audio, double sampleRate);
+    /** Analyses a decoded track. Safe to call off the message thread.
+
+        onProgress is called with a fraction between 0 and 1 as the work goes, and once
+        with 1.0 at the end. It is called from the analysing thread, so a caller that
+        draws it has to hand it to the message thread itself. Without it the deck has no
+        number to show, which is why the state line falls back to plain ANALYSING. */
+    static Result analyse (const juce::AudioBuffer<float>& audio, double sampleRate,
+                           std::function<void (float)> onProgress = {});
 
     /** His rule, from the DJ app he ordered this rebuild of: the analysis pass
         generates the hot cues, the first on the first beat and then one every

@@ -399,7 +399,16 @@ int main (int argc, char** argv)
 
         for (auto& c : cases)
         {
-            const auto analysis = TrackAnalyzer::analyse (c.audio, c.rate);
+            // The progress callback is measured here as well: the deck's state line is
+            // drawn from it, so a callback that never fires is a line that never moves.
+            int progressSamples = 0;
+            float lastProgress = -1.0f;
+
+            const auto analysis = TrackAnalyzer::analyse (c.audio, c.rate, [&] (float fraction)
+            {
+                ++progressSamples;
+                lastProgress = fraction;
+            });
             const double duration = c.audio.getNumSamples() / c.rate;
             const auto cues = TrackAnalyzer::autoCuePoints (analysis, duration, maxAutoCues);
             const auto onset = TrackAnalyzer::cueOnsets (c.audio, c.rate, cues);
@@ -483,10 +492,12 @@ int main (int argc, char** argv)
 
             std::printf ("{\"autocueSummary\": {\"track\": \"%s\", \"bpm\": %.2f, \"firstBeat\": %.4f, "
                          "\"duration\": %.2f, \"cues\": %d, \"expectedCues\": %d, "
-                         "\"cuesOnBeat\": %d, \"cuesQuiet\": %d, \"sections\": \"%s\", "
+                         "\"cuesOnBeat\": %d, \"cuesQuiet\": %d, \"progressSamples\": %d, "
+                         "\"lastProgress\": %.2f, \"sections\": \"%s\", "
                          "\"worstGridOffsetMs\": %.3f, \"worstOnsetOffsetMs\": %.3f, \"passed\": %s}}\n",
                          c.label.toRawUTF8(), analysis.bpm, analysis.firstBeatSeconds, duration,
                          static_cast<int> (cues.size()), expectedCount, onBeat, quiet,
+                         progressSamples, lastProgress,
                          sectionText.toRawUTF8(), worstGridMs, worstOnsetMs, caseOk ? "true" : "false");
         }
 

@@ -10,7 +10,10 @@ it is analysing.
 """
 
 import json
+import re
 import sys
+
+PERCENT = re.compile(r"ANALYSING\s+(\d+)%")
 
 
 def main(path):
@@ -54,6 +57,30 @@ def main(path):
 
     if not any("ANALYSING" in (row.get("label") or "").upper() for row in busy):
         failures.append("the state line never said it was analysing")
+
+    # The analyser reports its frame count now, so the line has a real number to show.
+    # A line that sits at 0% is what he reads as broken, so the percentage has to move
+    # and has to get to the end.
+    percents = []
+
+    for row in busy:
+        match = PERCENT.search(row.get("label") or "")
+        if match:
+            percents.append(int(match.group(1)))
+
+    if percents:
+        print("the percentage went: %s" % ", ".join("%d%%" % value for value in percents))
+        if len(set(percents)) < 3:
+            failures.append("the percentage showed %d distinct value(s) %s; it is not moving"
+                            % (len(set(percents)), sorted(set(percents))))
+        if max(percents) < 90:
+            failures.append("the percentage only reached %d%% before the load finished"
+                            % max(percents))
+        if percents != sorted(percents):
+            failures.append("the percentage went backwards: %s" % percents)
+    else:
+        failures.append("the state line never showed a percentage, so the analyser's "
+                        "frame count is not reaching the deck")
 
     play = [press for press in presses if press.get("what") == "play"]
 

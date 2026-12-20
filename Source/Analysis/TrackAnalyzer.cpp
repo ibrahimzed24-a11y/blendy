@@ -45,7 +45,8 @@ struct OnsetEnvelope
     int fftOrderUsed = fftOrder;
 };
 
-OnsetEnvelope buildOnsetEnvelope (const juce::AudioBuffer<float>& audio, double sampleRate)
+OnsetEnvelope buildOnsetEnvelope (const juce::AudioBuffer<float>& audio, double sampleRate,
+                                  const std::function<void (double)>& report = {})
 {
     OnsetEnvelope env;
     env.chroma.assign (12, 0.0f);
@@ -142,6 +143,11 @@ OnsetEnvelope buildOnsetEnvelope (const juce::AudioBuffer<float>& audio, double 
         }
 
         env.low.push_back (lowFlux);
+
+        // The envelope is the bulk of the work, so it carries most of the bar. Reported
+        // as a fraction of this phase, which the caller maps onto the whole analysis.
+        if (report && (frame % 32) == 0)
+            report (static_cast<double> (frame) / static_cast<double> (juce::jmax (1, numFrames)));
     }
 
     // Chroma: every fourth hop, a 4096-point spectrum, peak-picked and mapped to
@@ -485,7 +491,8 @@ std::vector<BeatFeature> beatFeatures (const juce::AudioBuffer<float>& audio, do
 
 } // namespace
 
-TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& audio, double sampleRate)
+TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& audio, double sampleRate,
+                                               std::function<void (float)> onProgress)
 {
     const double started = juce::Time::getMillisecondCounterHiRes() / 1000.0;
 
@@ -494,13 +501,34 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
     if (audio.getNumChannels() <= 0 || audio.getNumSamples() < fftSize || sampleRate <= 0.0)
         return result;
 
-    auto env = buildOnsetEnvelope (audio, sampleRate);
+    // Reported by whole percent, so a caller drawing it is not woken for every frame.
+    int lastPercent = -1;
+    const auto report = [&onProgress, &lastPercent] (double fraction)
+    {
+        if (! onProgress)
+            return;
+
+        const int percent = juce::jlimit (0, 100, static_cast<int> (fraction * 100.0));
+
+        if (percent == lastPercent)
+            return;
+
+        lastPercent = percent;
+        onProgress (static_cast<float> (percent) / 100.0f);
+    };
+
+    auto env = buildOnsetEnvelope (audio, sampleRate, [&report] (double fraction)
+    {
+        report (fraction * 0.6);   // the envelope is the first sixty per cent
+    });
+    report (0.6);
     result.framesAnalysed = static_cast<int> (env.values.size());
 
     if (env.values.size() < 64)
         return result;
 
     result.key = detectKey (env.chroma);
+    report (0.65);
 
     auto envelope = env.values;
     highPassEnvelope (envelope);
@@ -746,7 +774,10 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
         const int beatsBefore = juce::jmax (0, static_cast<int> (std::floor (result.firstBeatSeconds / beatSeconds + 1.0e-6)));
         const int totalBeats = numBeats + beatsBefore;
 
+        report (0.75);
+
         auto features = beatFeatures (audio, sampleRate, result.firstBeatSeconds, beatSeconds, totalBeats, -beatsBefore);
+        report (0.9);
 
         double phaseScore[4] = { 0.0, 0.0, 0.0, 0.0 };
 
@@ -856,6 +887,8 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
     }
 
     result.analysisSeconds = juce::Time::getMillisecondCounterHiRes() / 1000.0 - started;
+
+    report (1.0);
 
     return result;
 }

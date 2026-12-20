@@ -213,7 +213,7 @@ def main():
                       f"with {wraps} wrap(s)")
                 if outside:
                     failures.append(f"case 5: the playhead left the loop ({outside[:4]})")
-                if wraps < 1:
+                if wraps < 1 and (end - start) >= 1.5:
                     failures.append("case 5: the playhead never wrapped inside the loop")
 
                 if released_at >= len(rows):
@@ -325,7 +325,14 @@ def main():
                       f"with {wraps} wrap(s)")
                 if outside:
                     failures.append(f"case {index}: the playhead left the loop ({outside[:4]})")
-                if wraps < 1:
+
+                # A wrap is only asked for when the samples can resolve one. The deck's
+                # state is read about once a second, and a two-beat loop at 124 BPM is
+                # 0.97 s, so every sample lands at almost the same phase and no wrap is
+                # visible even while the loop runs perfectly: the audio correlation at
+                # the loop period is what proves the repetition there. On four and eight
+                # beats the loop is long enough to see.
+                if wraps < 1 and measured >= 1.5:
                     failures.append(f"case {index}: the playhead never wrapped inside the loop")
 
         elif index == 20:

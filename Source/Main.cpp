@@ -1573,13 +1573,22 @@ public:
         {
             ++tick;
 
+            // The seek lands on the audio thread, so the pad is pressed on a later
+            // tick: a cue set in the same turn as the seek stores 0.00 s, which is a
+            // cue in the wrong place rather than a cue that did not survive.
             if (writing && tick == 8)
             {
-                component.proofSetCue (3, 6.0);   // pad 4, six seconds in
+                component.proofPlacePlayhead (6.0);
                 return;
             }
 
-            if (tick >= (writing ? 12 : 10))
+            if (writing && tick == 12)
+            {
+                component.proofPressCuePad (3);   // pad 4, six seconds in
+                return;
+            }
+
+            if (tick >= (writing ? 18 : 10))
             {
                 std::printf ("%s\n", component.proofRestartState (writing ? "write" : "read").toRawUTF8());
                 std::fflush (stdout);

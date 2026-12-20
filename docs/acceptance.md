@@ -139,8 +139,11 @@ tracks, and the grids he moved are where he left them.
 
 Measured today: **now measured in two processes.** The first launch imports the
 folder, loads a track and sets a cue on it; the second cannot import anything, so
-what it sees is what survived. It asserts the library came back without a rescan,
-the track came back on the deck, and the cue is where it was left.
+what it sees is what survived. First result: the library came back with its four
+entries and the track came back on the deck, both pass; the cue came back at 0.00 s
+because the proof pressed the pad in the same turn as the seek, before the seek had
+landed. That is the proof's mistake, not the app's, and it is fixed: the pad is
+pressed two ticks after the seek.
 
 ## 12. Controller connected, then unplugged mid-session
 

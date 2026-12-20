@@ -204,5 +204,16 @@ Cue 8 is the mix-out marker the queue follows, so the generated cues stop at cue
 7: seven per track, not eight. A cue he set by hand is never replaced; the
 generated one only fills an empty pad.
 
-What is not measured: that the pads look lit and the markers are visible on the
-waveform, until the capture from the run after this change is read.
+The pads and the waveform are measured too, and the way this was found is worth
+keeping: the capture showed three lit pads on deck A and two on deck B while the app
+reported four generated cues on each. The pads were right and the picture was staged:
+`stageForCapture` painted its own markers at fractions of the track after the load, so
+the still never showed the generated cues at all. The staging no longer touches the
+cues. In the capture from e527269 the pixel values in the pad row read four set and
+four unset on both decks (FF2F6F7F against FF1B3A44), and the cue markers are drawn on
+the waveform.
+
+What is still not measured: that a pad still holds its cue after a long session, and
+that the markers are in the right place on the waveform rather than merely present.
+The cue times are measured against the audio in `--autocue`; the marks are drawn from
+the same array.

@@ -240,6 +240,12 @@ public:
 
         info.key = analysis.key;
         info.durationSeconds = static_cast<double> (lengthSamples) / sampleRate;
+
+        // His rule: the analysis pass generates the hot cues, the first on the first
+        // beat and then one every sixteen beats. Cue 8 is the mix-out marker the
+        // queue follows, so the generated ones stop at cue 7.
+        info.autoCueSeconds = TrackAnalyzer::autoCuePoints (analysis, info.durationSeconds,
+                                                            Deck::numCuePoints - 1);
         info.sampleRate = sampleRate;
         info.numChannels = loaded->audio->getNumChannels();
         loaded->info = info;
@@ -989,6 +995,48 @@ void MainComponent::storeCue (const juce::String& path, int pad, double seconds)
     saveCueData();
 }
 
+std::array<double, Deck::numCuePoints> MainComponent::applyAutoCues (const TrackInfo& info)
+{
+    auto cues = cuesFor (info.filePath);
+    bool changed = false;
+
+    for (size_t pad = 0; pad < info.autoCueSeconds.size() && pad < cues.size(); ++pad)
+    {
+        // A cue he set by hand stays where he put it: the generated one only fills
+        // an empty pad.
+        if (cues[pad] >= 0.0)
+            continue;
+
+        const double seconds = info.autoCueSeconds[pad];
+
+        if (seconds >= 0.0)
+        {
+            cues[pad] = seconds;
+            changed = true;
+        }
+    }
+
+    if (changed)
+    {
+        if (auto* object = cueStore.getDynamicObject())
+        {
+            juce::Array<juce::var> values;
+
+            for (int i = 0; i < Deck::numCuePoints; ++i)
+                values.add (cues[static_cast<size_t> (i)]);
+
+            object->setProperty (juce::Identifier (info.filePath), values);
+            saveCueData();
+        }
+
+        trail::write ("CUES   " + juce::String (static_cast<int> (info.autoCueSeconds.size()))
+                      + " generated for " + info.title + ", first at "
+                      + juce::String (info.autoCueSeconds.empty() ? -1.0 : info.autoCueSeconds.front(), 4) + " s");
+    }
+
+    return cues;
+}
+
 void MainComponent::loadCueData()
 {
     cueStore = juce::var (new juce::DynamicObject());
@@ -1481,7 +1529,7 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
 
         targetView.setTrackInfo (loaded->info, peaksMin, peaksMax, bandLow, bandMid, bandHigh);
         targetView.setPlayingState (false);
-        targetView.setCueState (cuesFor (loaded->info.filePath));
+        targetView.setCueState (applyAutoCues (loaded->info));
 
         // The analyser's grid is kept per file, then the deck and the queue are put on
         // the grid the performer left that file on.
@@ -3947,6 +3995,12 @@ juce::String MainComponent::proofExportState() const
 
 void MainComponent::proofSetCue (int pad, double seconds)
 {
+    // The analysis pass fills the empty pads on load, so the pad is cleared first:
+    // a press on a pad that already holds a cue jumps instead of setting one.
+    if (auto track = engine.deck (0).getTrack())
+        if (cuesFor (track->info.filePath)[static_cast<size_t> (pad)] >= 0.0)
+            handleCue (0, pad, true);
+
     proofPlacePlayhead (seconds);
     deckA->clickCue (pad);
 }
@@ -3965,6 +4019,78 @@ juce::String MainComponent::proofRestartState (const juce::String& phase) const
          + ", \"analysed\": " + juce::String (libraryModel.countAnalysed())
          + ", \"track\": \"" + deckTrackName (0) + "\""
          + ", \"cues\": [" + values + "]}}";
+}
+
+void MainComponent::proofClearCues()
+{
+    const auto track = engine.deck (0).getTrack();
+
+    if (track == nullptr)
+        return;
+
+    const auto path = track->info.filePath;
+
+    if (auto* object = cueStore.getDynamicObject())
+    {
+        juce::Array<juce::var> values;
+
+        for (int i = 0; i < Deck::numCuePoints; ++i)
+            values.add (-1.0);
+
+        object->setProperty (juce::Identifier (path), values);
+        saveCueData();
+    }
+
+    deckA->setCueState (cuesFor (path));
+}
+
+juce::String MainComponent::proofMidiCuePad (int pad)
+{
+    const auto track = engine.deck (0).getTrack();
+
+    if (track == nullptr)
+        return juce::String ("{\"cuePadMidi\": {\"pad\": ") + juce::String (pad + 1)
+             + ", \"bound\": false, \"error\": \"no track in deck A\"}}";
+
+    // The note comes from the profile, not from a number written here: if the map
+    // moves, this proof moves with it.
+    MidiBinding binding;
+    bool found = false;
+
+    for (const auto& candidate : rev1Profile())
+    {
+        if (candidate.target.kind == MidiTargetKind::hotCue && candidate.target.deck == 0
+            && candidate.target.index == pad)
+        {
+            binding = candidate;
+            found = true;
+            break;
+        }
+    }
+
+    if (! found)
+        return juce::String ("{\"cuePadMidi\": {\"pad\": ") + juce::String (pad + 1)
+             + ", \"bound\": false, \"error\": \"the profile binds no pad to this cue\"}}";
+
+    const auto message = binding.isNote
+                             ? juce::MidiMessage::noteOn (binding.channel, binding.number, 1.0f)
+                             : juce::MidiMessage::controllerEvent (binding.channel, binding.number, 127);
+
+    const auto bound = midiMapping.targetFor (message);
+    handleMidiOnMessageThread (message);
+
+    const auto cues = cuesFor (track->info.filePath);
+    const double cue = cues[static_cast<size_t> (pad)];
+    const double position = engine.deck (0).getPositionSeconds();
+
+    return juce::String ("{\"cuePadMidi\": {\"pad\": ") + juce::String (pad + 1)
+         + ", \"channel\": " + juce::String (binding.channel)
+         + ", \"note\": " + juce::String (binding.number)
+         + ", \"bound\": " + (bound.kind == MidiTargetKind::hotCue && bound.index == pad ? "true" : "false")
+         + ", \"cueSeconds\": " + juce::String (cue, 4)
+         + ", \"pos\": " + juce::String (position, 4)
+         + ", \"errorMs\": " + juce::String ((position - cue) * 1000.0, 2)
+         + ", \"status\": \"" + statusLabel.getText() + "\"}}";
 }
 
 void MainComponent::proofJogTurn (int ticks)

@@ -1410,6 +1410,13 @@ public:
                 }
 
                 component.proofStopDeckA();
+
+                // The analysis pass fills the empty pads when a track loads. This proof
+                // presses pads to SET cues, and a press on a pad that already holds one
+                // jumps instead, so the pads are emptied first and the proof still tests
+                // what it says it tests.
+                component.proofClearCues();
+
                 ready = true;
                 wait = 2;
                 return;
@@ -1418,6 +1425,32 @@ public:
             if (wait > 0)
             {
                 --wait;
+                return;
+            }
+
+            if (midiPhase)
+            {
+                switch (phase)
+                {
+                    case 0:
+                        component.proofPlacePlayhead (awayPosition);
+                        phase = 1;
+                        wait = 2;
+                        break;
+
+                    case 1:
+                        std::printf ("%s\n", component.proofMidiCuePad (pad).toRawUTF8());
+
+                        if (++pad >= 8)
+                            finish();
+                        else
+                            phase = 0;
+                        break;
+
+                    default:
+                        break;
+                }
+
                 return;
             }
 
@@ -1454,9 +1487,18 @@ public:
                     std::printf ("%s\n", component.proofCuePadState (pad, true).toRawUTF8());
 
                     if (++pad >= 8)
-                        finish();
-                    else
+                    {
+                        // The same eight cues, now from the controller: the note the
+                        // DDJ-REV1 profile binds to each pad, through the handler a real
+                        // message takes.
+                        midiPhase = true;
+                        pad = 0;
                         phase = 0;
+                    }
+                    else
+                    {
+                        phase = 0;
+                    }
                     break;
 
                 default:
@@ -1478,6 +1520,7 @@ public:
         int phase = 0;
         int wait = 0;
         int pad = 0;
+        bool midiPhase = false;
         bool ready = false;
     };
 

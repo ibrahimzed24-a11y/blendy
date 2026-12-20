@@ -790,4 +790,104 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
     return result;
 }
 
+std::vector<double> TrackAnalyzer::autoCuePoints (const Result& result, double durationSeconds, int maxCues)
+{
+    std::vector<double> cues;
+
+    if (maxCues <= 0 || result.bpm <= 0.0 || result.firstBeatSeconds < 0.0 || durationSeconds <= 0.0)
+        return cues;
+
+    const double beatSeconds = 60.0 / result.bpm;
+
+    for (int i = 0; i < maxCues; ++i)
+    {
+        const double seconds = result.firstBeatSeconds
+                               + static_cast<double> (i * autoCueEveryBeats) * beatSeconds;
+
+        // A cue past the end of the track is a pad that jumps nowhere.
+        if (seconds >= durationSeconds - 1.0e-6)
+            break;
+
+        cues.push_back (seconds);
+    }
+
+    return cues;
+}
+
+std::vector<TrackAnalyzer::CueOnset> TrackAnalyzer::cueOnsets (const juce::AudioBuffer<float>& audio,
+                                                               double sampleRate,
+                                                               const std::vector<double>& cues)
+{
+    std::vector<CueOnset> measures (cues.size());
+
+    if (cues.empty() || sampleRate <= 0.0)
+        return measures;
+
+    const auto env = buildOnsetEnvelope (audio, sampleRate);
+    const int frames = static_cast<int> (env.values.size());
+
+    if (frames < 4)
+        return measures;
+
+    const double frameSeconds = static_cast<double> (hopSize) / sampleRate;
+    const int searchFrames = juce::jmax (2, static_cast<int> (0.25 / frameSeconds));
+    const int medianFrames = juce::jmax (searchFrames * 2, static_cast<int> (1.0 / frameSeconds));
+
+    for (size_t i = 0; i < cues.size(); ++i)
+    {
+        const int centre = juce::jlimit (0, frames - 1, static_cast<int> (std::llround (cues[i] / frameSeconds)));
+
+        // The nearest onset peak within a quarter of a second, not the loudest one:
+        // a clap on the off-beat is often louder than the kick, and picking the loudest
+        // would blame the cue for landing on the beat it was placed on.
+        int bestFrame = -1;
+        float bestValue = 0.0f;
+        double bestDistance = 1.0e9;
+
+        for (int frame = juce::jmax (1, centre - searchFrames);
+             frame <= juce::jmin (frames - 2, centre + searchFrames); ++frame)
+        {
+            const float value = env.values[static_cast<size_t> (frame)];
+
+            const bool isPeak = value >= env.values[static_cast<size_t> (frame - 1)]
+                                && value > env.values[static_cast<size_t> (frame + 1)];
+
+            if (! isPeak)
+                continue;
+
+            const double distance = std::abs (static_cast<double> (frame) * frameSeconds - cues[i]);
+
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                bestFrame = frame;
+                bestValue = value;
+            }
+        }
+
+        if (bestFrame < 0)
+            continue;
+
+        // The median onset around that point, so a loud chorus does not make a quiet
+        // verse look like a missed beat.
+        std::vector<float> around;
+
+        for (int frame = juce::jmax (0, centre - medianFrames);
+             frame <= juce::jmin (frames - 1, centre + medianFrames); ++frame)
+            around.push_back (env.values[static_cast<size_t> (frame)]);
+
+        if (around.empty())
+            continue;
+
+        std::nth_element (around.begin(), around.begin() + static_cast<long> (around.size() / 2), around.end());
+        const float median = around[around.size() / 2];
+
+        measures[i].nearestMs = (static_cast<double> (bestFrame) * frameSeconds - cues[i]) * 1000.0;
+        measures[i].ratio = median > 0.0f ? static_cast<double> (bestValue / median) : 0.0;
+        measures[i].found = true;
+    }
+
+    return measures;
+}
+
 } // namespace blendy

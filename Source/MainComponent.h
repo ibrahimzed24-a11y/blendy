@@ -210,6 +210,15 @@ public:
     void proofPressCuePad (int pad);
     juce::String proofCuePadState (int pad, bool afterRecall) const;
 
+    /** The same pad, pressed on the controller: the note the DDJ-REV1 profile binds
+        to that hot cue, sent through the handler a real message takes. Prints the
+        binding it found, the cue it should land on, and where the playhead ended. */
+    juce::String proofMidiCuePad (int pad);
+
+    /** Clears every stored cue for the track in deck A, so a proof that presses pads
+        to set cues starts from empty pads instead of the generated ones. */
+    void proofClearCues();
+
     /** A transition driven from the button, for the stills of IDLE, ARMED, RUNNING and
         TAIL and for the deck meters while the deck is actually playing. */
     void proofPressPlay (int deckIndex);
@@ -314,6 +323,11 @@ private:
     void handleLoop (int deckIndex, int beats);
     void handleLoopOff (int deckIndex);
     std::array<double, Deck::numCuePoints> cuesFor (const juce::String& path) const;
+
+    /** The cues for a freshly analysed track: the analysis pass has already put one
+        on the first beat and one every sixteen beats after it, and this fills the
+        pads that hold nothing. A cue he set by hand is his and is never replaced. */
+    std::array<double, Deck::numCuePoints> applyAutoCues (const TrackInfo& info);
     void storeCue (const juce::String& path, int pad, double seconds);
     void loadCueData();
     void saveCueData();

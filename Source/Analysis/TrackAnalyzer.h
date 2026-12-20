@@ -51,6 +51,38 @@ public:
 
     /** Analyses a decoded track. Safe to call off the message thread. */
     static Result analyse (const juce::AudioBuffer<float>& audio, double sampleRate);
+
+    /** His rule, from the DJ app he ordered this rebuild of: the analysis pass
+        generates the hot cues, the first on the first beat and then one every
+        sixteen beats. No manual step, no per-track input. */
+    static constexpr int autoCueEveryBeats = 16;
+
+    /** Cue times in seconds: the first on the first beat, then one every sixteen
+        beats, up to maxCues and never past the end of the track. Empty when the
+        analysis found no tempo, so a track with no beat gets no cues rather than
+        a cue at zero. */
+    static std::vector<double> autoCuePoints (const Result& result, double durationSeconds, int maxCues);
+
+    /** What the audio is doing at a cue, measured rather than assumed. */
+    struct CueOnset
+    {
+        /** Signed distance in milliseconds to the strongest onset peak within a
+            quarter of a second: negative when that peak comes before the cue. */
+        double nearestMs = 0.0;
+
+        /** That peak over the median onset around it. Around 1.0 means the music is
+            flat there and there is no beat to land on, which a real track does in a
+            breakdown; a cue cannot be blamed for a beat that is not playing. */
+        double ratio = 0.0;
+
+        bool found = false;
+    };
+
+    /** For each cue, the strongest onset near it and how far off it is. This is how
+        a cue is shown to sit on a beat independently of the arithmetic that placed
+        it, and how a cue over a quiet stretch is told apart from a cue that missed. */
+    static std::vector<CueOnset> cueOnsets (const juce::AudioBuffer<float>& audio, double sampleRate,
+                                            const std::vector<double>& cues);
 };
 
 } // namespace blendy

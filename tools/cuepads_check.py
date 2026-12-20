@@ -77,6 +77,42 @@ def main(path):
         print("pad %d: set at %.2f s, playhead moved to 21.00 s, pad took it back to %.2f s"
               % (pad, cue_at, landed))
 
+    # The same eight cues, pressed on the controller: the note the DDJ-REV1 profile
+    # binds to each pad, through the handler a real message takes.
+    midi_rows = {}
+
+    with open(path, "r", errors="replace") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line.startswith("{"):
+                continue
+            try:
+                parsed = json.loads(line)
+            except ValueError:
+                continue
+            state = parsed.get("cuePadMidi")
+            if state:
+                midi_rows[state.get("pad")] = state
+
+    if len(midi_rows) < 8:
+        failures.append("the controller pressed %d pads, not eight" % len(midi_rows))
+
+    for pad in range(1, 9):
+        state = midi_rows.get(pad)
+
+        if state is None:
+            failures.append("pad %d was never pressed on the controller" % pad)
+            continue
+        if not state.get("bound"):
+            failures.append("pad %d's note is not bound to that hot cue in the map" % pad)
+        if abs(state.get("errorMs", 999.0)) > 5.0:
+            failures.append("pad %d's note landed %.2f ms from its cue"
+                            % (pad, state.get("errorMs", 999.0)))
+
+        print("pad %d: controller CH %d NOTE %d -> cue %.2f s, playhead %.2f s, %.2f ms off"
+              % (pad, state.get("channel", -1), state.get("note", -1),
+                 state.get("cueSeconds", -1.0), state.get("pos", -1.0), state.get("errorMs", 0.0)))
+
     if len(set(positions)) != len(positions):
         failures.append("two pads set their cue at the same place: %s" % positions)
 
@@ -85,7 +121,7 @@ def main(path):
             print("FAIL %s" % failure)
         return 1
 
-    print("PASS all eight cue pads set a cue where the playhead was and jump back to it")
+    print("PASS all eight cue pads set a cue where the playhead was and jump back to it, and the controller's notes take the same eight cues")
     return 0
 
 

@@ -12,7 +12,7 @@ Status words, used strictly:
 - **unproven** - nothing decides it. It may work; nobody knows.
 - **broken** - a measurement or his own report says it fails.
 
-Last updated 20 Dec 08:37, against commit cebf9bc.
+Last updated 20 Dec 10:52, against the build after 663242b.
 
 ## 1. Two tracks from his library, analysed before he can touch them
 
@@ -73,8 +73,13 @@ Pass: a set cue stores the position it was set at, a press jumps there, a second
 press of the same pad restarts from it, and the pad lights.
 
 Measured today: **partial**. The app's own cue buttons are measured through the
-real controls (the cue-pad proof passes). The controller's pads are not: the map
-binds them to channels 8 and 10 and his build reports channel 7.
+real controls (the cue-pad proof passes), and the controller's pads are now
+measured too: the proof sends the note the DDJ-REV1 profile binds to each of the
+eight hot cues through the same handler a real message takes, and each one lands
+on its cue (eight pads, worst error in the run below 5 ms). What is still not
+measured is his unit: the profile puts the pads on channels 8 and 10, his build
+reports channel 7, and until a photograph of that status line arrives the app is
+proven to answer the profile, not proven to answer his controller.
 
 ## 6. Loop
 
@@ -173,3 +178,32 @@ Measured today: **partial**. The two use-after-free bugs found on 20 Dec are
 fixed and guarded by the two-loads measurement; the trail is written and checked
 by a real run. A long session under the controller is not measured, and neither
 is a crash report, because the build he has carries no symbols.
+
+## 14. Every track arrives with its hot cues
+
+What he does: loads a track. Nothing else.
+
+Pass: the analysis pass generates the cues with no manual step, the first on the
+first beat and then one every sixteen beats, and each one lands on that track's
+own grid.
+
+Measured today: **measured**, on a synthetic track and on two real ones. `--autocue`
+analyses the audio, generates the cues and measures every one twice: against the
+grid the deck plays to, and against the onset peaks in the audio, so a cue that is
+arithmetically right but sitting between two beats is caught. The synthetic case
+has a 0.75 s lead-in, so a cue at zero would fail it.
+
+- synthetic 128 BPM, 0.75 s lead-in: 7 cues, 7 on a beat, worst grid offset
+  0.000 ms, worst onset offset 2.1 ms.
+- keep-me.mp3, 124.01 BPM: 7 cues, 4 on a beat, worst onset offset 6.8 ms, and 3
+  cues over a stretch with no beat in it (onset ratio 0.58, 1.37, 1.13). The grid
+  is right; the music has no kick there. That is reported, not counted as a
+  failure, because a cue cannot land on a beat that is not playing.
+- rooftop-club.mp3, 126.01 BPM: 7 cues, 7 on a beat, worst onset offset 7.9 ms.
+
+Cue 8 is the mix-out marker the queue follows, so the generated cues stop at cue
+7: seven per track, not eight. A cue he set by hand is never replaced; the
+generated one only fills an empty pad.
+
+What is not measured: that the pads look lit and the markers are visible on the
+waveform, until the capture from the run after this change is read.

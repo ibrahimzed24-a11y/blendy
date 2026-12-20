@@ -450,6 +450,19 @@ jobs:
           tail -c 4000 realmusic.out
           python3 tools/realmusic_check.py realmusic.out | tee realmusic-check.out
 
+      - name: The hot cues the analysis pass generates, on each track's own grid
+        continue-on-error: true
+        run: |
+          # His rule: every track that comes in gets its cues generated with no manual
+          # step, the first on the first beat and then one every sixteen beats. Each cue
+          # is measured against the track's grid and against the onset peaks in the
+          # audio, so a cue that is arithmetically right but sitting between two beats
+          # is caught. The synthetic case has a 0.75 s lead-in, so a cue at zero fails.
+          "$SELFTEST" --autocue realmusic/keep-me.mp3 realmusic/rooftop-club.mp3 > autocue.out 2>&1 || true
+          cat autocue.out
+          python3 tools/autocue_check.py autocue.out | tee autocue-check.out
+          grep -q '^PASS' autocue-check.out
+
       - name: Every key, its name against its Camelot code
         continue-on-error: true
         run: |
@@ -742,6 +755,9 @@ jobs:
           if [ ! -f keys.out ] || ! grep -q '"mismatches": 0' keys.out; then
             echo "a key's name did not agree with its Camelot code"; failed=1
           fi
+          if [ ! -f autocue-check.out ] || grep -q '^FAIL' autocue-check.out; then
+            echo "the generated hot cue measurement failed"; failed=1
+          fi
           exit $failed
 
       - name: Package unsigned dmg
@@ -869,6 +885,8 @@ jobs:
             restart-check.out
             leadin.out
             leadin-check.out
+            autocue.out
+            autocue-check.out
             keys.out
             echorate.out
             echorate-check.out

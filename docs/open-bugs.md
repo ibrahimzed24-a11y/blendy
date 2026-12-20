@@ -107,3 +107,15 @@ Not started. The key label is the one piece of it already in flight: the deck
 header reads "GF min" where the key is G sharp minor, because the sharp sign at
 11 px in the default monospaced face reads as an F. The strip render added in
 d11077a draws all twenty-four labels at that size so the glyph can be looked at.
+
+## keep-me's grid anchor is not on a kick (20 Dec)
+
+The hot-cue measurement puts every generated cue on the grid, and then asks the
+audio where the beats are. On keep-me the grid's own anchor is at 0.5085 s while
+the first strong kick is around 1.97 s, so cue 1 sits over a flat intro (onset
+ratio 0.58) rather than on a beat. Cues 2, 3, 6 and 7 land within 7 ms of an
+onset; cues 4 and 5 sit over quiet stretches (ratio 1.37 and 1.13).
+
+The cues are right for the grid the deck plays to. The open question is the
+anchor, which is the same one the section labels depend on. Nothing here is fixed
+by moving the cues: a cue placed anywhere else would no longer be on the grid.

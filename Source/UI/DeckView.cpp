@@ -78,7 +78,11 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     overview.setOverviewOnly (true);
     overview.setVertical (false);
     detail.setDetailOnly (true);
-    detail.setVertical (true);
+    // Time runs across the deck, not down it: the detail window is a wide band now, so
+    // the waveform, its beat grid, its cue marks and its playhead all read left to
+    // right. Left vertical, it drew a horizontal playhead and stacked its bar numbers
+    // up the left edge inside a box 300 pixels wide.
+    detail.setVertical (false);
     addAndMakeVisible (overview);
     addAndMakeVisible (detail);
 

@@ -55,7 +55,20 @@ readout "125.6" while playing 125.56. All six checks pass.
 Open question for him: scratch while playing is gone. If he wants it, it should be
 a switch, not a guess.
 
-## 5. A real track with a pad intro gets its grid in the intro
+## 5. A real track with a pad intro got its grid in the intro - FIXED
+
+Decision taken by main: the grid snaps to the first kick, because a bar line one
+beat out is a mixing fault and a missing section label is a convenience. The label
+derivation was the actual bug and is fixed with it: sections are now measured over
+the whole file, including the beats that fit before the anchor, so the label comes
+from what the audio is doing rather than from where the grid happens to begin.
+
+Measured after: the section labels are back to "Intro 12 | Drop 4 | Groove 24 |
+Outro 8" and pass, the six-beat lead-in still passes, and on the two real tracks
+the grid now starts on the music: rooftop-club 8.1150 s (its first kick is at
+8.09 s) instead of 0.02 s inside the intro, keep-me 0.5085 s.
+
+### The finding, for the record
 
 Found on the two CC BY house tracks, not by him. The bar grid on "The Rooftop
 Club" starts at 0.02 s, inside an eight second intro; its first kick is at 8.09 s,

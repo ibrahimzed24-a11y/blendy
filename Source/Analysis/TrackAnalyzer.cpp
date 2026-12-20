@@ -416,7 +416,8 @@ struct BeatFeature
 };
 
 std::vector<BeatFeature> beatFeatures (const juce::AudioBuffer<float>& audio, double sampleRate,
-                                       double firstBeatSeconds, double beatSeconds, int numBeats)
+                                       double firstBeatSeconds, double beatSeconds, int numBeats,
+                                       int startBeat = 0)
 {
     std::vector<BeatFeature> out (static_cast<size_t> (juce::jmax (0, numBeats)));
 
@@ -429,7 +430,7 @@ std::vector<BeatFeature> beatFeatures (const juce::AudioBuffer<float>& audio, do
 
     for (int beat = 0; beat < numBeats; ++beat)
     {
-        const int start = static_cast<int> ((firstBeatSeconds + beat * beatSeconds) * sampleRate);
+        const int start = static_cast<int> ((firstBeatSeconds + (startBeat + beat) * beatSeconds) * sampleRate);
 
         if (start < 0 || start >= numSamples)
             continue;
@@ -646,20 +647,14 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
 
         if (firstOnset >= 0 && static_cast<double> (firstOnset) > anchorFrames + 0.5 * period)
         {
-            // Only out of a silent lead-in. A track that starts with music carries
-            // energy from the first frame, and moving the anchor forward there would
-            // shift the bars onto the second beat of the intro: the section labels on a
-            // track with a real intro came out one block short when the move was made
-            // unconditionally.
-            const double before = meanEnvelopeBetween (anchorFrames, static_cast<double> (firstOnset));
-            const double after = meanEnvelopeBetween (static_cast<double> (firstOnset),
-                                                      static_cast<double> (firstOnset) + 2.0 * period);
-
-            if (after > 0.0 && before < 0.15 * after)
-            {
-                const double steps = std::floor ((static_cast<double> (firstOnset) - anchorFrames) / period + 0.5);
-                anchorFrames += steps * period;
-            }
+            // The grid starts where the music starts. A bar line one beat out is a
+            // mixing fault; a section label that goes missing is a convenience, and the
+            // labels are measured over the whole file rather than from the anchor, so
+            // snapping costs nothing. On a real track with an eight second intro this is
+            // the difference between bar one on the first kick and bar one a beat off the
+            // music for the whole track.
+            const double steps = std::floor ((static_cast<double> (firstOnset) - anchorFrames) / period + 0.5);
+            anchorFrames += steps * period;
         }
     }
 
@@ -674,12 +669,19 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
 
     if (numBeats >= 16)
     {
-        auto features = beatFeatures (audio, sampleRate, result.firstBeatSeconds, beatSeconds, numBeats);
+        // The beats that fit before the anchor are measured too. A section label is a
+        // property of the audio over time, not of where the grid happens to begin, so a
+        // quiet intro in front of a grid that starts on the first kick is still an Intro
+        // rather than nothing at all.
+        const int beatsBefore = juce::jmax (0, static_cast<int> (std::floor (result.firstBeatSeconds / beatSeconds + 1.0e-6)));
+        const int totalBeats = numBeats + beatsBefore;
+
+        auto features = beatFeatures (audio, sampleRate, result.firstBeatSeconds, beatSeconds, totalBeats, -beatsBefore);
 
         double phaseScore[4] = { 0.0, 0.0, 0.0, 0.0 };
 
         for (int beat = 0; beat < numBeats; ++beat)
-            phaseScore[beat % 4] += features[static_cast<size_t> (beat)].low;
+            phaseScore[beat % 4] += features[static_cast<size_t> (beat + beatsBefore)].low;
 
         int phase = 0;
 
@@ -714,12 +716,16 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
         const int blockBeats = barsPerBlock * 4;
         std::vector<double> energy;
 
-        for (int beat = phase; beat + blockBeats <= numBeats; beat += blockBeats)
+        // The first block boundary at or before the start of the file, on the bar grid:
+        // the blocks run from there, so the intro is covered.
+        const int firstBlock = phase - 4 * ((beatsBefore + phase + 3) / 4);
+
+        for (int beat = firstBlock; beat + blockBeats <= numBeats; beat += blockBeats)
         {
             double sum = 0.0;
 
             for (int i = 0; i < blockBeats; ++i)
-                sum += features[static_cast<size_t> (beat + i)].rms;
+                sum += features[static_cast<size_t> (beat + i + beatsBefore)].rms;
 
             energy.push_back (sum / blockBeats);
         }

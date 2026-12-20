@@ -135,3 +135,23 @@ full-band onset envelope, so a threshold on that envelope cannot tell it from th
 first kick. The next attempt has to look at what a kick is - energy below about
 150 Hz at the onset - rather than how loud the onset is overall. That is not in
 the build: the envelope carries one full-band value per frame and no band split.
+
+### Low-band flux: what it gets right and why it is not in the build
+
+A kick is an attack in the low band, so the low band's own flux was the next
+attempt. It does put keep-me's grid on its first kick: 1.9600 s instead of
+0.5085 s, and its seven generated cues go from 4 on a beat with 3 over silence to
+7 on a beat with none over silence. Two things stop it going in:
+
+- On the structure fixture, whose kick is on every beat and whose true first beat
+  is 0.000 s, the detector lands at 0.484 s - one beat late - and the bar phase
+  comes out 3 where the truth is 0. An onset at the very start of a file is not
+  visible to a flux detector that needs a previous frame, so the search skips it.
+- On rooftop-club it lands at 60.9688 s: the first kick is much quieter in the low
+  band than the loudest low attack a minute later, and a threshold on a share of
+  the loudest one skips it.
+
+So the signal is right and the detector is not. The next attempt has to handle the
+first frames of a file explicitly and pick the first kick by its neighbourhood
+rather than by a share of the loudest one, and it has to pass the fixtures first,
+because they are the only material where the true first beat is known exactly.

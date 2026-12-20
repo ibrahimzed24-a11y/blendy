@@ -4507,9 +4507,25 @@ void MainComponent::resized()
     auto libraryArea = content.removeFromBottom (libraryHeight);
     content.removeFromBottom (metrics::space4);
 
-    // The tab rail sits to the left of the bottom panel, so neither panel has to
-    // give up part of its own header for it.
-    auto tabRail = libraryArea.removeFromLeft (150);
+    // The tabs sit above the panel instead of in a rail beside it. The rail was 150
+    // pixels of width taken from the list he reads, and the list is the thing he said
+    // was too small: the tabs cost nothing across the top.
+    {
+        auto tabStrip = libraryArea.removeFromTop (metrics::libraryHeader + metrics::space2);
+        auto tabs = tabStrip;
+
+        libraryTab.setBounds (tabs.removeFromLeft (116).withSizeKeepingCentre (116, metrics::libraryHeader));
+        tabs.removeFromLeft (metrics::space1);
+        queueTab.setBounds (tabs.removeFromLeft (104).withSizeKeepingCentre (104, metrics::libraryHeader));
+        tabs.removeFromLeft (metrics::space1);
+        fxTab.setBounds (tabs.removeFromLeft (88).withSizeKeepingCentre (88, metrics::libraryHeader));
+
+        // The row he has picked, readable without loading it: the well rides at the
+        // right end of the tab strip rather than in a column of its own.
+        previewWell.setBounds (tabs.removeFromRight (juce::jmin (220, tabs.getWidth())).reduced (0, 2));
+    }
+
+    libraryArea.removeFromTop (metrics::space1);
 
     // The state line belongs to the panel, not to the queue tab, so it stays put
     // whichever tab is open.
@@ -4519,18 +4535,6 @@ void MainComponent::resized()
     libraryView->setBounds (libraryArea);
     queueView->setBounds (libraryArea);
     fxView->setBounds (libraryArea);
-
-    auto tabs = tabRail.withTrimmedTop (metrics::space3);
-    libraryTab.setBounds (tabs.removeFromTop (metrics::libraryHeader).removeFromLeft (140));
-    tabs.removeFromTop (metrics::space1);
-    queueTab.setBounds (tabs.removeFromTop (metrics::libraryHeader).removeFromLeft (140));
-    tabs.removeFromTop (metrics::space1);
-    fxTab.setBounds (tabs.removeFromTop (metrics::libraryHeader).removeFromLeft (140));
-
-    // The well under the tabs shows the row he has picked, so the numbers are
-    // readable without loading the track first.
-    tabs.removeFromTop (metrics::space3);
-    previewWell.setBounds (tabs.removeFromTop (juce::jmin (148, tabs.getHeight())).removeFromLeft (140));
 
     const int deckWidth = juce::jmax (metrics::deckMinWidth,
                                       (content.getWidth() - metrics::mixerWidth - metrics::space5 * 2) / 2);

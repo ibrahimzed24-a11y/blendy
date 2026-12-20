@@ -891,20 +891,22 @@ void DeckView::resized()
     // Two sizes: the roomy one, and a compact one for when the library has taken
     // its half of the window. Every block shrinks together so nothing is clipped.
     const bool compact = getHeight() < 470;
-    const int headerHeight = compact ? 30 : metrics::deckHeader;
+    // The type went up a step, so the rows that hold it did too: a seventeen pixel
+    // title in a thirty pixel header is a title with its descenders cut off.
+    const int headerHeight = compact ? 34 : metrics::deckHeader;
     const int stateHeight = compact ? 12 : 14;
     const int overviewHeight = compact ? 18 : 26;
-    const int transportHeight = compact ? 38 : 64;
+    const int transportHeight = compact ? 42 : 64;
     const int loopHeight = compact ? 22 : 32;
     const int cueHeight = compact ? 32 : 44;
-    const int eqHeight = compact ? 58 : 88;
-    const int transportButton = compact ? 28 : 48;
+    const int eqHeight = compact ? 62 : 88;
+    const int transportButton = compact ? 30 : 48;
     const int knobSize = compact ? 30 : 44;
 
     auto header = bounds.removeFromTop (headerHeight);
     header.removeFromLeft (52);
     auto meta = header.removeFromRight (120);
-    bpmLabel.setBounds (meta.removeFromTop (24));
+    bpmLabel.setBounds (meta.removeFromTop (28));
     keyLabel.setBounds (meta);
 
     titleLabel.setBounds (header);
@@ -920,34 +922,49 @@ void DeckView::resized()
                                                      bounds.getHeight() - transportHeight - loopHeight
                                                      - cueHeight - eqHeight - metrics::space3 * 3));
 
-    // The detail window is a tall narrow column on the inner edge of the deck, so the
-    // two decks' detail views stand next to each other across the mixer; the jog takes
-    // the square to its left.
-    auto detailArea = mainRow.removeFromRight (juce::jmin (150, mainRow.getWidth() / 2));
+    // The waveform runs across the deck instead of down a column. A wide short
+    // waveform at the same height on both decks, on each deck's inner edge, is as
+    // close together as the mixer between them allows; the tall column it replaces
+    // was 150 px wide and read as a slab of colour rather than a track.
+    //
+    // The jog takes the outer edge, where his hand already is: deck A's jog on the
+    // left of deck A, deck B's on the right of deck B. So the deck mirrors itself
+    // around the mixer.
+    const bool mirrored = (index == 1);
+    const int tempoWidth = juce::jmin (46, mainRow.getWidth() / 5);
+    const int jogSize = juce::jlimit (60, mainRow.getHeight(),
+                                      (mainRow.getWidth() - tempoWidth - metrics::space3 * 3) / 2);
 
-    // The mix markers are named under the detail window, the way the reference
-    // prints MIX IN and MIX OUT beneath its waveform.
+    auto takeEdge = [&mainRow, mirrored] (int width)
     {
-        auto mixRow = detailArea.removeFromBottom (12);
+        return mirrored ? mainRow.removeFromRight (width) : mainRow.removeFromLeft (width);
+    };
+
+    auto jogArea = takeEdge (jogSize);
+    jog.setBounds (jogArea.withSizeKeepingCentre (jogArea.getWidth(), jogArea.getHeight()).reduced (2));
+
+    if (mirrored) mainRow.removeFromRight (metrics::space3);
+    else mainRow.removeFromLeft (metrics::space3);
+
+    // The pitch fader stands beside the jog, where a hand reaches for it.
+    {
+        auto tempoArea = takeEdge (tempoWidth);
+        tempoReadout.setBounds (tempoArea.removeFromBottom (16));
+        tempoFader.setBounds (tempoArea.withSizeKeepingCentre (tempoArea.getWidth(), tempoArea.getHeight()));
+    }
+
+    if (mirrored) mainRow.removeFromRight (metrics::space3);
+    else mainRow.removeFromLeft (metrics::space3);
+
+    // The mix markers are named under the waveform, the way the reference prints
+    // MIX IN and MIX OUT beneath its waveform.
+    {
+        auto mixRow = mainRow.removeFromBottom (14);
         mixInLabel.setBounds (mixRow.removeFromLeft (mixRow.getWidth() / 2));
         mixOutLabel.setBounds (mixRow);
     }
 
-    detail.setBounds (detailArea.reduced (0, 2));
-    mainRow.removeFromRight (metrics::space3);
-
-    auto jogArea = mainRow.removeFromLeft (juce::jmin (mainRow.getHeight(), mainRow.getWidth()));
-    jog.setBounds (jogArea.withSizeKeepingCentre (jogArea.getWidth(), jogArea.getHeight()).reduced (2));
-    mainRow.removeFromLeft (metrics::space3);
-
-    // The pitch fader stands beside the jog, where a hand reaches for it.
-    {
-        auto tempoArea = mainRow.removeFromLeft (juce::jmin (46, mainRow.getWidth()));
-        tempoReadout.setBounds (tempoArea.removeFromBottom (14));
-        tempoFader.setBounds (tempoArea.withSizeKeepingCentre (tempoArea.getWidth(), tempoArea.getHeight()));
-    }
-    // Whatever is left of the main row stays empty: the pads and the strip below carry
-    // the rest of the deck's information.
+    detail.setBounds (mainRow.reduced (0, 2));
 
     bounds.removeFromTop (metrics::space3);
     auto transportRow = bounds.removeFromTop (transportHeight);

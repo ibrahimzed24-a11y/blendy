@@ -63,9 +63,9 @@ inline constexpr int deckMinHeight = 360;
 inline constexpr int libraryMinHeight = 170;
 inline constexpr int libraryMaxHeight = 470;
 // The library's share of the window, which is what the reference gives it.
-inline constexpr float libraryShare = 0.42f;
-inline constexpr int libraryRow = 34;
-inline constexpr int libraryHeader = 24;
+inline constexpr float libraryShare = 0.455f;
+inline constexpr int libraryRow = 38;
+inline constexpr int libraryHeader = 28;
 inline constexpr int libraryChip = 52;          // one order chip in the library strip
 inline constexpr int libraryCombo = 96;         // key filter
 inline constexpr int libraryComboWide = 104;    // bpm filter
@@ -74,7 +74,7 @@ inline constexpr int libraryCrateChip = 26;     // a row's crate button
 inline constexpr int libraryRail = 156;         // the playlist rail down the left
 inline constexpr int libraryRailRow = 26;       // one playlist in the rail
 inline constexpr int libraryRailCaption = 18;   // the PLAYLISTS caption above it
-inline constexpr int deckHeader = 44;
+inline constexpr int deckHeader = 48;
 inline constexpr int waveformMin = 120;
 inline constexpr int transport = 56;
 inline constexpr int eqBlock = 104;
@@ -95,12 +95,16 @@ inline constexpr float radiusMedium = 3.0f;
 
 namespace type
 {
-inline juce::Font display()   { return juce::Font (juce::FontOptions (22.0f)); }
-inline juce::Font title()     { return juce::Font (juce::FontOptions (15.0f)); }
-inline juce::Font body()      { return juce::Font (juce::FontOptions (13.0f)); }
-inline juce::Font label()     { return juce::Font (juce::FontOptions (10.0f)); }
-inline juce::Font numericLg() { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 20.0f, juce::Font::plain)); }
-inline juce::Font numericSm() { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 11.0f, juce::Font::plain)); }
+// A scale with real steps, not four sizes a pixel apart. He read the old one as
+// "very difficult visually": the most-used size was ten pixels, the deck title was
+// fifteen, and every control carried the same weight, so nothing led the eye.
+// The steps are 26 / 17 / 14 / 11, and the readouts sit on their own track.
+inline juce::Font display()   { return juce::Font (juce::FontOptions (26.0f)); }
+inline juce::Font title()     { return juce::Font (juce::FontOptions (17.0f)); }
+inline juce::Font body()      { return juce::Font (juce::FontOptions (14.0f)); }
+inline juce::Font label()     { return juce::Font (juce::FontOptions (11.0f)); }
+inline juce::Font numericLg() { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 24.0f, juce::Font::plain)); }
+inline juce::Font numericSm() { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::plain)); }
 }
 
 namespace motion

@@ -63,12 +63,16 @@ Two families, both system-installed on macOS. Nothing is downloaded.
 
 | Token | Family | Size / line | Weight | Tracking | Case | Use |
 | --- | --- | --- | --- | --- | --- | --- |
-| `type.display` | `font.ui` | 22 / 26 | 600 | +0.14 em | uppercase | The BLENDY wordmark, once per window |
-| `type.title` | `font.ui` | 15 / 20 | 500 | 0 | sentence | Track name in a deck header |
-| `type.body` | `font.ui` | 13 / 18 | 400 | 0 | sentence | Status line, dialog copy |
-| `type.label` | `font.ui` | 10 / 12 | 600 | +0.12 em | uppercase | Every control label: LOW, MID, HIGH, BPM, KEY, SYNC |
-| `type.numeric.lg` | `font.numeric` | 20 / 24 | 500 | 0 | uppercase | BPM readout, transition beats |
-| `type.numeric.sm` | `font.numeric` | 11 / 14 | 400 | 0 | uppercase | Tempo percent, elapsed time, key code |
+| `type.display` | `font.ui` | 26 / 30 | 600 | +0.14 em | uppercase | The BLENDY wordmark, once per window |
+| `type.title` | `font.ui` | 17 / 22 | 500 | 0 | sentence | Track name in a deck header |
+| `type.body` | `font.ui` | 14 / 19 | 400 | 0 | sentence | Status line, library rows, dialog copy |
+| `type.label` | `font.ui` | 11 / 14 | 600 | +0.12 em | uppercase | Every control label: LOW, MID, HIGH, BPM, KEY, SYNC |
+| `type.numeric.lg` | `font.numeric` | 24 / 28 | 500 | 0 | uppercase | BPM readout, transition beats |
+| `type.numeric.sm` | `font.numeric` | 13 / 17 | 400 | 0 | uppercase | Tempo percent, elapsed time, key code |
+
+The scale has four steps, not six sizes a pixel apart: 26 leads, 17 names, 14 reads,
+11 labels. The first version put the most-used size at ten pixels with the title at
+fifteen, so nothing led the eye and every control carried the same weight.
 
 - `font.ui` is the macOS system sans (SF Pro through the JUCE default sans).
 - `font.numeric` is Menlo, falling back to the system monospace.
@@ -120,6 +124,8 @@ Layout rules:
 - The mixer column holds, top to bottom: transition button, transition length and mode, progress bar, crossfader, both channel meters.
 - Everything aligns to the 8 px grid. A control that cannot sit on the grid is not drawn.
 - At `size.window.min` the waveform is the only thing that shrinks; controls keep their sizes and the 44 px target.
+- The tabs sit above the library, not in a rail beside it: the rail cost 150 px of the
+  list's width.
 - The library is docked along the bottom edge, full width, under the decks and the mixer. Its height is what is left after the decks keep `size.deck.min.height`: 202 px at `size.window.min`, 240 px at the default size, never less than `size.library.min` and never more than `size.library.max`.
 - Nothing is drawn under the library: the decks and the mixer end where it starts.
 - The library height snaps to whole rows (header plus N x `size.library.row` plus padding), so the list never ends in half a row: 192 px at `size.window.min`, 226 px at the default size.

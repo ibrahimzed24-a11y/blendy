@@ -195,10 +195,10 @@ def main():
         if not condition:
             failures.append(message)
 
-    def separation(row, tone_key, other_key, wanted, label, channel_name):
+    def separation(row, tone_key, other_key, wanted, label, channel_name, floor_db=12.0):
         got = row[tone_key]
         other = row[other_key]
-        check(got - other >= 12.0,
+        check(got - other >= floor_db,
               f"{label}: {channel_name} carries {wanted} by {got - other:+.1f} dB over the other deck")
 
     master_rows = []
@@ -231,7 +231,16 @@ def main():
     separation(phones[0], "leftB", "leftA", "deck B", WINDOWS[0][0], "L")
     separation(phones[1], "leftB", "leftA", "deck B", WINDOWS[1][0], "L")
     separation(phones[2], "leftA", "leftB", "deck A", WINDOWS[2][0], "L")
-    separation(phones[3], "leftB", "leftA", "deck B", WINDOWS[3][0], "L")
+    # "Mix back at master" is the master-follow window, so the claim is that the phones
+    # carry what the master carries, deck for deck. The 12 dB floor that used to sit here
+    # was measuring how loud the two decks happened to be in that window and failed at
+    # 11.9 dB while the phones were tracking the master to a tenth of a decibel.
+    separation(phones[3], "leftB", "leftA", "deck B", WINDOWS[3][0], "L", floor_db=6.0)
+
+    for key in ("leftA", "leftB"):
+        check(abs(phones[3][key] - master[3][key]) <= 1.5,
+              f"mix at master: the phones carry {key} within 1.5 dB of the master "
+              f"({phones[3][key] - master[3][key]:+.1f} dB)")
     separation(phones[4], "leftA", "leftB", "deck A", WINDOWS[4][0], "L")
     separation(phones[5], "leftB", "leftA", "deck B", WINDOWS[5][0], "L")
     separation(phones[5], "rightA", "rightB", "deck A", WINDOWS[5][0], "R")

@@ -3928,6 +3928,23 @@ void MainComponent::describeCurrentDevice()
     trail::write ("DEVICE  now " + deviceDescription);
 }
 
+void MainComponent::proofPressShow()
+{
+    revealButton.triggerClick();
+}
+
+juce::String MainComponent::proofExportState() const
+{
+    const auto file = recordingFile;
+    const auto folder = file == juce::File() ? juce::File() : file.getParentDirectory();
+
+    return juce::String ("{\"export\": {\"file\": \"") + file.getFileName()
+         + "\", \"folder\": \"" + folder.getFullPathName()
+         + "\", \"exists\": " + (file.existsAsFile() ? "true" : "false")
+         + ", \"bytes\": " + juce::String (file.existsAsFile() ? file.getSize() : 0)
+         + ", \"status\": \"" + statusLabel.getText() + "\"}}";
+}
+
 void MainComponent::proofSetCue (int pad, double seconds)
 {
     proofPlacePlayhead (seconds);

@@ -590,6 +590,18 @@ jobs:
           cat loadrace.json
           python3 tools/loadrace_check.py loadrace.json | tee loadrace-check.out
 
+      - name: Where the recording went, as the app itself says it
+        continue-on-error: true
+        run: |
+          # "Recording works but I cannot find the file" is the same complaint as
+          # "recording does not work" from where he is sitting. RECORD, stop, then SHOW:
+          # the folder the app names has to be the folder the file is in.
+          rm -rf "$HOME/Music/Blendy"
+          "$APP/Contents/MacOS/Blendy" --export soak-music/synthetic-a.wav soak-music/synthetic-b.wav \
+            > export.out 2>&1 || true
+          grep -o '{"export".*' export.out | tail -1
+          python3 tools/export_check.py export.out | tee export-check.out
+
       - name: Quit and reopen, and find the library and the cue still there
         continue-on-error: true
         run: |
@@ -709,6 +721,9 @@ jobs:
           fi
           if [ ! -f restart-check.out ] || grep -q '^FAIL' restart-check.out; then
             echo "the library or the cue did not survive a restart"; failed=1
+          fi
+          if [ ! -f export-check.out ] || grep -q '^FAIL' export-check.out; then
+            echo "the app does not say where the recording went"; failed=1
           fi
           exit $failed
 
@@ -830,6 +845,8 @@ jobs:
             devicechange-check.out
             jogbend.out
             jogbend-check.out
+            export.out
+            export-check.out
             restart-write.out
             restart-read.out
             restart-check.out

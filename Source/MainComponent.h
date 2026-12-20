@@ -150,6 +150,10 @@ public:
         than doing nothing. Run once by the --nodeviceproof pass. */
     void runNoDeviceProof();
 
+    /** Presses SHOW, the control that tells him where the recording went. */
+    void proofPressShow();
+    juce::String proofExportState() const;
+
     /** Sets a cue on deck A at a known position, through the pad. */
     void proofSetCue (int pad, double seconds);
 

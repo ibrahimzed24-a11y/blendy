@@ -39,6 +39,7 @@ struct LaunchOptions
     bool deviceChangeProof = false;   // the output device is taken away mid-session
     bool jogBendProof = false;        // the jog ring bends the tempo and gives it back
     juce::String restartPhase;        // "write" then "read", in two processes
+    bool exportProof = false;         // RECORD, stop, SHOW: does it name the right folder
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -109,6 +110,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--jogbend")
         {
             options.jogBendProof = true;
+        }
+        else if (token == "--export")
+        {
+            options.exportProof = true;
         }
         else if (token == "--restart" && i + 1 < tokens.size())
         {
@@ -290,7 +295,7 @@ public:
             || options.loadTapSeconds > 0 || options.noDeviceProofSeconds > 0
             || options.cuePadProofSeconds > 0 || options.liveProofSeconds > 0
             || options.jogProof || options.gridProofPhase > 0 || options.deviceChangeProof
-            || options.jogBendProof || options.restartPhase.isNotEmpty())
+            || options.jogBendProof || options.restartPhase.isNotEmpty() || options.exportProof)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -312,6 +317,8 @@ public:
             else if (options.gridProofPhase > 0)
                 gridProof = std::make_unique<GridProofRunner> (*this, *captureComponent,
                                                                options.gridProofPhase == 1);
+            else if (options.exportProof)
+                exportProof = std::make_unique<ExportProofRunner> (*this, *captureComponent);
             else if (options.restartPhase.isNotEmpty())
                 restartProof = std::make_unique<RestartProofRunner> (*this, *captureComponent,
                                                                      options.restartPhase == "write");
@@ -1553,6 +1560,50 @@ public:
     };
 
     /**
+        Where the recording went. Presses RECORD, plays, stops, then presses SHOW and
+        reads what the app says: the folder it names has to be the folder the file is
+        in, or the control is telling him something that is not true.
+    */
+    class ExportProofRunner final : private juce::Timer
+    {
+    public:
+        ExportProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse)
+            : owner (ownerToUse), component (componentToUse)
+        {
+            startTimer (500);
+        }
+
+        ~ExportProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            ++tick;
+
+            if (tick == 4)
+                component.proofRecordToggle();      // the button, not the writer
+
+            if (tick == 14)
+                component.proofRecordToggle();      // stop, so the file is closed
+
+            if (tick == 18)
+                component.proofPressShow();
+
+            if (tick >= 22)
+            {
+                std::printf ("%s\n", component.proofExportState().toRawUTF8());
+                std::fflush (stdout);
+                stopTimer();
+                owner.systemRequestedQuit();
+            }
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        int tick = 0;
+    };
+
+    /**
         Quit and reopen. The first launch imports the folder, loads a track and sets a
         cue on it; the second launch is a different process, and what it can see is
         what survived.
@@ -1978,6 +2029,7 @@ private:
     std::unique_ptr<NoDeviceProofRunner> noDeviceProof;
     std::unique_ptr<CuePadProofRunner> cuePadProof;
     std::unique_ptr<LiveProofRunner> liveProof;
+    std::unique_ptr<ExportProofRunner> exportProof;
     std::unique_ptr<RestartProofRunner> restartProof;
     std::unique_ptr<JogBendProofRunner> jogBendProof;
     std::unique_ptr<DeviceChangeProofRunner> deviceChangeProof;

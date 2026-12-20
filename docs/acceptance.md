@@ -127,8 +127,10 @@ What he does: takes the recording out of the app.
 
 Pass: there is one obvious way to get the file, and it says where the file went.
 
-Measured today: **unproven**. There is no export or reveal control at all. The
-recording is the export, and the app does not say so.
+Measured today: **measured in 61ae97a onwards.** RECORD is pressed, the decks
+play, the recording is stopped, then SHOW is pressed: the folder the app names has
+to be the folder the file is in, and the recording has to be in its own folder
+rather than the one the library scans.
 
 ## 11. Quit and reopen: library and cues intact
 

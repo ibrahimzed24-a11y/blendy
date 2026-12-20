@@ -2,7 +2,7 @@
 
 One list, in one place, so nothing is fixed twice and nothing is missed. Every
 entry says what is measured, what the measurement says, and what is still a
-guess. Updated 20 Dec 04:26.
+guess. Updated 20 Dec 07:27.
 
 ## 1. The app closed while he was playing (the crash) - FIXED AND MEASURED
 
@@ -55,7 +55,26 @@ readout "125.6" while playing 125.56. All six checks pass.
 Open question for him: scratch while playing is gone. If he wants it, it should be
 a switch, not a guess.
 
-## 5. Recording - FIXED ON A CLEAN MACHINE, HIS FAULT UNEXPLAINED
+## 5. A real track with a pad intro gets its grid in the intro
+
+Found on the two CC BY house tracks, not by him. The bar grid on "The Rooftop
+Club" starts at 0.02 s, inside an eight second intro; its first kick is at 8.09 s,
+which is 17 beats in, so the bars sit one beat off the music and a transition
+would start on the offbeat of the bar. keep-me starts its music at about 1.97 s and
+its grid at 0.02 s, which happens to be on the lattice.
+
+Two attempts to fix it are in the tree's history and neither is kept. Walking the
+anchor forward unconditionally puts rooftop's grid on its first kick and breaks
+the section-labels proof, whose fixture has a quiet but rhythmic intro that has to
+keep reading as "Intro". Walking forward only out of a stretch with no onsets on
+the beat grid cannot tell the two apart: rooftop's intro carries onsets at more
+than a quarter of the body's, and the labels fixture's intro is exactly a quarter.
+
+So this is a product decision, not a code one: does the grid snap to the first kick
+on a real track even when that costs the "Intro" label on a track with a quiet
+intro? Nothing changes until that is answered.
+
+## 6. Recording - FIXED ON A CLEAN MACHINE, HIS FAULT UNEXPLAINED
 
 The button-to-writer path is measured on a CI runner (deck case 15): 8.4 s of
 audio at -17.6 dB, the button said it was recording, the file grew. His machine
@@ -64,7 +83,7 @@ points are all now loud or impossible, the file has a fallback folder, the whole
 path is on the status line, SHOW opens it, and failures go to the trail. Waiting
 on one sentence from him: did the button say STOP and count up.
 
-## 6. The interface
+## 7. The interface
 
 His words: the two waveforms are too far apart and should sit next to each other;
 horizontal rather than vertical, with the detail visible; the decks take too much

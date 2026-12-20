@@ -12,7 +12,7 @@ Status words, used strictly:
 - **unproven** - nothing decides it. It may work; nobody knows.
 - **broken** - a measurement or his own report says it fails.
 
-Last updated 20 Dec 00:50, against commit 5542bc4.
+Last updated 20 Dec 08:37, against commit cebf9bc.
 
 ## 1. Two tracks from his library, analysed before he can touch them
 
@@ -23,8 +23,9 @@ Pass: both decks hold a real waveform and a tempo, the deck shows a clear
 analysis that has not finished.
 
 Measured today: **partial**. The library proof imports a real folder and reads
-the rows; the load proof waits for analysis before it plays. What is not measured
-is the state he sees during analysis, or a file slow enough to notice.
+the rows; the load proof waits for analysis before it plays, and a deck with no
+track refuses PLAY. What is not measured is the state he sees while a file is
+being analysed, because every fixture analyses in under a second.
 
 ## 2. Start both decks
 
@@ -127,10 +128,11 @@ What he does: takes the recording out of the app.
 
 Pass: there is one obvious way to get the file, and it says where the file went.
 
-Measured today: **measured in 61ae97a onwards.** RECORD is pressed, the decks
-play, the recording is stopped, then SHOW is pressed: the folder the app names has
-to be the folder the file is in, and the recording has to be in its own folder
-rather than the one the library scans.
+Measured today: **measured.** RECORD is pressed, the decks play, the recording is
+stopped, then SHOW is pressed: the folder the app names has to be the folder the
+file is in, and the recording has to be in its own folder rather than the one the
+library scans. It passes: the file was written, it was in ~/Music/Blendy/Recordings,
+and SHOW named that folder.
 
 ## 11. Quit and reopen: library and cues intact
 

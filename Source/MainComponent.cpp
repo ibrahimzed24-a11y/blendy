@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 #if JUCE_MAC || JUCE_LINUX
  #include <sys/resource.h>
@@ -1036,6 +1037,20 @@ std::array<double, Deck::numCuePoints> MainComponent::applyAutoCues (const Track
         trail::write ("CUES   " + juce::String (static_cast<int> (info.autoCueSeconds.size()))
                       + " generated for " + info.title + ", first at "
                       + juce::String (info.autoCueSeconds.empty() ? -1.0 : info.autoCueSeconds.front(), 4) + " s");
+
+        // Printed as well as logged: the capture run leaves a record of exactly what was
+        // generated for each deck, so the pads in the picture can be checked against a
+        // number instead of counted by eye.
+        juce::String times;
+
+        for (size_t i = 0; i < info.autoCueSeconds.size(); ++i)
+            times << (i > 0 ? ", " : "") << juce::String (info.autoCueSeconds[i], 3);
+
+        std::printf ("{\"autoCues\": {\"track\": \"%s\", \"bpm\": %.2f, \"duration\": %.2f, "
+                     "\"count\": %d, \"times\": [%s]}}\n",
+                     info.title.toRawUTF8(), info.bpm, info.durationSeconds,
+                     static_cast<int> (info.autoCueSeconds.size()), times.toRawUTF8());
+        std::fflush (stdout);
     }
 
     return cues;

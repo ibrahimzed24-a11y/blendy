@@ -194,6 +194,13 @@ public:
     juce::String proofLoadRaceState() const;
 
     void proofPressLoad (int deckIndex);
+
+    /** Loads a named file through the LOAD button, the way the file dialog returns it. */
+    void proofLoadFile (const juce::File& file);
+
+    /** Deck A's own state line, whether it is still analysing, and whether it is
+        playing, so the analysing state can be measured rather than photographed. */
+    juce::String proofAnalysingState() const;
     void proofPressEject (int deckIndex);
     juce::String proofLoadState() const;
 

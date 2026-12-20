@@ -45,6 +45,11 @@ public:
                        std::shared_ptr<const std::vector<float>> bandMid,
                        std::shared_ptr<const std::vector<float>> bandHigh);
     void setAnalysing (bool isAnalysing, float progress, const juce::String& message);
+
+    /** The deck's own state line as it reads on screen, and whether it is still working
+        on an analysis. A proof reads these instead of a screenshot. */
+    juce::String stateText() const { return stateLabel.getText(); }
+    bool isAnalysingTrack() const noexcept { return analysing; }
     void setError (const juce::String& message);
     void setPlayingState (bool isPlaying);
 

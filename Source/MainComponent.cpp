@@ -1508,6 +1508,21 @@ void MainComponent::ejectDeck (int deckIndex)
     setStatus ("DECK " + juce::String (deckIndex == 0 ? "A" : "B") + " EJECTED");
 }
 
+void MainComponent::proofLoadFile (const juce::File& file)
+{
+    proofFilePicker = [file] (int) { return file; };
+    proofPressLoad (0);
+}
+
+juce::String MainComponent::proofAnalysingState() const
+{
+    return juce::String ("{\"analysing\": {\"deck\": \"A\", \"label\": \"") + deckA->stateText()
+         + "\", \"analysing\": " + (deckA->isAnalysingTrack() ? "true" : "false")
+         + ", \"track\": \"" + deckTrackName (0) + "\""
+         + ", \"playing\": " + (engine.deck (0).isPlaying() ? "true" : "false")
+         + ", \"status\": \"" + statusLabel.getText() + "\"}}";
+}
+
 void MainComponent::requestLoad (int deckIndex)
 {
     const juce::String name = deckIndex == 0 ? "A" : "B";

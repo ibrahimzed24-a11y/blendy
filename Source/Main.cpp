@@ -39,6 +39,7 @@ struct LaunchOptions
     bool deviceChangeProof = false;   // the output device is taken away mid-session
     bool jogBendProof = false;        // the jog ring bends the tempo and gives it back
     juce::String restartPhase;        // "write" then "read", in two processes
+    juce::String analysingFile;       // a long fixture, to watch the analysing state
     bool exportProof = false;         // RECORD, stop, SHOW: does it name the right folder
 };
 
@@ -114,6 +115,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--export")
         {
             options.exportProof = true;
+        }
+        else if (token == "--analysingproof" && i + 1 < tokens.size())
+        {
+            options.analysingFile = tokens[++i];
         }
         else if (token == "--restart" && i + 1 < tokens.size())
         {
@@ -295,7 +300,8 @@ public:
             || options.loadTapSeconds > 0 || options.noDeviceProofSeconds > 0
             || options.cuePadProofSeconds > 0 || options.liveProofSeconds > 0
             || options.jogProof || options.gridProofPhase > 0 || options.deviceChangeProof
-            || options.jogBendProof || options.restartPhase.isNotEmpty() || options.exportProof)
+            || options.jogBendProof || options.restartPhase.isNotEmpty() || options.exportProof
+            || options.analysingFile.isNotEmpty())
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -319,6 +325,9 @@ public:
                                                                options.gridProofPhase == 1);
             else if (options.exportProof)
                 exportProof = std::make_unique<ExportProofRunner> (*this, *captureComponent);
+            else if (options.analysingFile.isNotEmpty())
+                analysingProof = std::make_unique<AnalysingProofRunner> (*this, *captureComponent,
+                                                                        options.analysingFile);
             else if (options.restartPhase.isNotEmpty())
                 restartProof = std::make_unique<RestartProofRunner> (*this, *captureComponent,
                                                                      options.restartPhase == "write");
@@ -360,6 +369,7 @@ public:
         loadTapProof = nullptr;
         noDeviceProof = nullptr;
         cuePadProof = nullptr;
+        analysingProof = nullptr;
         liveProof = nullptr;
         jogProofRunner = nullptr;
         gridProof = nullptr;
@@ -1822,6 +1832,76 @@ public:
         Both stills are written from here: the decks after the loads, and the FX panel
         after the taps.
     */
+    /**
+        Watches a deck analyse a long track: the state line has to say it is analysing,
+        PLAY has to be refused while it works, and the track has to arrive when it is
+        done. Every one of those is read from the deck, not from a picture.
+    */
+    class AnalysingProofRunner final : private juce::Timer
+    {
+    public:
+        AnalysingProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse,
+                              const juce::String& fileToUse)
+            : owner (ownerToUse), component (componentToUse), file (fileToUse)
+        {
+            startTimer (250);
+        }
+
+        ~AnalysingProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            ++tick;
+
+            if (tick == 1)
+            {
+                component.proofPressEject (0);
+                return;
+            }
+
+            if (tick == 4)
+            {
+                component.proofLoadFile (juce::File (file));
+                std::printf ("{\"analysingPress\": {\"tick\": %d, \"what\": \"load\"}}\n", tick);
+                return;
+            }
+
+            if (tick == 8)
+            {
+                // PLAY while the analysis is still running: the deck has to refuse, or a
+                // track is playing before its grid exists.
+                component.proofPressPlay (0);
+                std::printf ("{\"analysingPress\": {\"tick\": %d, \"what\": \"play\"}}\n", tick);
+                return;
+            }
+
+            std::printf ("%s\n", component.proofAnalysingState().toRawUTF8());
+
+            const bool loaded = component.deckTrackName (0).isNotEmpty();
+
+            if (loaded && tick > 12)
+                ++afterLoad;
+            else if (! loaded)
+                afterLoad = 0;
+
+            if (afterLoad >= 4 || tick >= 200)
+            {
+                std::printf ("{\"analysingDone\": {\"ticks\": %d, \"loaded\": %s}}\n",
+                             tick, loaded ? "true" : "false");
+                std::fflush (stdout);
+                stopTimer();
+                owner.systemRequestedQuit();
+            }
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        juce::String file;
+        int tick = 0;
+        int afterLoad = 0;
+    };
+
     class LoadTapProofRunner final : private juce::Timer
     {
     public:
@@ -2098,6 +2178,7 @@ private:
     std::unique_ptr<LoadTapProofRunner> loadTapProof;
     std::unique_ptr<NoDeviceProofRunner> noDeviceProof;
     std::unique_ptr<CuePadProofRunner> cuePadProof;
+    std::unique_ptr<AnalysingProofRunner> analysingProof;
     std::unique_ptr<LiveProofRunner> liveProof;
     std::unique_ptr<ExportProofRunner> exportProof;
     std::unique_ptr<RestartProofRunner> restartProof;

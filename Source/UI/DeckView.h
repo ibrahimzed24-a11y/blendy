@@ -49,6 +49,11 @@ public:
     /** The deck's own state line as it reads on screen, and whether it is still working
         on an analysis. A proof reads these instead of a screenshot. */
     juce::String stateText() const { return stateLabel.getText(); }
+
+    /** Where the detail waveform sits in this deck, and what stretch it is showing, so
+        a proof can measure the marks it draws instead of assuming they are right. */
+    juce::Rectangle<int> detailBounds() const { return detail.getBounds(); }
+    std::pair<double, double> detailWindow() const { return detail.visibleWindow(); }
     bool isAnalysingTrack() const noexcept { return analysing; }
     void setError (const juce::String& message);
     void setPlayingState (bool isPlaying);

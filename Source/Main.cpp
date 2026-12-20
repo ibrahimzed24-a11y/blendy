@@ -40,6 +40,7 @@ struct LaunchOptions
     bool jogBendProof = false;        // the jog ring bends the tempo and gives it back
     juce::String restartPhase;        // "write" then "read", in two processes
     juce::String analysingFile;       // a long fixture, to watch the analysing state
+    juce::String cueShotFile;         // a fixture, to measure the cue marks in pixels
     bool exportProof = false;         // RECORD, stop, SHOW: does it name the right folder
 };
 
@@ -115,6 +116,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--export")
         {
             options.exportProof = true;
+        }
+        else if (token == "--cueshot" && i + 1 < tokens.size())
+        {
+            options.cueShotFile = tokens[++i];
         }
         else if (token == "--analysingproof" && i + 1 < tokens.size())
         {
@@ -301,7 +306,7 @@ public:
             || options.cuePadProofSeconds > 0 || options.liveProofSeconds > 0
             || options.jogProof || options.gridProofPhase > 0 || options.deviceChangeProof
             || options.jogBendProof || options.restartPhase.isNotEmpty() || options.exportProof
-            || options.analysingFile.isNotEmpty())
+            || options.analysingFile.isNotEmpty() || options.cueShotFile.isNotEmpty())
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -325,6 +330,9 @@ public:
                                                                options.gridProofPhase == 1);
             else if (options.exportProof)
                 exportProof = std::make_unique<ExportProofRunner> (*this, *captureComponent);
+            else if (options.cueShotFile.isNotEmpty())
+                cueMarkProof = std::make_unique<CueMarkProofRunner> (*this, *captureComponent,
+                                                                    options.cueShotFile);
             else if (options.analysingFile.isNotEmpty())
                 analysingProof = std::make_unique<AnalysingProofRunner> (*this, *captureComponent,
                                                                         options.analysingFile);
@@ -370,6 +378,7 @@ public:
         noDeviceProof = nullptr;
         cuePadProof = nullptr;
         analysingProof = nullptr;
+        cueMarkProof = nullptr;
         liveProof = nullptr;
         jogProofRunner = nullptr;
         gridProof = nullptr;
@@ -1837,6 +1846,73 @@ public:
         PLAY has to be refused while it works, and the track has to arrive when it is
         done. Every one of those is read from the deck, not from a picture.
     */
+    /**
+        Measures the cue marks on the waveform: the deck draws them, the proof finds them
+        in the pixels and compares each one with the position the window and the cue time
+        give. The drawing is then proven rather than assumed.
+    */
+    class CueMarkProofRunner final : private juce::Timer
+    {
+    public:
+        CueMarkProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse,
+                            const juce::String& fileToUse)
+            : owner (ownerToUse), component (componentToUse), file (fileToUse)
+        {
+            startTimer (250);
+        }
+
+        ~CueMarkProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            ++tick;
+
+            if (tick == 1)
+            {
+                component.proofPressEject (0);
+                return;
+            }
+
+            if (tick == 4)
+            {
+                component.proofLoadFile (juce::File (file));
+                return;
+            }
+
+            if (component.deckTrackName (0).isEmpty())
+            {
+                if (tick > 200)
+                {
+                    std::printf ("{\"cueMarksFailed\": \"deck A never loaded\"}\n");
+                    finish();
+                }
+                return;
+            }
+
+            // A few ticks after the load, so the deck has painted with its cues on it.
+            if (++afterLoad < 4)
+                return;
+
+            std::printf ("%s\n", component.proofCueMarkPixels().toRawUTF8());
+            std::printf ("{\"cueMarksDone\": {\"ticks\": %d}}\n", tick);
+            finish();
+        }
+
+        void finish()
+        {
+            std::fflush (stdout);
+            stopTimer();
+            owner.systemRequestedQuit();
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        juce::String file;
+        int tick = 0;
+        int afterLoad = 0;
+    };
+
     class AnalysingProofRunner final : private juce::Timer
     {
     public:
@@ -2179,6 +2255,7 @@ private:
     std::unique_ptr<NoDeviceProofRunner> noDeviceProof;
     std::unique_ptr<CuePadProofRunner> cuePadProof;
     std::unique_ptr<AnalysingProofRunner> analysingProof;
+    std::unique_ptr<CueMarkProofRunner> cueMarkProof;
     std::unique_ptr<LiveProofRunner> liveProof;
     std::unique_ptr<ExportProofRunner> exportProof;
     std::unique_ptr<RestartProofRunner> restartProof;

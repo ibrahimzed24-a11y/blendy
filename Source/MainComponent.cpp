@@ -4092,6 +4092,102 @@ juce::String MainComponent::proofCuePadsShown() const
          + ", \"trackB\": \"" + deckTrackName (1) + "\"}}";
 }
 
+juce::String MainComponent::proofCueMarkPixels() const
+{
+    const auto track = engine.deck (0).getTrack();
+
+    if (track == nullptr)
+        return juce::String ("{\"cueMarks\": {\"error\": \"no track in deck A\"}}");
+
+    const auto area = deckA->detailBounds();
+    const auto window = deckA->detailWindow();
+    const auto image = deckA->createComponentSnapshot (deckA->getLocalBounds(), true);
+
+    // The cue marks are drawn in accentDim, one pixel wide, the full height of the
+    // window. A column counts as a mark when most of it is that colour, which is what
+    // tells it apart from a beat line or the playhead.
+    const juce::Colour cueColour (0xff1b8e99);
+    std::vector<int> columns;
+
+    for (int x = area.getX(); x < area.getRight() && x < image.getWidth(); ++x)
+    {
+        int hits = 0;
+
+        for (int y = area.getY(); y < area.getBottom() && y < image.getHeight(); ++y)
+        {
+            const auto pixel = image.getPixelAt (x, y);
+
+            if (std::abs (pixel.getRed() - cueColour.getRed()) < 12
+                && std::abs (pixel.getGreen() - cueColour.getGreen()) < 12
+                && std::abs (pixel.getBlue() - cueColour.getBlue()) < 12)
+                ++hits;
+        }
+
+        if (hits * 3 > area.getHeight() * 2)
+            columns.push_back (x);
+    }
+
+    // One x per mark: a mark two pixels wide is still one mark.
+    std::vector<int> marks;
+
+    for (int x : columns)
+        if (marks.empty() || x - marks.back() > 2)
+            marks.push_back (x);
+
+    const auto cues = cuesFor (track->info.filePath);
+    const double span = window.second - window.first;
+
+    juce::String expected;
+    juce::String measured;
+    double worstPx = 0.0;
+    int paired = 0;
+
+    for (size_t pad = 0; pad < cues.size(); ++pad)
+    {
+        const double cue = cues[pad];
+
+        if (cue < window.first || cue > window.second || span <= 0.0)
+            continue;
+
+        const double fraction = (cue - window.first) / span;
+        const double wantedX = area.getX() + fraction * area.getWidth();
+
+        // The nearest mark to where that cue belongs, so a missing mark reads as a large
+        // error rather than shifting every later pair.
+        double nearest = -1.0;
+        double nearestDistance = 1.0e9;
+
+        for (int mark : marks)
+        {
+            const double distance = std::abs (static_cast<double> (mark) - wantedX);
+
+            if (distance < nearestDistance)
+            {
+                nearestDistance = distance;
+                nearest = mark;
+            }
+        }
+
+        if (nearest < 0.0)
+            continue;
+
+        expected << (paired > 0 ? ", " : "") << juce::String (wantedX, 2);
+        measured << (paired > 0 ? ", " : "") << juce::String (nearest, 2);
+        worstPx = juce::jmax (worstPx, nearestDistance);
+        ++paired;
+    }
+
+    return juce::String ("{\"cueMarks\": {\"windowStart\": ") + juce::String (window.first, 3)
+         + ", \"windowEnd\": " + juce::String (window.second, 3)
+         + ", \"areaX\": " + juce::String (area.getX())
+         + ", \"areaWidth\": " + juce::String (area.getWidth())
+         + ", \"marksFound\": " + juce::String (static_cast<int> (marks.size()))
+         + ", \"cuesPaired\": " + juce::String (paired)
+         + ", \"expectedX\": [" + expected + "]"
+         + ", \"measuredX\": [" + measured + "]"
+         + ", \"worstErrorPx\": " + juce::String (worstPx, 2) + "}}";
+}
+
 void MainComponent::proofClearCues()
 {
     const auto track = engine.deck (0).getTrack();

@@ -60,6 +60,15 @@ public:
     void setCues (const std::array<double, numCueMarkers>& cueSeconds);
     void setLoop (bool active, double startSeconds, double endSeconds);
 
+    /** The stretch of the track the detail window is showing, in seconds. */
+    std::pair<double, double> visibleWindow() const
+    {
+        const double here = positionProvider != nullptr ? positionProvider() : 0.0;
+        const double from = windowStartFor (here);
+
+        return { from, from + windowLength() };
+    }
+
     /** The queue's manual mix-out point for this track, drawn on the strip so the
         handover is visible without the queue panel. */
     void setMixOut (bool active, double seconds);

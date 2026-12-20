@@ -452,6 +452,17 @@ jobs:
           tail -c 4000 realmusic.out
           python3 tools/realmusic_check.py realmusic.out | tee realmusic-check.out
 
+      - name: The cue marks are drawn where their times put them
+        continue-on-error: true
+        run: |
+          # The marks are found in the rendered deck's pixels and compared with the
+          # position each cue's time and the window give, so the drawing is measured
+          # rather than assumed.
+          "$APP/Contents/MacOS/Blendy" --cueshot selftest-out/synthetic-a.wav > cueshot.out 2>&1 || true
+          head -c 2000 cueshot.out
+          python3 tools/cuemarks_check.py cueshot.out | tee cuemarks-check.out
+          grep -q '^PASS' cuemarks-check.out
+
       - name: The deck says it is analysing, and refuses PLAY while it works
         continue-on-error: true
         run: |
@@ -777,6 +788,9 @@ jobs:
           if [ ! -f analysing-check.out ] || grep -q '^FAIL' analysing-check.out; then
             echo "the analysing state measurement failed"; failed=1
           fi
+          if [ ! -f cuemarks-check.out ] || grep -q '^FAIL' cuemarks-check.out; then
+            echo "the cue mark measurement failed"; failed=1
+          fi
           exit $failed
 
       - name: Package unsigned dmg
@@ -908,6 +922,8 @@ jobs:
             autocue-check.out
             analysing.out
             analysing-check.out
+            cueshot.out
+            cuemarks-check.out
             makelong.out
             keys.out
             echorate.out

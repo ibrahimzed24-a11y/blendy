@@ -849,24 +849,30 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
 
             std::vector<juce::String> labels (energy.size());
 
+            // An intro is at the start and an outro is at the end, because that is what
+            // the words mean. Before this, every quiet block after the loudest one was
+            // called Outro, so a track whose blocks sat either side of the quiet line
+            // read Outro, Groove, Outro, Groove across its back half: keep-me came out
+            // "Intro 0+4 | Drop 4+4 | Outro 8+8 | Groove 16+16 | Outro 32+16 | Groove
+            // 48+32", which is not what that track does. A quiet block in the middle is
+            // a Break, wherever the loudest block happens to be.
             for (size_t i = 0; i < energy.size(); ++i)
             {
                 const bool quiet = energy[i] < median * 0.85;
-                const bool loud = energy[i] > median * 1.15;
                 const bool rising = i > 0 && energy[i] > energy[i - 1];
+                const bool head = i * 4 <= energy.size();
+                const bool tail = i * 4 >= energy.size() * 3;
 
                 if (i == peakIndex)
                     labels[i] = "Drop";
                 else if (i < peakIndex && rising && energy[i] > median)
                     labels[i] = "Build";
-                else if (quiet && i < peakIndex)
+                else if (quiet && head && i < peakIndex)
                     labels[i] = "Intro";
-                else if (quiet && i > peakIndex)
+                else if (quiet && tail)
                     labels[i] = "Outro";
                 else if (quiet)
                     labels[i] = "Break";
-                else if (loud)
-                    labels[i] = "Groove";
                 else
                     labels[i] = "Groove";
             }

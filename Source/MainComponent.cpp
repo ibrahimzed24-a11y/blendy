@@ -4046,6 +4046,14 @@ juce::String MainComponent::proofRestartState (const juce::String& phase) const
          + ", \"cues\": [" + values + "]}}";
 }
 
+juce::String MainComponent::proofCuePadsShown() const
+{
+    return juce::String ("{\"cuePadsAtShot\": {\"a\": ") + deckA->cuePadState()
+         + ", \"b\": " + deckB->cuePadState()
+         + ", \"trackA\": \"" + deckTrackName (0) + "\""
+         + ", \"trackB\": \"" + deckTrackName (1) + "\"}}";
+}
+
 void MainComponent::proofClearCues()
 {
     const auto track = engine.deck (0).getTrack();

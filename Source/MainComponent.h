@@ -210,6 +210,9 @@ public:
     void proofPressCuePad (int pad);
     juce::String proofCuePadState (int pad, bool afterRecall) const;
 
+    /** What the eight cue pads of both decks show right now, as data. */
+    juce::String proofCuePadsShown() const;
+
     /** The same pad, pressed on the controller: the note the DDJ-REV1 profile binds
         to that hot cue, sent through the handler a real message takes. Slot 0 is the
         channel the profile documents, slot 1 the channel his unit reports. Press and

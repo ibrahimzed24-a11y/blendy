@@ -3928,6 +3928,28 @@ void MainComponent::describeCurrentDevice()
     trail::write ("DEVICE  now " + deviceDescription);
 }
 
+void MainComponent::proofSetCue (int pad, double seconds)
+{
+    proofPlacePlayhead (seconds);
+    deckA->clickCue (pad);
+}
+
+juce::String MainComponent::proofRestartState (const juce::String& phase) const
+{
+    const auto path = deckTrackName (0).isEmpty() ? juce::String() : engine.deck (0).getTrack()->info.filePath;
+    const auto cues = path.isEmpty() ? std::array<double, Deck::numCuePoints>() : cuesFor (path);
+    juce::String values;
+
+    for (size_t i = 0; i < cues.size(); ++i)
+        values << (i > 0 ? ", " : "") << juce::String (cues[i], 3);
+
+    return juce::String ("{\"restart\": {\"phase\": \"") + phase
+         + "\", \"entries\": " + juce::String (libraryModel.getNumEntries())
+         + ", \"analysed\": " + juce::String (libraryModel.countAnalysed())
+         + ", \"track\": \"" + deckTrackName (0) + "\""
+         + ", \"cues\": [" + values + "]}}";
+}
+
 void MainComponent::proofJogTurn (int ticks)
 {
     if (ticks == 0)

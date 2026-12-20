@@ -38,6 +38,7 @@ struct LaunchOptions
     bool loadRace = false;    // two loads into one deck, the second during the first
     bool deviceChangeProof = false;   // the output device is taken away mid-session
     bool jogBendProof = false;        // the jog ring bends the tempo and gives it back
+    juce::String restartPhase;        // "write" then "read", in two processes
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -108,6 +109,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--jogbend")
         {
             options.jogBendProof = true;
+        }
+        else if (token == "--restart" && i + 1 < tokens.size())
+        {
+            options.restartPhase = tokens[++i];
         }
         else if (token == "--liveproof" && i + 1 < tokens.size())
         {
@@ -285,7 +290,7 @@ public:
             || options.loadTapSeconds > 0 || options.noDeviceProofSeconds > 0
             || options.cuePadProofSeconds > 0 || options.liveProofSeconds > 0
             || options.jogProof || options.gridProofPhase > 0 || options.deviceChangeProof
-            || options.jogBendProof)
+            || options.jogBendProof || options.restartPhase.isNotEmpty())
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -307,6 +312,9 @@ public:
             else if (options.gridProofPhase > 0)
                 gridProof = std::make_unique<GridProofRunner> (*this, *captureComponent,
                                                                options.gridProofPhase == 1);
+            else if (options.restartPhase.isNotEmpty())
+                restartProof = std::make_unique<RestartProofRunner> (*this, *captureComponent,
+                                                                     options.restartPhase == "write");
             else if (options.jogBendProof)
                 jogBendProof = std::make_unique<JogBendProofRunner> (*this, *captureComponent);
             else if (options.deviceChangeProof)
@@ -1544,6 +1552,48 @@ public:
         int tick = 0;
     };
 
+    /**
+        Quit and reopen. The first launch imports the folder, loads a track and sets a
+        cue on it; the second launch is a different process, and what it can see is
+        what survived.
+    */
+    class RestartProofRunner final : private juce::Timer
+    {
+    public:
+        RestartProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, bool writingToUse)
+            : owner (ownerToUse), component (componentToUse), writing (writingToUse)
+        {
+            startTimer (500);
+        }
+
+        ~RestartProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            ++tick;
+
+            if (writing && tick == 8)
+            {
+                component.proofSetCue (3, 6.0);   // pad 4, six seconds in
+                return;
+            }
+
+            if (tick >= (writing ? 12 : 10))
+            {
+                std::printf ("%s\n", component.proofRestartState (writing ? "write" : "read").toRawUTF8());
+                std::fflush (stdout);
+                stopTimer();
+                owner.systemRequestedQuit();
+            }
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        bool writing = false;
+        int tick = 0;
+    };
+
     /** The output device is taken away mid-session: the app has to ask for one again. */
     class DeviceChangeProofRunner final : private juce::Timer
     {
@@ -1919,6 +1969,7 @@ private:
     std::unique_ptr<NoDeviceProofRunner> noDeviceProof;
     std::unique_ptr<CuePadProofRunner> cuePadProof;
     std::unique_ptr<LiveProofRunner> liveProof;
+    std::unique_ptr<RestartProofRunner> restartProof;
     std::unique_ptr<JogBendProofRunner> jogBendProof;
     std::unique_ptr<DeviceChangeProofRunner> deviceChangeProof;
     std::unique_ptr<JogProofRunner> jogProofRunner;

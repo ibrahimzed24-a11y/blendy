@@ -590,6 +590,22 @@ jobs:
           cat loadrace.json
           python3 tools/loadrace_check.py loadrace.json | tee loadrace-check.out
 
+      - name: Quit and reopen, and find the library and the cue still there
+        continue-on-error: true
+        run: |
+          # Two processes. The first imports the folder, loads a track and sets a cue on
+          # it; the second cannot import anything, so what it sees is what survived.
+          rm -rf "$HOME/Music/Blendy"
+          find "$HOME/Library" -path '*Blendy*' -type f \
+            \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
+            -delete 2>/dev/null || true
+          "$APP/Contents/MacOS/Blendy" --restart write --library soak-music \
+            soak-music/synthetic-a.wav > restart-write.out 2>&1 || true
+          "$APP/Contents/MacOS/Blendy" --restart read \
+            soak-music/synthetic-a.wav > restart-read.out 2>&1 || true
+          grep -o '{"restart".*' restart-write.out restart-read.out | tail -2
+          python3 tools/restart_check.py restart-write.out restart-read.out | tee restart-check.out
+
       - name: The jog ring bends the tempo and gives it back
         continue-on-error: true
         run: |
@@ -690,6 +706,9 @@ jobs:
           fi
           if [ ! -f jogbend-check.out ] || grep -q '^FAIL' jogbend-check.out; then
             echo "the jog ring did not bend the tempo and give it back"; failed=1
+          fi
+          if [ ! -f restart-check.out ] || grep -q '^FAIL' restart-check.out; then
+            echo "the library or the cue did not survive a restart"; failed=1
           fi
           exit $failed
 
@@ -811,6 +830,9 @@ jobs:
             devicechange-check.out
             jogbend.out
             jogbend-check.out
+            restart-write.out
+            restart-read.out
+            restart-check.out
             leadin.out
             leadin-check.out
             keys.out

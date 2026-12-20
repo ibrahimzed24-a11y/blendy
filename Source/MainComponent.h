@@ -150,6 +150,12 @@ public:
         than doing nothing. Run once by the --nodeviceproof pass. */
     void runNoDeviceProof();
 
+    /** Sets a cue on deck A at a known position, through the pad. */
+    void proofSetCue (int pad, double seconds);
+
+    /** What survived a restart: the library, the track, and the cues on it. */
+    juce::String proofRestartState (const juce::String& phase) const;
+
     /** A jog turn as the controller sends it: a relative CC on the deck's channel.
         Positive ticks turn forward, negative back. */
     void proofJogTurn (int ticks);

@@ -137,8 +137,10 @@ What he does: closes the app mid-set, opens it again.
 Pass: the library is there without a rescan, the cues he set are still on their
 tracks, and the grids he moved are where he left them.
 
-Measured today: **partial**. The library cache and the cue store are written and
-read back inside one run; nothing measures a real quit and reopen.
+Measured today: **now measured in two processes.** The first launch imports the
+folder, loads a track and sets a cue on it; the second cannot import anything, so
+what it sees is what survived. It asserts the library came back without a rescan,
+the track came back on the deck, and the cue is where it was left.
 
 ## 12. Controller connected, then unplugged mid-session
 
@@ -147,7 +149,9 @@ What he does: unplugs the controller while both decks play.
 Pass: the audio keeps playing, the app says the controller is gone, and when it
 is plugged back in it works without a restart.
 
-Measured today: **fixed and measured** in 3e5c8dc onwards. The app listens for the
+Measured today: **fixed and measured.** The run on 8c44c0f took the output away
+the way an unplug does and the app found "Apple Virtual Sound Device" again on its
+own and said so. The app listens for the
 device list changing, describes the device it is on, and asks for a device again
 when the current one goes away. The proof closes the device the way an unplug
 does and reads what the app did about it.

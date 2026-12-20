@@ -725,6 +725,23 @@ jobs:
           if [ ! -f export-check.out ] || grep -q '^FAIL' export-check.out; then
             echo "the app does not say where the recording went"; failed=1
           fi
+          # Four proofs that were never counted, so a red one could not fail the job.
+          # The lead-in proof had been failing on every run while the gate stayed green.
+          if [ ! -f leadin-check.out ] || grep -q '^FAIL' leadin-check.out; then
+            echo "the lead-in measurement failed"; failed=1
+          fi
+          if [ ! -f realmusic-check.out ] || grep -q '^FAIL' realmusic-check.out; then
+            echo "the real-music measurement failed"; failed=1
+          fi
+          if [ ! -f midi-check.out ] || grep -q '^FAIL' midi-check.out; then
+            echo "the controller map measurement failed"; failed=1
+          fi
+          if [ ! -f device-check.out ] || grep -q '^FAIL' device-check.out; then
+            echo "the output selector measurement failed"; failed=1
+          fi
+          if [ ! -f keys.out ] || ! grep -q '"mismatches": 0' keys.out; then
+            echo "a key's name did not agree with its Camelot code"; failed=1
+          fi
           exit $failed
 
       - name: Package unsigned dmg

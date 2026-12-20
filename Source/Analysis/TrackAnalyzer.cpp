@@ -2,6 +2,7 @@
 
 #include <juce_dsp/juce_dsp.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -556,12 +557,12 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
     // one starts at the first beat instead of one beat late.
     double anchorFrames = bestPhase;
 
+    float envelopePeak = 0.0f;
+
+    for (const auto value : envelope)
+        envelopePeak = juce::jmax (envelopePeak, value);
+
     {
-        float envelopePeak = 0.0f;
-
-        for (const auto value : envelope)
-            envelopePeak = juce::jmax (envelopePeak, value);
-
         if (envelopePeak > 0.0f)
         {
             const int searchFrames = static_cast<int> (juce::jmin (static_cast<double> (envelope.size()),
@@ -617,6 +618,32 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
         }
     }
 
+    // The mirror of the walk-back above, and the reason a six-beat intro was still
+    // coming out half a bar wrong: on a steady grid every phase scores the same, so
+    // the comb search can settle five beats back, in the silence. Walking back is
+    // guarded against silence, but nothing walked *forward* out of it, so bar one sat
+    // in the lead-in and every bar after it was inverted. The anchor now moves
+    // forward by whole periods to the first place the music actually starts.
+    if (envelopePeak > 0.0f)
+    {
+        int firstOnset = -1;
+
+        for (int frame = 0; frame < static_cast<int> (envelope.size()); ++frame)
+        {
+            if (envelope[static_cast<size_t> (frame)] > 0.35f * envelopePeak)
+            {
+                firstOnset = frame;
+                break;
+            }
+        }
+
+        if (firstOnset >= 0 && static_cast<double> (firstOnset) > anchorFrames + 0.5 * period)
+        {
+            const double steps = std::floor ((static_cast<double> (firstOnset) - anchorFrames) / period + 0.5);
+            anchorFrames += steps * period;
+        }
+    }
+
     result.firstBeatSeconds = (anchorFrames * hopSize) / sampleRate;
 
     // Bars and sections. Everything the interface draws on the waveform comes from
@@ -640,6 +667,23 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
         for (int candidate = 1; candidate < 4; ++candidate)
             if (phaseScore[candidate] > phaseScore[phase])
                 phase = candidate;
+
+        // A track with no accent on the downbeat gives four scores that are equal to
+        // within the noise, and the winner is then whatever the noise did: on the
+        // six-beat lead-in fixture the bars came out one beat off for exactly this
+        // reason. The bar only moves off the first beat when the winning phase is
+        // clearly above the middle of the four; with no evidence of a bar line, bar one
+        // starts on the first beat, which is what a DJ counts from.
+        {
+            std::array<double, 4> sorted { phaseScore[0], phaseScore[1], phaseScore[2], phaseScore[3] };
+            std::sort (sorted.begin(), sorted.end());
+
+            const double highest = sorted[3];
+            const double middle = 0.5 * (sorted[1] + sorted[2]);
+
+            if (highest <= 0.0 || highest < 1.08 * middle)
+                phase = 0;
+        }
 
         result.barPhaseBeats = phase;
 

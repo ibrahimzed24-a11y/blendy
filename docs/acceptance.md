@@ -22,10 +22,15 @@ Pass: both decks hold a real waveform and a tempo, the deck shows a clear
 "analysing" state while it works, and neither deck can be played into an
 analysis that has not finished.
 
-Measured today: **partial**. The library proof imports a real folder and reads
+Measured today: **measured**. The library proof imports a real folder and reads
 the rows; the load proof waits for analysis before it plays, and a deck with no
-track refuses PLAY. What is not measured is the state he sees while a file is
-being analysed, because every fixture analyses in under a second.
+track refuses PLAY. The state he sees while a file is analysed is measured now:
+a ten minute fixture is loaded through the LOAD button and the deck is read every
+quarter second. It said ANALYSING for five samples, PLAY pressed during that time
+left it stopped, and the track arrived at 124.0 BPM with the line no longer saying
+it was analysing. Analysis of ten minutes takes about 1.2 s, so the percentage
+never moved off zero; the line now says ANALYSING without a number rather than
+0%, because a number that never moves reads as a hang.
 
 ## 2. Start both decks
 

@@ -4400,6 +4400,12 @@ juce::String MainComponent::proofRestartState (const juce::String& phase) const
          + ", \"cues\": [" + values + "]}}";
 }
 
+juce::String MainComponent::proofSectionMeters() const
+{
+    return juce::String ("{\"sectionMetersAtShot\": {\"a\": ") + deckA->sectionMeterState()
+           + ", \"b\": " + deckB->sectionMeterState() + "}}";
+}
+
 juce::String MainComponent::proofCuePadsShown() const
 {
     return juce::String ("{\"cuePadsAtShot\": {\"a\": ") + deckA->cuePadState()

@@ -139,7 +139,7 @@ public:
 
     /** The section the playhead is in, as it reads on screen, so a proof can check the
         meter against the analysis instead of looking at a picture. */
-    juce::String sectionText() const { return sectionLabel.getText(); }
+    juce::String sectionText() const { return sectionTextCache; }
 
     /** The loop length the deck is set to, in beats: what the loop pads show. */
     int loopBeats() const { return currentLoopBeats; }
@@ -206,8 +206,11 @@ private:
     double trackBpm = 0.0;
     // The section meter: which section the playhead is in, how many bars it has, and
     // how far through them the playhead is.
-    juce::Label sectionLabel;
+    // Drawn in paint() rather than carried by a Label: the meter is a row of text and a
+    // bar in the deck's own colours, and a Label in this row did not appear at all.
+    juce::Rectangle<int> sectionRowArea;
     juce::Rectangle<int> sectionMeterArea;
+    juce::String sectionTextCache;
     std::shared_ptr<const std::vector<SectionMark>> trackSections;
     double trackFirstDownbeat = 0.0;
     double trackDurationSeconds = 0.0;

@@ -231,6 +231,7 @@ public:
 
     /** What the eight cue pads of both decks show right now, as data. */
     juce::String proofCuePadsShown() const;
+    juce::String proofSectionMeters() const;
 
     /** The cue marks as pixels: where the deck actually drew them, against where the
         window and the cue times say they belong. */

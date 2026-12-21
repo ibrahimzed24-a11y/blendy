@@ -2375,9 +2375,10 @@ public:
             std::printf ("state: %s after %d checks\n", component.captureState().toRawUTF8(), attempts);
             std::printf ("%s\n", component.proofLibraryLayout().toRawUTF8());
 
-            // The pads as they are at the moment of the shot, so the picture can be
-            // checked against a number instead of counted by eye.
+            // The pads and the section meter as they are at the moment of the shot, so
+            // the picture can be checked against a number instead of counted by eye.
             std::printf ("%s\n", component.proofCuePadsShown().toRawUTF8());
+            std::printf ("%s\n", component.proofSectionMeters().toRawUTF8());
 
             const auto image = component.createComponentSnapshot (component.getLocalBounds(), true);
 

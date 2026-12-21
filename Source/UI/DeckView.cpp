@@ -66,10 +66,6 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     stateLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (stateLabel);
 
-    sectionLabel.setFont (type::label());
-    sectionLabel.setColour (juce::Label::textColourId, colour::textTertiary);
-    sectionLabel.setJustificationType (juce::Justification::centredLeft);
-    addAndMakeVisible (sectionLabel);
 
     for (auto* label : { &mixInLabel, &mixOutLabel })
     {
@@ -529,7 +525,7 @@ void DeckView::setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::v
     sectionBarCount = 0;
     sectionBarsDone = 0;
     sectionFraction = 0.0;
-    sectionLabel.setText ({}, juce::dontSendNotification);
+    sectionTextCache = {};
 
     for (auto* view : { &overview, &detail })
     {
@@ -954,11 +950,11 @@ void DeckView::refreshSectionMeter()
     if (trackSections == nullptr || trackSections->empty() || trackBpm <= 0.0
         || trackDurationSeconds <= 0.0)
     {
-        if (sectionLabel.getText().isNotEmpty())
+        if (sectionTextCache.isNotEmpty())
         {
-            sectionLabel.setText ({}, juce::dontSendNotification);
+            sectionTextCache = {};
             sectionIndex = -1;
-            repaint (sectionMeterArea);
+            repaint (sectionRowArea);
         }
 
         return;
@@ -991,14 +987,14 @@ void DeckView::refreshSectionMeter()
 
     if (found < 0)
     {
-        if (sectionIndex != -1 || sectionLabel.getText().isNotEmpty())
+        if (sectionIndex != -1 || sectionTextCache.isNotEmpty())
         {
-            sectionLabel.setText ({}, juce::dontSendNotification);
+            sectionTextCache = {};
             sectionIndex = -1;
             sectionBarCount = 0;
             sectionBarsDone = 0;
             sectionFraction = 0.0;
-            repaint (sectionMeterArea);
+            repaint (sectionRowArea);
         }
 
         return;
@@ -1015,11 +1011,11 @@ void DeckView::refreshSectionMeter()
     const auto text = section.name.toUpperCase() + "   "
                       + (remaining <= 1 ? juce::String ("NOW") : juce::String (remaining) + " BARS");
 
-    if (sectionLabel.getText() != text)
-        sectionLabel.setText (text, juce::dontSendNotification);
-
-    if (sectionLabel.findColour (juce::Label::textColourId) != sectionColour (section.name))
-        sectionLabel.setColour (juce::Label::textColourId, sectionColour (section.name));
+    if (sectionTextCache != text)
+    {
+        sectionTextCache = text;
+        repaint (sectionRowArea);
+    }
 
     if (found != sectionIndex || barsDone != sectionBarsDone || std::abs (fraction - sectionFraction) > 0.001)
     {
@@ -1027,7 +1023,7 @@ void DeckView::refreshSectionMeter()
         sectionBarCount = section.barCount;
         sectionBarsDone = barsDone;
         sectionFraction = fraction;
-        repaint (sectionMeterArea);
+        repaint (sectionRowArea);
     }
 }
 
@@ -1043,7 +1039,10 @@ juce::String DeckView::sectionMeterState() const
            + "\", \"bars\": " + juce::String (sectionBarCount)
            + ", \"barsDone\": " + juce::String (sectionBarsDone)
            + ", \"fraction\": " + juce::String (sectionFraction, 3)
-           + ", \"text\": \"" + sectionLabel.getText() + "\"}";
+           + ", \"text\": \"" + sectionTextCache
+           + "\", \"rowHeight\": " + juce::String (sectionRowArea.getHeight())
+           + ", \"rowWidth\": " + juce::String (sectionRowArea.getWidth())
+           + ", \"sections\": " + juce::String (static_cast<int> (trackSections != nullptr ? trackSections->size() : 0)) + "}";
 }
 
 void DeckView::paint (juce::Graphics& g)
@@ -1064,6 +1063,17 @@ void DeckView::paint (juce::Graphics& g)
     g.drawText (name, getLocalBounds().reduced (metrics::space3).removeFromTop (metrics::deckHeader)
                           .removeFromLeft (48),
                 juce::Justification::centredLeft, false);
+
+    // The section the playhead is in, in that section's colour, drawn here rather than
+    // carried by a Label: it is one line of text and a bar, and it has to be on screen.
+    if (trackSections != nullptr && sectionIndex >= 0
+        && sectionIndex < static_cast<int> (trackSections->size())
+        && sectionTextCache.isNotEmpty() && ! sectionRowArea.isEmpty())
+    {
+        g.setColour (sectionColour ((*trackSections)[static_cast<size_t> (sectionIndex)].name));
+        g.setFont (type::label());
+        g.drawText (sectionTextCache, sectionRowArea, juce::Justification::centredLeft, true);
+    }
 
     // The section meter: one bar per section, filled to where the playhead is, in the
     // section's own colour. No animation: it is redrawn from the beat clock.
@@ -1138,10 +1148,9 @@ void DeckView::resized()
     // The section meter sits directly under the deck's state line: the section name and
     // its bar count, then a thin bar that fills as the bars go by. Absent, not empty,
     // when the track has no sections.
-    auto sectionRow = bounds.removeFromTop (stateHeight);
-    sectionMeterArea = compact ? juce::Rectangle<int>() : sectionRow.removeFromBottom (3);
-    sectionRow.removeFromBottom (2);
-    sectionLabel.setBounds (sectionRow);
+    sectionRowArea = bounds.removeFromTop (stateHeight);
+    sectionMeterArea = compact ? juce::Rectangle<int>() : sectionRowArea.removeFromBottom (3);
+    sectionRowArea.removeFromBottom (compact ? 0 : 2);
     bounds.removeFromTop (metrics::space1);
 
     // The whole-track band across the top of the deck, the way the reference lays it

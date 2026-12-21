@@ -4094,7 +4094,7 @@ juce::String MainComponent::proofCuePadsShown() const
          + ", \"trackB\": \"" + deckTrackName (1) + "\"}}";
 }
 
-juce::String MainComponent::proofCueMarkPixels() const
+juce::String MainComponent::proofCueMarkPixels()
 {
     const auto track = engine.deck (0).getTrack();
 
@@ -4106,7 +4106,12 @@ juce::String MainComponent::proofCueMarkPixels() const
     deckA->setWaveformZoom (track->info.durationSeconds + 1.0);
 
     const auto area = deckA->detailBounds();
+    const auto drawn = deckA->detailWindowArea();   // the rows the marks actually cover
     const auto window = deckA->detailWindow();
+
+    // The playhead is the same teal as a cue mark, so the deck is sent to the end: it
+    // then sits at the right edge, out of the way of the cues being measured.
+    engine.deck (0).seekSeconds (track->info.durationSeconds);
     const auto image = deckA->createComponentSnapshot (deckA->getLocalBounds(), true);
 
     // The snapshot is at the screen's scale, which is two on a Retina runner: without
@@ -4115,10 +4120,10 @@ juce::String MainComponent::proofCueMarkPixels() const
                              ? static_cast<double> (image.getWidth()) / static_cast<double> (deckA->getWidth())
                              : 1.0;
 
-    const int scanLeft = juce::roundToInt (area.getX() * scale);
-    const int scanRight = juce::roundToInt (area.getRight() * scale);
-    const int scanTop = juce::roundToInt (area.getY() * scale);
-    const int scanBottom = juce::roundToInt (area.getBottom() * scale);
+    const int scanLeft = juce::roundToInt (drawn.getX() * scale);
+    const int scanRight = juce::roundToInt (drawn.getRight() * scale);
+    const int scanTop = juce::roundToInt (drawn.getY() * scale);
+    const int scanBottom = juce::roundToInt (drawn.getBottom() * scale);
 
     // The cue marks are drawn in accentDim, one pixel wide, the full height of the
     // window. A column counts as a mark when most of it is that colour, which is what
@@ -4136,15 +4141,18 @@ juce::String MainComponent::proofCueMarkPixels() const
         {
             const auto pixel = image.getPixelAt (x, y);
 
-            if (std::abs (pixel.getRed() - cueColour.getRed()) < 24
-                && std::abs (pixel.getGreen() - cueColour.getGreen()) < 24
-                && std::abs (pixel.getBlue() - cueColour.getBlue()) < 24)
+            // A one pixel mark at a fractional position is drawn across two columns at
+            // partial alpha, so an exact colour match finds nothing. What is distinctive
+            // about the cue colour is that its green and blue are far above its red; the
+            // beat grid is grey and the well is near-black, so neither passes.
+            if (pixel.getGreen() > pixel.getRed() + 25 && pixel.getBlue() > pixel.getRed() + 25
+                && pixel.getGreen() > 60)
                 ++hits;
         }
 
-        // Half the column is enough: the mark is drawn over the waveform, so the peaks
-        // take the rest of it.
-        if (hits * 2 > columnHeight)
+        // The marks span the window, so most of the scanned column is mark. The peaks
+        // take the rest.
+        if (hits * 5 > columnHeight * 3)
             columns.push_back (x);
     }
 
@@ -4171,7 +4179,7 @@ juce::String MainComponent::proofCueMarkPixels() const
             continue;
 
         const double fraction = (cue - window.first) / span;
-        const double wantedX = (area.getX() + fraction * area.getWidth()) * scale;
+        const double wantedX = (drawn.getX() + fraction * drawn.getWidth()) * scale;
 
         // The nearest mark to where that cue belongs, so a missing mark reads as a large
         // error rather than shifting every later pair.
@@ -4202,6 +4210,8 @@ juce::String MainComponent::proofCueMarkPixels() const
          + ", \"windowEnd\": " + juce::String (window.second, 3)
          + ", \"areaX\": " + juce::String (area.getX())
          + ", \"areaWidth\": " + juce::String (area.getWidth())
+         + ", \"drawnX\": " + juce::String (drawn.getX())
+         + ", \"drawnWidth\": " + juce::String (drawn.getWidth())
          + ", \"imageWidth\": " + juce::String (image.getWidth())
          + ", \"scale\": " + juce::String (scale, 2)
          + ", \"columnsFound\": " + juce::String (static_cast<int> (columns.size()))

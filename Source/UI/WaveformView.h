@@ -60,6 +60,10 @@ public:
     void setCues (const std::array<double, numCueMarkers>& cueSeconds);
     void setLoop (bool active, double startSeconds, double endSeconds);
 
+    /** Where the zoomed window sits inside this component, for a proof that measures
+        what is drawn in it. */
+    juce::Rectangle<float> windowAreaForProof() const { return windowArea(); }
+
     /** The stretch of the track the detail window is showing, in seconds. */
     std::pair<double, double> visibleWindow() const
     {

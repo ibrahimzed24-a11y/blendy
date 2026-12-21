@@ -54,6 +54,13 @@ public:
         a proof can measure the marks it draws instead of assuming they are right. */
     juce::Rectangle<int> detailBounds() const { return detail.getBounds(); }
     std::pair<double, double> detailWindow() const { return detail.visibleWindow(); }
+    juce::Rectangle<int> detailWindowArea() const
+    {
+        const auto inside = detail.windowAreaForProof();
+        const auto origin = detail.getBounds().getPosition();
+
+        return inside.toNearestInt().translated (origin.x, origin.y);
+    }
     bool isAnalysingTrack() const noexcept { return analysing; }
     void setError (const juce::String& message);
     void setPlayingState (bool isPlaying);

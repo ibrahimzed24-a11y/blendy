@@ -42,6 +42,7 @@ struct LaunchOptions
     juce::String analysingFile;       // a long fixture, to watch the analysing state
     juce::String cueShotFile;         // a fixture, to measure the cue marks in pixels
     bool exportProof = false;         // RECORD, stop, SHOW: does it name the right folder
+    int recordProofSeconds = 0;       // RECORD the mix, then play it back from the library
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -116,6 +117,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--export")
         {
             options.exportProof = true;
+        }
+        else if (token == "--recordproof" && i + 1 < tokens.size())
+        {
+            options.recordProofSeconds = tokens[++i].getIntValue();
         }
         else if (token == "--cueshot" && i + 1 < tokens.size())
         {
@@ -306,7 +311,8 @@ public:
             || options.cuePadProofSeconds > 0 || options.liveProofSeconds > 0
             || options.jogProof || options.gridProofPhase > 0 || options.deviceChangeProof
             || options.jogBendProof || options.restartPhase.isNotEmpty() || options.exportProof
-            || options.analysingFile.isNotEmpty() || options.cueShotFile.isNotEmpty())
+            || options.analysingFile.isNotEmpty() || options.cueShotFile.isNotEmpty()
+            || options.recordProofSeconds > 0)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -330,6 +336,9 @@ public:
                                                                options.gridProofPhase == 1);
             else if (options.exportProof)
                 exportProof = std::make_unique<ExportProofRunner> (*this, *captureComponent);
+            else if (options.recordProofSeconds > 0)
+                recordProof = std::make_unique<RecordProofRunner> (*this, *captureComponent,
+                                                                   options.recordProofSeconds);
             else if (options.cueShotFile.isNotEmpty())
                 cueMarkProof = std::make_unique<CueMarkProofRunner> (*this, *captureComponent,
                                                                     options.cueShotFile);
@@ -379,6 +388,8 @@ public:
         cuePadProof = nullptr;
         analysingProof = nullptr;
         cueMarkProof = nullptr;
+        recordProof = nullptr;
+        exportProof = nullptr;
         liveProof = nullptr;
         jogProofRunner = nullptr;
         gridProof = nullptr;
@@ -1649,6 +1660,87 @@ public:
         reads what the app says: the folder it names has to be the folder the file is
         in, or the control is telling him something that is not true.
     */
+    /**
+        RECORD, end to end, on a loaded track that is playing: the mix goes to a file,
+        the file lands in the library, and the deck plays it back from there.
+
+        Every step is the app's own control. The numbers printed are the file's own
+        size and peak, the library row the file landed in, and the deck's peak while it
+        plays the recording back, so a recording that is silent or a row that never
+        arrives shows up as a number rather than as a picture.
+    */
+    class RecordProofRunner final : private juce::Timer
+    {
+    public:
+        RecordProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse, int secondsToUse)
+            : owner (ownerToUse), component (componentToUse), seconds (secondsToUse)
+        {
+            startTimer (1000);
+        }
+
+        ~RecordProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            ++tick;
+
+            if (tick == 1)
+            {
+                component.proofKeepDeckPlaying (0);
+                return;
+            }
+
+            // The deck has to be making sound before RECORD is pressed, or the file is
+            // a recording of silence and proves nothing.
+            if (tick == 3)
+            {
+                component.proofKeepDeckPlaying (0);
+                component.proofPressRecord();
+                return;
+            }
+
+            if (tick == 3 + juce::jmax (2, seconds))
+            {
+                component.proofPressRecord();     // stop, so the file is closed
+                return;
+            }
+
+            if (tick == 5 + juce::jmax (2, seconds))
+            {
+                std::printf ("%s\n", component.proofRecordReport().toRawUTF8());
+                component.proofLoadRecordingFromLibrary();
+                return;
+            }
+
+            if (tick >= 8 + juce::jmax (2, seconds))
+            {
+                std::printf ("%s\n", component.proofRecordPlaybackState().toRawUTF8());
+
+                const auto file = juce::File::getCurrentWorkingDirectory().getChildFile ("recordproof.png");
+                const auto image = component.createComponentSnapshot (component.getLocalBounds(), true);
+                file.deleteFile();
+
+                if (auto stream = std::unique_ptr<juce::FileOutputStream> (file.createOutputStream()))
+                {
+                    juce::PNGImageFormat png;
+                    png.writeImageToStream (image, *stream);
+                    std::printf ("{\"capture\": \"recordproof.png\", \"width\": %d, \"height\": %d}\n",
+                                 image.getWidth(), image.getHeight());
+                }
+
+                std::fflush (stdout);
+                stopTimer();
+                owner.systemRequestedQuit();
+            }
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        int seconds = 8;
+        int tick = 0;
+    };
+
     class ExportProofRunner final : private juce::Timer
     {
     public:
@@ -2258,6 +2350,7 @@ private:
     std::unique_ptr<CueMarkProofRunner> cueMarkProof;
     std::unique_ptr<LiveProofRunner> liveProof;
     std::unique_ptr<ExportProofRunner> exportProof;
+    std::unique_ptr<RecordProofRunner> recordProof;
     std::unique_ptr<RestartProofRunner> restartProof;
     std::unique_ptr<JogBendProofRunner> jogBendProof;
     std::unique_ptr<DeviceChangeProofRunner> deviceChangeProof;

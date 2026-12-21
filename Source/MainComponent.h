@@ -204,6 +204,17 @@ public:
     void proofPressEject (int deckIndex);
     juce::String proofLoadState() const;
 
+    /** RECORD, pressed on the real button, then stopped the same way. The report is
+        read back out of the file on disk, so a button that lights up and writes
+        nothing cannot pass. */
+    void proofPressRecord();
+    juce::String proofRecordReport() const;
+
+    /** The recording as a library track: the row it landed in, and the deck playing
+        it back from that row. */
+    void proofLoadRecordingFromLibrary();
+    juce::String proofRecordPlaybackState() const;
+
     /** TAP, pressed on the FX panel's own button, with the times the app's handler
         saw so the readout can be checked against the taps that made it. */
     void proofPressTap();
@@ -463,6 +474,10 @@ private:
     juce::int64 recordStartRendered = 0;
     double recordingRate = 48000.0;
     juce::int64 recordingStatusUntilMs = 0;
+    // A failed start has to say so on the button itself: the status line scrolls
+    // away under whatever the deck says next, and the press then looks ignored.
+    juce::int64 recordErrorUntilMs = 0;
+    void recordStartFailed (const juce::String& reason);
     juce::File libraryFolderFile;
     juce::int64 soakStartMs = 0;
     int soakTransitions = 0;

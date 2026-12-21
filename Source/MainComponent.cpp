@@ -1750,15 +1750,39 @@ juce::String MainComponent::recordingFallbackFolder() const
                .getFullPathName();
 }
 
+void MainComponent::recordStartFailed (const juce::String& reason)
+{
+    // Three things, all of them visible: the status line in error colour, the button
+    // itself saying it failed, and a line in the trail. The trail is what he can send
+    // when the screen says nothing useful, so the reason is written there in full.
+    setStatus ("CANNOT RECORD: " + reason, true);
+    recordButton.setToggleState (false, juce::dontSendNotification);
+    recordButton.setButtonText ("RECORD FAILED");
+    recordErrorUntilMs = juce::Time::currentTimeMillis() + 8000;
+    trail::write ("RECORD  start refused: " + reason
+                  + "  (deviceOpen " + juce::String (deviceOpen ? 1 : 0)
+                  + ", engine " + juce::String (engineSource != nullptr ? 1 : 0)
+                  + ", device " + juce::String (deviceManager.getCurrentAudioDevice() != nullptr ? 1 : 0) + ")");
+}
+
 void MainComponent::startRecording()
 {
-    if (recorderWriter != nullptr)
+    if (engineSource == nullptr)
+    {
+        recordStartFailed ("ENGINE NOT READY");
         return;
+    }
+
+    if (recorderWriter != nullptr)
+    {
+        trail::write ("RECORD  press ignored: already recording "
+                      + recordingFile.getFullPathName());
+        return;
+    }
 
     if (! deviceOpen || deviceManager.getCurrentAudioDevice() == nullptr)
     {
-        setStatus ("CANNOT RECORD: NO AUDIO DEVICE", true);
-        recordButton.setToggleState (false, juce::dontSendNotification);
+        recordStartFailed ("NO AUDIO DEVICE");
         return;
     }
 
@@ -1787,9 +1811,7 @@ void MainComponent::startRecording()
 
     if (stream == nullptr)
     {
-        setStatus ("CANNOT RECORD: NO WRITABLE FOLDER", true);
-        trail::write ("RECORD  no writable folder; the button did nothing");
-        recordButton.setToggleState (false, juce::dontSendNotification);
+        recordStartFailed ("NO WRITABLE FOLDER  " + recordingFolder() + "  AND  " + recordingFallbackFolder());
         return;
     }
 
@@ -1798,8 +1820,7 @@ void MainComponent::startRecording()
 
     if (writer == nullptr)
     {
-        setStatus ("CANNOT RECORD: WAV WRITER REFUSED", true);
-        recordButton.setToggleState (false, juce::dontSendNotification);
+        recordStartFailed ("WAV WRITER REFUSED  " + recordingFile.getFullPathName());
         return;
     }
 
@@ -1823,7 +1844,8 @@ void MainComponent::startRecording()
     recordButton.setButtonText ("STOP 0:00");
     recordingStatusUntilMs = recordingStartMs + 8000;
 
-    trail::write ("RECORD  started " + recordingFile.getFullPathName());
+    trail::write ("RECORD  started " + recordingFile.getFullPathName()
+                  + "  " + juce::String (sampleRate, 0) + " Hz 24 bit");
 
     // The whole path, not just the name: "recording works but I cannot find the file"
     // is the same complaint as "recording does not work" from where he is sitting.
@@ -1913,8 +1935,100 @@ void MainComponent::stopRecording()
         if (dropped > 0)
             message << "  " << juce::String (dropped) << " BLOCKS DROPPED";
 
+        // The set he just recorded is a track: it goes straight into the library,
+        // analyses like any other, and can be loaded and played from the list. A file
+        // in a folder he has to go and find is not a finished recording.
+        const auto added = libraryModel.addFiles (juce::Array<juce::File> { recordingFile });
+
+        libraryView->refresh();
+
+        if (! added.isEmpty())
+        {
+            libraryScanner.startScan (added);
+            message << "  IN LIBRARY";
+            trail::write ("RECORD  added to the library: " + recordingFile.getFullPathName());
+        }
+        else
+        {
+            message << "  NOT IN LIBRARY";
+            trail::write ("RECORD  the file exists but the library did not take it: "
+                          + recordingFile.getFullPathName());
+        }
+
         setStatus (message, dropped > 0);
     }
+}
+
+void MainComponent::proofPressRecord()
+{
+    // The button a hand presses, not the function behind it: the click flips the
+    // toggle and runs the handler, so a button wired to nothing fails here.
+    recordButton.triggerClick();
+}
+
+juce::String MainComponent::proofRecordReport() const
+{
+    const juce::int64 bytes = recordingFile.existsAsFile() ? recordingFile.getSize() : 0;
+    const auto written = engineSource != nullptr
+                             ? engineSource->samplesWritten.load (std::memory_order_relaxed)
+                             : 0;
+    const auto dropped = engineSource != nullptr
+                             ? engineSource->droppedBlocks.load (std::memory_order_relaxed)
+                             : 0;
+
+    // The number that matters is not the file's size but whether audio is in it: a
+    // header with no samples is the same size as a second of silence. The peak comes
+    // from reading the file back through the same WAV format that wrote it.
+    double peak = 0.0;
+    double fileSeconds = 0.0;
+    int readRate = 0;
+    int readChannels = 0;
+
+    if (bytes > 44)
+    {
+        juce::WavAudioFormat wav;
+
+        if (auto stream = std::unique_ptr<juce::FileInputStream> (recordingFile.createInputStream()))
+        {
+            if (auto* reader = wav.createReaderFor (stream.release(), true))
+            {
+                fileSeconds = reader->lengthInSamples / juce::jmax (1.0, reader->sampleRate);
+                readRate = juce::roundToInt (reader->sampleRate);
+                readChannels = reader->numChannels;
+
+                juce::AudioBuffer<float> block (juce::jmax (1, reader->numChannels),
+                                                juce::jmin (static_cast<int> (reader->sampleRate * 5.0),
+                                                            static_cast<int> (reader->lengthInSamples)));
+                if (block.getNumSamples() > 0)
+                {
+                    reader->read (&block, 0, block.getNumSamples(), 0, true, true);
+                    peak = block.getMagnitude (0, block.getNumSamples());
+                }
+
+                delete reader;
+            }
+        }
+    }
+
+    juce::String json;
+    json << "{\"record\": {\"buttonText\": \"" << recordButton.getButtonText()
+         << "\", \"buttonOn\": " << (recordButton.getToggleState() ? "true" : "false")
+         << ", \"writerActive\": " << (recorderWriter != nullptr ? "true" : "false")
+         << ", \"deviceOpen\": " << (deviceOpen ? "true" : "false")
+         << ", \"file\": \"" << recordingFile.getFullPathName()
+         << "\", \"bytes\": " << bytes
+         << ", \"samplesWritten\": " << written
+         << ", \"secondsWritten\": " << juce::String (static_cast<double> (written)
+                                                       / juce::jmax (1.0, recordingRate), 3)
+         << ", \"droppedBlocks\": " << dropped
+         << ", \"fileSeconds\": " << juce::String (fileSeconds, 3)
+         << ", \"fileRate\": " << readRate
+         << ", \"fileChannels\": " << readChannels
+         << ", \"peakInFile\": " << juce::String (peak, 4)
+         << ", \"status\": \"" << statusLabel.getText()
+         << "\"}}";
+
+    return json;
 }
 
 void MainComponent::showTab (int index)
@@ -4068,6 +4182,48 @@ juce::String MainComponent::proofExportState() const
          + ", \"status\": \"" + statusLabel.getText() + "\"}}";
 }
 
+void MainComponent::proofLoadRecordingFromLibrary()
+{
+    const auto path = recordingFile.getFullPathName();
+    const int index = libraryModel.indexOfPath (path);
+
+    if (index < 0)
+        return;
+
+    proofPressEject (0);
+    loadFromLibrary (index, 0);
+    engine.deck (0).setPlaying (true);
+}
+
+juce::String MainComponent::proofRecordPlaybackState() const
+{
+    const auto path = recordingFile.getFullPathName();
+    const int index = libraryModel.indexOfPath (path);
+    const auto entry = index >= 0 ? libraryModel.getEntry (index) : LibraryEntry();
+    auto& deck = const_cast<Deck&> (engine.deck (0));
+
+    const bool holdingRecording = deck.getTrack() != nullptr
+                                  && deck.getTrack()->info.filePath == path;
+
+    juce::String json;
+    json << "{\"recordLibrary\": {\"libraryEntries\": " << libraryModel.getNumEntries()
+         << ", \"analysed\": " << libraryModel.countAnalysed()
+         << ", \"rowIndex\": " << index
+         << ", \"rowTitle\": \"" << entry.title
+         << "\", \"rowBpm\": " << juce::String (entry.bpm, 1)
+         << ", \"rowDuration\": " << juce::String (entry.durationSeconds, 2)
+         << ", \"rowAnalysed\": " << (entry.analysed ? "true" : "false")
+         << ", \"deckHoldsRecording\": " << (holdingRecording ? "true" : "false")
+         << ", \"deckPlaying\": " << (deck.isPlaying() ? "true" : "false")
+         << ", \"deckPosition\": " << juce::String (deck.getPositionSeconds(), 3)
+         << ", \"deckDuration\": " << juce::String (deck.getDurationSeconds(), 3)
+         << ", \"deckPeak\": " << juce::String (deck.getPeakLevel(), 4)
+         << ", \"status\": \"" << statusLabel.getText()
+         << "\"}}";
+
+    return json;
+}
+
 void MainComponent::proofSetCue (int pad, double seconds)
 {
     // The analysis pass fills the empty pads on load, so the pad is cleared first:
@@ -4705,6 +4861,21 @@ void MainComponent::timerCallback()
             libraryView->activateRowLoad (0, 0);
             libraryCaptureLoadPending = false;
         }
+    }
+
+    // A failed start leaves the button saying so, so a press that did nothing is not
+    // mistaken for a press that was never taken.
+    if (recorderWriter == nullptr && recordErrorUntilMs > 0
+        && juce::Time::currentTimeMillis() < recordErrorUntilMs)
+    {
+        recordButton.setButtonText ("RECORD FAILED");
+        recordButton.setColour (juce::TextButton::buttonColourId, colour::stateError);
+    }
+    else if (recorderWriter == nullptr && recordErrorUntilMs > 0)
+    {
+        recordErrorUntilMs = 0;
+        recordButton.setButtonText ("RECORD");
+        recordButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     }
 
     // While it records, the button carries the running length, counted from the

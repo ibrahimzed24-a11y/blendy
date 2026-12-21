@@ -456,6 +456,24 @@ jobs:
           tail -c 4000 realmusic.out
           python3 tools/realmusic_check.py realmusic.out | tee realmusic-check.out
 
+      - name: RECORD writes the mix, the library takes it, the deck plays it back
+        continue-on-error: true
+        run: |
+          # His gap: pressing RECORD did nothing he could see. This presses the real
+          # button on a deck that is playing, stops it the same way, and then reads the
+          # file back, finds the library row it landed in, loads that row and plays it.
+          # It starts from no library and no recordings, so the row it reports is this
+          # run's own recording and not one left behind.
+          rm -rf "$HOME/Music/Blendy"
+          find "$HOME/Library" -path '*Blendy*' -type f \
+            \( -name 'library.json' -o -name 'library-folder.txt' -o -name 'cues.json' \) \
+            -delete 2>/dev/null || true
+          "$APP/Contents/MacOS/Blendy" --recordproof 8 --library realmusic \
+            realmusic/keep-me.mp3 > recordproof.out 2>&1 || true
+          head -c 4000 recordproof.out
+          python3 tools/record_check.py recordproof.out | tee record-check.out
+          grep -q '^PASS' record-check.out
+
       - name: The cue marks are drawn where their times put them
         continue-on-error: true
         run: |
@@ -709,6 +727,9 @@ jobs:
       - name: No measurement may fail
         run: |
           failed=0
+          if grep -q '^FAIL' record-check.out; then
+            echo "the recording proof failed"; failed=1
+          fi
           if grep -q '^FAIL' deck.out; then
             echo "a deck control measurement failed"; failed=1
           fi

@@ -1,4 +1,4 @@
-name: macOS build
+name: Blendy build
 
 permissions:
   contents: write
@@ -989,3 +989,63 @@ jobs:
               --repo "${{ github.repository }}" --prerelease \
               --title "Blendy 0.1.0 (macOS universal, unsigned)" --notes-file notes.md
           fi
+
+  windows:
+    # The same source, built and exercised on Windows. What this proves is that the
+    # code compiles and runs there and that the app opens and loads a track; what it
+    # cannot prove is how it sounds, because a runner has no audio device, or how it
+    # behaves with a real controller plugged in.
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DBLENDY_BUILD_APP=ON
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Engine proofs on Windows
+        run: |
+          $SELF = "build/blendy_selftest_artefacts/Release/blendy_selftest.exe"
+          & $SELF --structure
+          & $SELF --keys
+          & $SELF --makelong 60
+          & $SELF --autocue selftest-out/long.wav
+
+      - name: The app opens and loads a track on Windows
+        run: |
+          $APP = "build/Blendy_artefacts/Release/Blendy.exe"
+          & $APP --cueshot selftest-out/long.wav > windows-launch.out 2>&1
+          Get-Content windows-launch.out
+          if (-not (Select-String -Path windows-launch.out -Pattern '"cueMarks"' -Quiet)) {
+            Write-Error "the Windows app did not start and load a track"
+            exit 1
+          }
+          if (-not (Select-String -Path windows-launch.out -Pattern '"cuesPaired": [3-9]' -Quiet)) {
+            Write-Error "the Windows app loaded a track but drew no cue marks"
+            exit 1
+          }
+
+      - name: Package
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item build/Blendy_artefacts/Release/Blendy.exe dist/
+          Copy-Item README.md dist/ -ErrorAction SilentlyContinue
+          Copy-Item windows-launch.out dist/ -ErrorAction SilentlyContinue
+          Compress-Archive -Path dist/Blendy.exe -DestinationPath dist/Blendy-0.1.1-windows-x64.zip -Force
+          $h = (Get-FileHash dist/Blendy-0.1.1-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+          "$h  Blendy-0.1.1-windows-x64.zip" | Out-File -Encoding ascii dist/SHA256SUMS-windows.txt
+          Get-Content dist/SHA256SUMS-windows.txt
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blendy-windows
+          path: |
+            dist/*.zip
+            dist/SHA256SUMS-windows.txt
+            windows-launch.out
+          if-no-files-found: warn

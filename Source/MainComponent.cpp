@@ -6,6 +6,10 @@
 
 #if JUCE_MAC || JUCE_LINUX
  #include <sys/resource.h>
+#elif JUCE_WINDOWS
+ #include <windows.h>
+ #include <psapi.h>
+ #pragma comment(lib, "psapi.lib")
 #endif
 
 #include "Analysis/TrackAnalyzer.h"
@@ -2815,6 +2819,12 @@ static juce::int64 soakPeakRssBytes()
    #else
     return static_cast<juce::int64> (usage.ru_maxrss) * 1024;      // kilobytes on Linux
    #endif
+   #elif JUCE_WINDOWS
+    PROCESS_MEMORY_COUNTERS counters {};
+    if (GetProcessMemoryInfo (GetCurrentProcess(), &counters, sizeof (counters)) != 0)
+        return static_cast<juce::int64> (counters.PeakWorkingSetSize);
+
+    return 0;
    #else
     return 0;
    #endif

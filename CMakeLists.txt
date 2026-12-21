@@ -130,7 +130,11 @@ if(BLENDY_BUILD_APP)
     # A crash report is only readable if the binary carries symbols, and the app
     # that crashed tonight carried none. Release keeps the optimisation and gains
     # the debug information; the workflow turns it into a dSYM beside the dmg.
-    target_compile_options(Blendy PRIVATE $<$<CONFIG:Release>:-g>)
+    # -g is a GCC/Clang flag; MSVC carries symbols in Release through /Zi, which the
+    # recommended config flags already set, so the flag is only added off Windows.
+    if(NOT MSVC)
+        target_compile_options(Blendy PRIVATE $<$<CONFIG:Release>:-g>)
+    endif()
 endif()
 
 # ---------------------------------------------------------------------------
@@ -250,5 +254,7 @@ if(BLENDY_BUILD_APP)
         )
     endif()
 
-    target_compile_options(blendy_library_proof PRIVATE $<$<CONFIG:Release>:-g>)
+    if(NOT MSVC)
+        target_compile_options(blendy_library_proof PRIVATE $<$<CONFIG:Release>:-g>)
+    endif()
 endif()

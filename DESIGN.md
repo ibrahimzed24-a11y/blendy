@@ -243,12 +243,14 @@ These are specified now so the v1 faceplate leaves room for them, not so they ge
 
 | Token | Value | Section |
 | --- | --- | --- |
-| `color.section.intro` | `#3F5A63` | Intro |
-| `color.section.verse` | `#5A6B45` | Verse |
-| `color.section.buildup` | `#7A6440` | Buildup |
-| `color.section.chorus` | `#B5654A` | Chorus / drop |
-| `color.section.bridge` | `#6E5A4A` | Bridge |
-| `color.section.outro` | `#454C55` | Outro |
+| `color.section.intro` | `#2F6F9F` | Intro |
+| `color.section.build` | `#B06A2C` | Build |
+| `color.section.groove` | `#2F8F7A` | Groove |
+| `color.section.drop` | `#8A4FB0` | Drop |
+| `color.section.bridge` | `#4A5568` | Break |
+| `color.section.outro` | `#3F5F7F` | Outro |
+
+`blendy::tokens::sectionColour (name)` in `Source/UI/Tokens.h` is the only place the mapping exists: the waveform band, the section meter, the cue marks and the cue pads all read it, so a section cannot be one colour in one place and another in another.
 
 **Section waveform.** A `size.sectionband` (4 px) band across the top of the waveform well, segmented by section, at full opacity; plus a 12% wash of the same colour behind that section's peaks. Peaks keep their own tokens (`color.wave.unplayed`, `color.wave.played`), so played and unplayed are still readable over a section wash. Beat and bar lines stay above the wash. The playhead stays `color.accent.signal` and is drawn last.
 
@@ -256,9 +258,15 @@ These are specified now so the v1 faceplate leaves room for them, not so they ge
 
 **States.** No sections analysed: the band and meter are absent and the waveform shows only peaks, never a grey placeholder band. Analysing: the band fills left to right at `motion.slow` behind the waveform. Failed: absent, with one line in the status bar.
 
+**Built.** The band, the wash, the meter and the section name are in v1 now, not held back for v2: `DeckView::refreshSectionMeter()` reads the deck's own clock, and the meter's state is printed by the load path (`{"sectionMeter": ...}`) so a proof checks it as data. The meter is absent in the compact deck layout, where the row is too short to hold a label and a bar without clipping the label.
+
+**Cue marks are section-coloured.** The analysis generates a pad on each section's first downbeat, longest sections first when there are more sections than pads, and fills the remaining pads from the sixteen-beat grid. A cue that marks a section is drawn in that section's colour on both waveforms and on its pad, and the pad reads `3 GROOVE`; a cue he sets by hand keeps `color.accent.dim`, because it belongs to no section. `tools/autocue_check.py` measures each section cue against that section's own downbeat, and `tools/cuemarks_check.py` checks each mark's colour against the section its pad names.
+
 ## 11. v2 surface: stem strips
 
-Three strips, `size.stemstrip` (72 px) wide, on the inner edge of each deck panel, one per stem: `VOCALS`, `INST`, `DRUMS`.
+Four strips, `size.stemstrip` (72 px) wide, on the inner edge of each deck panel, one per stem: `DRUMS`, `BASS`, `VOCALS`, `OTHER`. Four, not the three this section first specified: he asked for drums, bass, vocals and other in the v2 order, and the separators that do four stems output exactly that set.
+
+Separation runs once per track, offline, and is cached under the app's data folder keyed by the file's own content hash and the separator's version, so a track is never separated twice and the cache cannot go stale against a newer separator. The deck plays the full mix while separation runs and swaps to the stems when they arrive; nothing about separation happens on the audio thread.
 
 - Each strip: label at `type.label` in `color.text.secondary`, a `size.control.min`-tall fader in the same treatment as the channel fader, a 4 px level meter in `color.accent.dim`, and a mute toggle 44 x 24 that fills `color.surface.raised` when muted with the label in `color.text.tertiary`.
 - **States.** `separating`: the strip is drawn at 40% opacity with the percentage at `type.numeric.sm`, and the deck is not playable. `ready`: normal. `unavailable`: the three strips collapse to one line, `STEMS UNAVAILABLE`, at `type.label` in `color.text.tertiary`, and the deck plays the full mix.

@@ -68,6 +68,14 @@ set(BLENDY_COMMON_DEFINITIONS
     JUCE_MODAL_LOOPS_PERMITTED=1
 )
 
+# JUCE 8 renders through Direct2D on Windows by default. The Windows runner has no GPU
+# and the windowed app died there before its first line; Direct2D off is the software
+# path every Windows machine can run. It is set for every target that builds the app,
+# so the app and the proofs it is measured with are the same build.
+if(WIN32)
+    list(APPEND BLENDY_COMMON_DEFINITIONS JUCE_DIRECT2D=0)
+endif()
+
 # Signalsmith Stretch is up to ten times slower when built without optimisation,
 # so its translation unit is optimised even in Debug builds.
 set_source_files_properties(Source/Audio/SignalsmithTimeStretch.cpp PROPERTIES
@@ -108,13 +116,6 @@ if(BLENDY_BUILD_APP)
         JUCE_STANDALONE_APPLICATION=1
     )
 
-    # JUCE 8 renders through Direct2D on Windows by default. The Windows runner has no
-    # GPU, and the app died before its first line there; Direct2D off is the software
-    # path, which every Windows machine can run.
-    if(WIN32)
-        target_compile_definitions(Blendy PRIVATE JUCE_DIRECT2D=0)
-        target_compile_definitions(blendy_library_proof PRIVATE JUCE_DIRECT2D=0)
-    endif()
 
     target_link_libraries(Blendy PRIVATE
         juce::juce_audio_utils

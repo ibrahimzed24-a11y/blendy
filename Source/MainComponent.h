@@ -213,6 +213,7 @@ public:
     /** The recording as a library track: the row it landed in, and the deck playing
         it back from that row. */
     void proofLoadRecordingFromLibrary();
+    void proofPlayRecordingIfHeld();
     juce::String proofRecordPlaybackState() const;
 
     /** TAP, pressed on the FX panel's own button, with the times the app's handler

@@ -1719,7 +1719,7 @@ public:
 
             if (tick == 4)
             {
-                component.proofSendControllerNote (8, 0x00, true);    // hot cue pad 1, deck A
+                component.proofSendControllerNote (8, 0x07, true);    // hot cue pad 8, deck A
                 return;
             }
 
@@ -1786,6 +1786,14 @@ public:
             {
                 std::printf ("%s\n", component.proofRecordReport().toRawUTF8());
                 component.proofLoadRecordingFromLibrary();
+                return;
+            }
+
+            // The load is a job on another thread, so playback is started on the ticks
+            // after it, once the deck actually holds the recording.
+            if (tick > 5 + juce::jmax (2, seconds) && tick < 8 + juce::jmax (2, seconds))
+            {
+                component.proofPlayRecordingIfHeld();
                 return;
             }
 

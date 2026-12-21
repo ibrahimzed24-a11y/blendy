@@ -446,8 +446,13 @@ void WaveformView::paint (juce::Graphics& g)
             if (cue < start || cue > end)
                 continue;
 
+            // Whole pixels, not a fractional rectangle: an antialiased mark is a blend
+            // of the mark and whatever is behind it, and then neither the position nor
+            // the colour can be read back out of the picture exactly.
             g.setColour (cueColours[static_cast<size_t> (pad)]);
-            g.fillRect (juce::Rectangle<float> (window.getX(), timeToY (cue), window.getWidth(), 1.0f));
+            g.fillRect (juce::Rectangle<int> (juce::roundToInt (window.getX()),
+                                              juce::roundToInt (timeToY (cue)),
+                                              juce::roundToInt (window.getWidth()), 1));
         }
 
         if (position >= start && position <= end)
@@ -560,7 +565,8 @@ void WaveformView::paint (juce::Graphics& g)
 
             const float x = window.getX() + window.getWidth() * static_cast<float> ((cue - start) / (end - start));
             g.setColour (cueColours[static_cast<size_t> (pad)]);
-            g.fillRect (juce::Rectangle<float> (x, window.getY(), 1.0f, window.getHeight()));
+            g.fillRect (juce::Rectangle<int> (juce::roundToInt (x), juce::roundToInt (window.getY()),
+                                              1, juce::roundToInt (window.getHeight())));
         }
 
         if (position >= start && position <= end)
@@ -635,7 +641,7 @@ void WaveformView::paint (juce::Graphics& g)
 
             const float x = strip.getX() + strip.getWidth() * static_cast<float> (cue / duration);
             g.setColour (cueColours[static_cast<size_t> (pad)]);
-            g.fillRect (juce::Rectangle<float> (x, strip.getY(), 1.0f, 5.0f));
+            g.fillRect (juce::Rectangle<int> (juce::roundToInt (x), juce::roundToInt (strip.getY()), 1, 5));
         }
 
         // The queue's mix-out: a hand-set handover point, drawn in the warning

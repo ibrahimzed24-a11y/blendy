@@ -1053,9 +1053,22 @@ jobs:
 
       - name: The app opens and loads a track on Windows
         run: |
+          # Blendy.exe is a windowed program, so PowerShell does not wait for it: the
+          # first run of this step grepped a file the app had not written yet and read
+          # as "the app did not start". It is started, waited for with a ceiling, and
+          # its exit code printed.
           $APP = "build/Blendy_artefacts/Release/Blendy.exe"
-          & $APP --cueshot selftest-out/long.wav > windows-launch.out 2>&1
+          $proc = Start-Process -FilePath $APP -ArgumentList '--cueshot','selftest-out/long.wav' `
+            -RedirectStandardOutput windows-launch.out -RedirectStandardError windows-launch.err `
+            -PassThru -NoNewWindow
+          if (-not $proc.WaitForExit(240000)) {
+            $proc.Kill()
+            Write-Error "the Windows app did not finish in four minutes"
+            exit 1
+          }
+          "exit code $($proc.ExitCode)"
           Get-Content windows-launch.out
+          if (Test-Path windows-launch.err) { Get-Content windows-launch.err }
           if (-not (Select-String -Path windows-launch.out -Pattern '"cueMarks"' -Quiet)) {
             Write-Error "the Windows app did not start and load a track"
             exit 1
@@ -1085,4 +1098,6 @@ jobs:
             dist/*.zip
             dist/SHA256SUMS-windows.txt
             windows-launch.out
+            windows-launch.err
+            ${{ env.APPDATA }}/Blendy/trail.log
           if-no-files-found: warn

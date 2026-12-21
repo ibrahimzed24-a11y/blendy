@@ -2492,7 +2492,13 @@ std::vector<juce::MidiMessage> MainComponent::buildMidiFeedback() const
     // from the same value the faceplate draws.
     std::vector<juce::MidiMessage> messages;
 
-    auto noteFor = [this] (MidiTargetKind kind, int deck, int index, bool on, std::vector<juce::MidiMessage>& out)
+    // A note is sent once, whatever the map holds: a saved map laid over the profile can
+    // leave the same control bound twice, and a controller told the same thing twice a
+    // frame is a controller that flickers.
+    std::vector<std::pair<int, int>> alreadySent;
+
+    auto noteFor = [this, &alreadySent] (MidiTargetKind kind, int deck, int index, bool on,
+                                         std::vector<juce::MidiMessage>& out)
     {
         const auto target = MidiTarget { kind, deck, index };
 
@@ -2503,6 +2509,12 @@ std::vector<juce::MidiMessage> MainComponent::buildMidiFeedback() const
             if (! binding.isNote || ! (binding.target == target))
                 continue;
 
+            const std::pair<int, int> key { binding.channel, binding.number };
+
+            if (std::find (alreadySent.begin(), alreadySent.end(), key) != alreadySent.end())
+                continue;
+
+            alreadySent.push_back (key);
             out.push_back (juce::MidiMessage::noteOn (binding.channel, binding.number,
                                                      static_cast<juce::uint8> (on ? 0x7f : 0x00)));
         }
@@ -4312,9 +4324,23 @@ void MainComponent::proofLoadRecordingFromLibrary()
     if (index < 0)
         return;
 
+    // Loading is a job on another thread: asking the deck to play here would be asking
+    // before the file is on it, and the load then clears it. The runner starts playback
+    // once the deck actually holds the recording.
     proofPressEject (0);
     loadFromLibrary (index, 0);
-    engine.deck (0).setPlaying (true);
+}
+
+void MainComponent::proofPlayRecordingIfHeld()
+{
+    const auto path = recordingFile.getFullPathName();
+    const auto track = engine.deck (0).getTrack();
+
+    if (track == nullptr || track->info.filePath != path)
+        return;
+
+    if (! engine.deck (0).isPlaying())
+        engine.deck (0).setPlaying (true);
 }
 
 juce::String MainComponent::proofRecordPlaybackState() const
@@ -4434,9 +4460,12 @@ juce::String MainComponent::proofCueMarkPixels()
         {
             const auto& c = cuePalette[i];
 
-            if (std::abs (pixel.getRed() - c.getRed()) <= 60
-                && std::abs (pixel.getGreen() - c.getGreen()) <= 60
-                && std::abs (pixel.getBlue() - c.getBlue()) <= 60)
+            // The marks are drawn on whole pixels, so their colour is exact: a loose
+            // match let the played waveform's own tint pass for a mark and turned four
+            // cues into forty.
+            if (std::abs (pixel.getRed() - c.getRed()) <= 8
+                && std::abs (pixel.getGreen() - c.getGreen()) <= 8
+                && std::abs (pixel.getBlue() - c.getBlue()) <= 8)
                 return static_cast<int> (i);
         }
 

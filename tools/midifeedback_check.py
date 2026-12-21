@@ -14,7 +14,7 @@ import sys
 
 PLAY = (1, 0x0B)
 PFL = (1, 0x54)
-HOT_CUE_1 = (8, 0x00)
+HOT_CUE_8 = (8, 0x07)
 LOOP_8_BEATS = (8, 0x13)
 
 
@@ -49,10 +49,12 @@ def main(path):
 
     if velocity(idle, *PLAY) != 0:
         failures.append("PLAY was lit on a stopped deck")
-    if velocity(idle, *HOT_CUE_1) != 0:
-        failures.append("hot cue pad 1 was lit with no cue on it")
+    # The analysis fills the first seven pads with the track's own cues, so the pad
+    # pressed here is the eighth, which it leaves empty.
+    if velocity(idle, *HOT_CUE_8) != 0:
+        failures.append("hot cue pad 8 was lit with no cue on it")
 
-    for channel, note in (PLAY, HOT_CUE_1, PFL, LOOP_8_BEATS):
+    for channel, note in (PLAY, HOT_CUE_8, PFL, LOOP_8_BEATS):
         if velocity(after, channel, note) != 127:
             failures.append("note %d on channel %d stayed dark after its control was pressed"
                             % (note, channel))
@@ -62,7 +64,7 @@ def main(path):
             print("FAIL %s" % failure)
         return 1
 
-    print("PASS %d lights checked: PLAY, hot cue pad 1, PFL and the 8 beat loop pad are "
+    print("PASS %d lights checked: PLAY, hot cue pad 8, PFL and the 8 beat loop pad are "
           "dark before their controls are pressed and lit after, from %d messages"
           % (4, len(after["messages"])))
     return 0

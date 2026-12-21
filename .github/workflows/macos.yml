@@ -740,6 +740,9 @@ jobs:
       - name: No measurement may fail
         run: |
           failed=0
+          if grep -q '^FAIL' sections-check.out; then
+            echo "the section meter was not drawn"; failed=1
+          fi
           if grep -q '^FAIL' midifeedback-check.out; then
             echo "the controller feedback proof failed"; failed=1
           fi
@@ -839,6 +842,30 @@ jobs:
           # built: this gate runs before packaging, so looking for its output here made
           # the gate red on a build that had launched perfectly well.
           exit $failed
+
+      - name: The section meter, on a track that has sections
+        continue-on-error: true
+        run: |
+          # The two fixtures the other captures use are twenty-four seconds long and the
+          # analyser finds no sections in them, so the meter is correctly absent there.
+          # This one has three sections, and the meter's own numbers are what is checked.
+          "$SELFTEST" --makelong 90 > makelong-sections.out 2>&1 || true
+          cat makelong-sections.out
+          "$APP/Contents/MacOS/Blendy" --capture capture-sections-1180x800.png --size 1180x800 \
+            --library selftest-out selftest-out/long.wav > sections-capture.out 2>&1 || true
+          grep -o '{"sectionMetersAtShot".*' sections-capture.out | tail -1 > sections-capture.json
+          cat sections-capture.json
+          python3 tools/sections_capture_check.py sections-capture.json | tee sections-check.out
+          grep -q '^PASS' sections-check.out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: blendy-sections-capture
+          path: |
+            capture-sections-1180x800.png
+            sections-capture.json
+          if-no-files-found: warn
 
       - name: Package unsigned dmg
         # Even a red gate leaves a build behind: the parent needs something to open,

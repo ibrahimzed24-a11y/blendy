@@ -1074,7 +1074,7 @@ juce::String DeckView::sectionMeterState() const
     // Everything that decides whether a meter can be drawn is reported, including when
     // it is empty: "no section" and "no sections in the track" are different faults and
     // the picture cannot tell them apart.
-    const auto diagnostics = juce::String ("\", \"sections\": ")
+    const auto diagnostics = juce::String ("\"sections\": ")
                              + juce::String (static_cast<int> (trackSections != nullptr ? trackSections->size() : 0))
                              + ", \"bpm\": " + juce::String (trackBpm, 2)
                              + ", \"duration\": " + juce::String (trackDurationSeconds, 2)
@@ -1083,7 +1083,7 @@ juce::String DeckView::sectionMeterState() const
                              + ", \"rowWidth\": " + juce::String (sectionRowArea.getWidth());
 
     if (trackSections == nullptr || sectionIndex < 0 || sectionIndex >= static_cast<int> (trackSections->size()))
-        return "{\"section\": \"\", \"bars\": 0, \"barsDone\": 0, \"fraction\": 0.0" + diagnostics + "}";
+        return "{\"section\": \"\", \"bars\": 0, \"barsDone\": 0, \"fraction\": 0.0, " + diagnostics + "}";
 
     const auto& section = (*trackSections)[static_cast<size_t> (sectionIndex)];
 
@@ -1092,7 +1092,7 @@ juce::String DeckView::sectionMeterState() const
            + "\", \"bars\": " + juce::String (sectionBarCount)
            + ", \"barsDone\": " + juce::String (sectionBarsDone)
            + ", \"fraction\": " + juce::String (sectionFraction, 3)
-           + ", \"text\": \"" + sectionTextCache + "\"" + diagnostics + "}";
+           + ", \"text\": \"" + sectionTextCache + "\", " + diagnostics + "}";
 }
 
 void DeckView::paint (juce::Graphics& g)

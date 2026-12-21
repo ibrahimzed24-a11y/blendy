@@ -563,9 +563,16 @@ void WaveformView::paint (juce::Graphics& g)
             if (cue < start || cue > end)
                 continue;
 
+            // A cue at the very start of the window lands on the well's own edge, where
+            // the border and the clipping can eat it: the mark is kept one pixel inside,
+            // which is a whole pixel of the picture and nothing to the ear.
             const float x = window.getX() + window.getWidth() * static_cast<float> ((cue - start) / (end - start));
+            const int markX = juce::jlimit (juce::roundToInt (window.getX()) + 1,
+                                            juce::roundToInt (window.getRight()) - 1,
+                                            juce::roundToInt (x));
+
             g.setColour (cueColours[static_cast<size_t> (pad)]);
-            g.fillRect (juce::Rectangle<int> (juce::roundToInt (x), juce::roundToInt (window.getY()),
+            g.fillRect (juce::Rectangle<int> (markX, juce::roundToInt (window.getY()),
                                               1, juce::roundToInt (window.getHeight())));
         }
 
@@ -640,8 +647,12 @@ void WaveformView::paint (juce::Graphics& g)
                 continue;
 
             const float x = strip.getX() + strip.getWidth() * static_cast<float> (cue / duration);
+            const int markX = juce::jlimit (juce::roundToInt (strip.getX()) + 1,
+                                            juce::roundToInt (strip.getRight()) - 1,
+                                            juce::roundToInt (x));
+
             g.setColour (cueColours[static_cast<size_t> (pad)]);
-            g.fillRect (juce::Rectangle<int> (juce::roundToInt (x), juce::roundToInt (strip.getY()), 1, 5));
+            g.fillRect (juce::Rectangle<int> (markX, juce::roundToInt (strip.getY()), 1, 5));
         }
 
         // The queue's mix-out: a hand-set handover point, drawn in the warning

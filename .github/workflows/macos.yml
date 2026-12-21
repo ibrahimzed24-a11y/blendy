@@ -798,6 +798,9 @@ jobs:
           if [ ! -f soak-cues-check.out ] || grep -q '^FAIL' soak-cues-check.out; then
             echo "the long session lost a cue or dropped audio"; failed=1
           fi
+          if [ ! -f dmg-launch.out ] || ! grep -q '"cueMarks"' dmg-launch.out; then
+            echo "the packaged app did not start and load a track"; failed=1
+          fi
           exit $failed
 
       - name: Package unsigned dmg
@@ -810,6 +813,21 @@ jobs:
           hdiutil create -volname Blendy -srcfolder "$APP" -ov -format UDZO "dist/Blendy-0.1.0-macOS-universal.dmg"
           shasum -a 256 dist/*.dmg | tee dist/SHA256SUMS.txt
           ls -la dist
+
+      - name: The packaged app opens and loads a track
+        if: always()
+        run: |
+          # The artefact, not the build tree. This mounts the dmg, starts the app from
+          # inside it and makes it load and analyse a track, so the thing he downloads is
+          # known to start and to work rather than assumed to.
+          hdiutil attach dist/Blendy-0.1.0-macOS-universal.dmg -mountpoint /Volumes/Blendy -nobrowse -quiet
+          "/Volumes/Blendy/Blendy.app/Contents/MacOS/Blendy" --cueshot selftest-out/synthetic-a.wav > dmg-launch.out 2>&1 || true
+          head -c 1500 dmg-launch.out
+          grep -q '"cueMarks"' dmg-launch.out
+          grep -q '"cuesPaired": [3-9]' dmg-launch.out
+          lipo -info "/Volumes/Blendy/Blendy.app/Contents/MacOS/Blendy" | tee dmg-arch.txt
+          du -sh dist/Blendy-0.1.0-macOS-universal.dmg
+          hdiutil detach /Volumes/Blendy -quiet
 
       - name: Upload artifacts
         if: always()
@@ -933,6 +951,8 @@ jobs:
             cuemarks-check.out
             soak.json
             soak-cues-check.out
+            dmg-launch.out
+            dmg-arch.txt
             makelong.out
             keys.out
             echorate.out

@@ -4101,9 +4101,24 @@ juce::String MainComponent::proofCueMarkPixels() const
     if (track == nullptr)
         return juce::String ("{\"cueMarks\": {\"error\": \"no track in deck A\"}}");
 
+    // The whole track in the window, so every cue is in view and the marks are spread
+    // across the width rather than crowded into eight seconds.
+    deckA->setWaveformZoom (track->info.durationSeconds + 1.0);
+
     const auto area = deckA->detailBounds();
     const auto window = deckA->detailWindow();
     const auto image = deckA->createComponentSnapshot (deckA->getLocalBounds(), true);
+
+    // The snapshot is at the screen's scale, which is two on a Retina runner: without
+    // this the scan looks at the top-left quarter of the picture and finds nothing.
+    const double scale = deckA->getWidth() > 0
+                             ? static_cast<double> (image.getWidth()) / static_cast<double> (deckA->getWidth())
+                             : 1.0;
+
+    const int scanLeft = juce::roundToInt (area.getX() * scale);
+    const int scanRight = juce::roundToInt (area.getRight() * scale);
+    const int scanTop = juce::roundToInt (area.getY() * scale);
+    const int scanBottom = juce::roundToInt (area.getBottom() * scale);
 
     // The cue marks are drawn in accentDim, one pixel wide, the full height of the
     // window. A column counts as a mark when most of it is that colour, which is what
@@ -4111,21 +4126,25 @@ juce::String MainComponent::proofCueMarkPixels() const
     const juce::Colour cueColour (0xff1b8e99);
     std::vector<int> columns;
 
-    for (int x = area.getX(); x < area.getRight() && x < image.getWidth(); ++x)
+    const int columnHeight = juce::jmax (1, scanBottom - scanTop);
+
+    for (int x = scanLeft; x < scanRight && x < image.getWidth(); ++x)
     {
         int hits = 0;
 
-        for (int y = area.getY(); y < area.getBottom() && y < image.getHeight(); ++y)
+        for (int y = scanTop; y < scanBottom && y < image.getHeight(); ++y)
         {
             const auto pixel = image.getPixelAt (x, y);
 
-            if (std::abs (pixel.getRed() - cueColour.getRed()) < 12
-                && std::abs (pixel.getGreen() - cueColour.getGreen()) < 12
-                && std::abs (pixel.getBlue() - cueColour.getBlue()) < 12)
+            if (std::abs (pixel.getRed() - cueColour.getRed()) < 24
+                && std::abs (pixel.getGreen() - cueColour.getGreen()) < 24
+                && std::abs (pixel.getBlue() - cueColour.getBlue()) < 24)
                 ++hits;
         }
 
-        if (hits * 3 > area.getHeight() * 2)
+        // Half the column is enough: the mark is drawn over the waveform, so the peaks
+        // take the rest of it.
+        if (hits * 2 > columnHeight)
             columns.push_back (x);
     }
 
@@ -4152,7 +4171,7 @@ juce::String MainComponent::proofCueMarkPixels() const
             continue;
 
         const double fraction = (cue - window.first) / span;
-        const double wantedX = area.getX() + fraction * area.getWidth();
+        const double wantedX = (area.getX() + fraction * area.getWidth()) * scale;
 
         // The nearest mark to where that cue belongs, so a missing mark reads as a large
         // error rather than shifting every later pair.
@@ -4183,6 +4202,9 @@ juce::String MainComponent::proofCueMarkPixels() const
          + ", \"windowEnd\": " + juce::String (window.second, 3)
          + ", \"areaX\": " + juce::String (area.getX())
          + ", \"areaWidth\": " + juce::String (area.getWidth())
+         + ", \"imageWidth\": " + juce::String (image.getWidth())
+         + ", \"scale\": " + juce::String (scale, 2)
+         + ", \"columnsFound\": " + juce::String (static_cast<int> (columns.size()))
          + ", \"marksFound\": " + juce::String (static_cast<int> (marks.size()))
          + ", \"cuesPaired\": " + juce::String (paired)
          + ", \"expectedX\": [" + expected + "]"

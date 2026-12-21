@@ -1,6 +1,7 @@
 #include "UI/DeckView.h"
 
 #include <cstdio>
+#include <initializer_list>
 
 #include "UI/KeyReadout.h"
 #include "UI/Tokens.h"
@@ -80,8 +81,15 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     overview.setName ("overview");
     detail.setName ("detail");
 
-    for (auto* component : { (juce::Component*) &titleLabel, &bpmLabel, &keyLabel, &stateLabel,
-                             &mixInLabel, &mixOutLabel, &overview, &detail })
+    // Typed explicitly: a braced list of pointers of different classes does not deduce on
+    // MSVC, and the strip takes them all as plain components anyway.
+    const std::initializer_list<juce::Component*> adopted
+    {
+        &titleLabel, &bpmLabel, &keyLabel, &stateLabel,
+        &mixInLabel, &mixOutLabel, &overview, &detail
+    };
+
+    for (auto* component : adopted)
         waveformStrip->adopt (component);
 
 

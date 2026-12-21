@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include <initializer_list>
 
 #include <algorithm>
 #include <cmath>
@@ -5378,9 +5379,13 @@ void MainComponent::resized()
 
         // Nothing from the old middle column is on screen any more. Its state is still
         // what the engine follows, which is why these are hidden rather than deleted.
-        for (auto* component : { (juce::Component*) &transitionButton, &transitionValueLabel,
-                                 &transitionStateLabel, &beatsLabel, &beats4, &beats8, &beats16,
-                                 &modeLabel, &modeBox })
+        const std::initializer_list<juce::Component*> retired
+        {
+            &transitionButton, &transitionValueLabel, &transitionStateLabel, &beatsLabel,
+            &beats4, &beats8, &beats16, &modeLabel, &modeBox
+        };
+
+        for (auto* component : retired)
             if (component != nullptr)
                 component->setVisible (false);
 

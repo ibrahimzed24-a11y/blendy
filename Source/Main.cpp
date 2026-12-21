@@ -43,6 +43,7 @@ struct LaunchOptions
     juce::String cueShotFile;         // a fixture, to measure the cue marks in pixels
     bool exportProof = false;         // RECORD, stop, SHOW: does it name the right folder
     int recordProofSeconds = 0;       // RECORD the mix, then play it back from the library
+    bool midiFeedbackProof = false;   // a controller message in, the matching light out
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -117,6 +118,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--export")
         {
             options.exportProof = true;
+        }
+        else if (token == "--midifeedbackproof")
+        {
+            options.midiFeedbackProof = true;
         }
         else if (token == "--recordproof" && i + 1 < tokens.size())
         {
@@ -312,7 +317,7 @@ public:
             || options.jogProof || options.gridProofPhase > 0 || options.deviceChangeProof
             || options.jogBendProof || options.restartPhase.isNotEmpty() || options.exportProof
             || options.analysingFile.isNotEmpty() || options.cueShotFile.isNotEmpty()
-            || options.recordProofSeconds > 0)
+            || options.recordProofSeconds > 0 || options.midiFeedbackProof)
         {
             // A window is clamped to the display, so a capture never goes through
             // one: the faceplate is laid out at the exact design size offscreen and
@@ -336,6 +341,8 @@ public:
                                                                options.gridProofPhase == 1);
             else if (options.exportProof)
                 exportProof = std::make_unique<ExportProofRunner> (*this, *captureComponent);
+            else if (options.midiFeedbackProof)
+                midiFeedbackProofRunner = std::make_unique<MidiFeedbackProofRunner> (*this, *captureComponent);
             else if (options.recordProofSeconds > 0)
                 recordProof = std::make_unique<RecordProofRunner> (*this, *captureComponent,
                                                                    options.recordProofSeconds);
@@ -389,6 +396,7 @@ public:
         analysingProof = nullptr;
         cueMarkProof = nullptr;
         recordProof = nullptr;
+        midiFeedbackProofRunner = nullptr;
         exportProof = nullptr;
         liveProof = nullptr;
         jogProofRunner = nullptr;
@@ -1669,6 +1677,74 @@ public:
         plays the recording back, so a recording that is silent or a row that never
         arrives shows up as a number rather than as a picture.
     */
+    /**
+        A controller message in, the matching light out.
+
+        The app is driven through the same messages a DDJ-REV1 sends: PLAY, a hot cue
+        pad, PFL and a loop length. After each one the feedback is printed as the
+        messages the app would send back, so the loop is measured without a controller
+        on the desk. What this cannot prove is that a real unit lights up; there is no
+        hardware here and the runner has no MIDI port.
+    */
+    class MidiFeedbackProofRunner final : private juce::Timer
+    {
+    public:
+        MidiFeedbackProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse)
+            : owner (ownerToUse), component (componentToUse)
+        {
+            startTimer (1000);
+        }
+
+        ~MidiFeedbackProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            ++tick;
+
+            if (tick == 2)
+            {
+                // Before anything is pressed: the deck is loaded and stopped, so PLAY is
+                // dark and no pad is lit.
+                std::printf ("{\"midiFeedbackStep\": {\"step\": \"idle\", \"state\": %s}}\n",
+                             component.midiFeedbackJson().toRawUTF8());
+                return;
+            }
+
+            if (tick == 3)
+            {
+                component.proofSendControllerNote (1, 0x0B, true);    // PLAY, deck A
+                return;
+            }
+
+            if (tick == 4)
+            {
+                component.proofSendControllerNote (8, 0x00, true);    // hot cue pad 1, deck A
+                return;
+            }
+
+            if (tick == 5)
+            {
+                component.proofSendControllerNote (1, 0x54, true);    // PFL, deck A
+                component.proofSendControllerNote (8, 0x13, true);    // loop length pad 4, deck A
+                return;
+            }
+
+            if (tick == 6)
+            {
+                std::printf ("{\"midiFeedbackStep\": {\"step\": \"after\", \"state\": %s}}\n",
+                             component.midiFeedbackJson().toRawUTF8());
+                std::fflush (stdout);
+                stopTimer();
+                owner.systemRequestedQuit();
+            }
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        int tick = 0;
+    };
+
     class RecordProofRunner final : private juce::Timer
     {
     public:
@@ -2351,6 +2427,7 @@ private:
     std::unique_ptr<LiveProofRunner> liveProof;
     std::unique_ptr<ExportProofRunner> exportProof;
     std::unique_ptr<RecordProofRunner> recordProof;
+    std::unique_ptr<MidiFeedbackProofRunner> midiFeedbackProofRunner;
     std::unique_ptr<RestartProofRunner> restartProof;
     std::unique_ptr<JogBendProofRunner> jogBendProof;
     std::unique_ptr<DeviceChangeProofRunner> deviceChangeProof;

@@ -456,6 +456,19 @@ jobs:
           tail -c 4000 realmusic.out
           python3 tools/realmusic_check.py realmusic.out | tee realmusic-check.out
 
+      - name: A controller message in, the matching light out
+        continue-on-error: true
+        run: |
+          # The app is driven through the messages a REV1 sends, and after each one it
+          # prints the messages it would send back. What this cannot prove is that a real
+          # unit lights up: there is no controller on a runner.
+          rm -rf "$HOME/Music/Blendy"
+          "$APP/Contents/MacOS/Blendy" --midifeedbackproof realmusic/keep-me.mp3 \
+            > midifeedback.out 2>&1 || true
+          head -c 3000 midifeedback.out
+          python3 tools/midifeedback_check.py midifeedback.out | tee midifeedback-check.out
+          grep -q '^PASS' midifeedback-check.out
+
       - name: RECORD writes the mix, the library takes it, the deck plays it back
         continue-on-error: true
         run: |
@@ -727,6 +740,9 @@ jobs:
       - name: No measurement may fail
         run: |
           failed=0
+          if grep -q '^FAIL' midifeedback-check.out; then
+            echo "the controller feedback proof failed"; failed=1
+          fi
           if grep -q '^FAIL' record-check.out; then
             echo "the recording proof failed"; failed=1
           fi

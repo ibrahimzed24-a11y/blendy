@@ -140,6 +140,9 @@ public:
     /** The section the playhead is in, as it reads on screen, so a proof can check the
         meter against the analysis instead of looking at a picture. */
     juce::String sectionText() const { return sectionLabel.getText(); }
+
+    /** The loop length the deck is set to, in beats: what the loop pads show. */
+    int loopBeats() const { return currentLoopBeats; }
     juce::String sectionMeterState() const;
 
     /** What the eight cue pads actually show, as data rather than as pixels: each pad's

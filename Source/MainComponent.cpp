@@ -2462,12 +2462,125 @@ void MainComponent::refreshMidiDevices()
         }
     }
 
+    // The same devices, for the lights. A controller is one box: listening to it and
+    // never answering leaves half of it dark.
+    for (const auto& device : juce::MidiOutput::getAvailableDevices())
+    {
+        if (midiOutputDevices.contains (device.identifier))
+            continue;
+
+        if (auto output = juce::MidiOutput::openDevice (device.identifier))
+        {
+            midiOutputs.push_back (std::move (output));
+            midiOutputDevices.add (device.identifier);
+            trail::write ("MIDI  output opened: " + device.name);
+        }
+    }
+
     if (names == midiDeviceNames)
         return;
 
     midiDeviceNames = names;
 
     updateMidiStatusLabels();
+}
+
+std::vector<juce::MidiMessage> MainComponent::buildMidiFeedback() const
+{
+    // What the controller's lights should say, read from the app's own state. A light
+    // that disagrees with the screen is worse than no light, so every message is built
+    // from the same value the faceplate draws.
+    std::vector<juce::MidiMessage> messages;
+
+    auto noteFor = [this] (MidiTargetKind kind, int deck, int index, bool on, std::vector<juce::MidiMessage>& out)
+    {
+        const auto target = MidiTarget { kind, deck, index };
+
+        for (int i = 0; i < midiMapping.getNumBindings(); ++i)
+        {
+            const auto binding = midiMapping.getBinding (i);
+
+            if (! binding.isNote || ! (binding.target == target))
+                continue;
+
+            out.push_back (juce::MidiMessage::noteOn (binding.channel, binding.number,
+                                                     static_cast<juce::uint8> (on ? 0x7f : 0x00)));
+        }
+    };
+
+    for (int deck = 0; deck < 2; ++deck)
+    {
+        auto& engineDeck = const_cast<MixEngine&> (engine).deck (deck);
+        const auto cues = engineDeck.getTrack() != nullptr ? cuesFor (engineDeck.getTrack()->info.filePath)
+                                                           : std::array<double, Deck::numCuePoints>();
+
+        noteFor (MidiTargetKind::playPause, deck, 0, engineDeck.isPlaying(), messages);
+        noteFor (MidiTargetKind::pfl, deck, 0, engine.isDeckCue (deck), messages);
+        noteFor (MidiTargetKind::loopToggle, deck, 0, engineDeck.isLoopActive(), messages);
+
+        for (int pad = 0; pad < Deck::numCuePoints; ++pad)
+            noteFor (MidiTargetKind::hotCue, deck, pad, cues[static_cast<size_t> (pad)] >= 0.0, messages);
+
+        // The loop length pads: the chosen length is lit, the rest are dark.
+        const int loopBeats = (deck == 0 ? deckA : deckB)->loopBeats();
+        static const int lengths[8] = { 1, 2, 4, 8, 16, 32, 64, 128 };
+
+        for (int pad = 0; pad < 8; ++pad)
+            noteFor (MidiTargetKind::beatLoop, deck, pad, lengths[pad] == loopBeats, messages);
+    }
+
+    return messages;
+}
+
+void MainComponent::sendMidiFeedback()
+{
+    const auto messages = buildMidiFeedback();
+
+    // Sent only when something changed: a controller that is told its own state forty
+    // times a second spends the night blinking.
+    juce::StringArray lines;
+
+    for (const auto& message : messages)
+        lines.add (message.getDescription());
+
+    if (lines == midiFeedbackSent)
+        return;
+
+    midiFeedbackSent = lines;
+
+    for (auto& output : midiOutputs)
+        if (output != nullptr)
+            for (const auto& message : messages)
+                output->sendMessageNow (message);
+}
+
+juce::String MainComponent::midiFeedbackJson() const
+{
+    const auto messages = buildMidiFeedback();
+
+    juce::String list;
+
+    for (size_t i = 0; i < messages.size(); ++i)
+    {
+        const auto& message = messages[i];
+        list << (i > 0 ? ", " : "")
+             << "{\"channel\": " << message.getChannel()
+             << ", \"note\": " << message.getNoteNumber()
+             << ", \"velocity\": " << static_cast<int> (message.getVelocity()) << "}";
+    }
+
+    return juce::String ("{\"midiFeedback\": {\"outputs\": ")
+           + juce::String (static_cast<int> (midiOutputs.size()))
+           + ", \"messages\": [" + list + "]}}";
+}
+
+void MainComponent::proofSendControllerNote (int channel, int note, bool on)
+{
+    // A message from the controller, through the same path a real one takes: the
+    // feedback proof has to prove the loop (message in, state changed, light out), not
+    // the state on its own.
+    handleMidiOnMessageThread (juce::MidiMessage::noteOn (channel, note,
+                                                          static_cast<juce::uint8> (on ? 100 : 0)));
 }
 
 void MainComponent::updateMidiStatusLabels()
@@ -4914,6 +5027,10 @@ void MainComponent::timerCallback()
 
     deckA->refreshFromDeck();
     deckB->refreshFromDeck();
+
+    // The controller's lights follow the same state the faceplate just drew, on the
+    // same tick, so the two can never disagree for longer than one frame.
+    sendMidiFeedback();
 
     libraryView->tick();
     driveAutoMix();

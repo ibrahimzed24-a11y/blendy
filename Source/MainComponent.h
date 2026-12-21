@@ -281,6 +281,15 @@ public:
     void proofJogPlay();
     juce::String proofJogState (const juce::String& phase) const;
     juce::String midiMapJson() const;
+
+    /** The messages the app would send to light the controller: what a player looks
+        at instead of the screen. Built from the app's own state, so a proof can read
+        them without a controller plugged in, and sent to every open output when one
+        is. */
+    std::vector<juce::MidiMessage> buildMidiFeedback() const;
+    void sendMidiFeedback();
+    juce::String midiFeedbackJson() const;
+    void proofSendControllerNote (int channel, int note, bool on);
     void proofClickDisplayButton() { displayButton.triggerClick(); }
     void proofClickDisplayCloseButton();
     void proofDeckControl (int step);
@@ -512,6 +521,12 @@ private:
     bool midiLearnArmed = false;
     juce::StringArray midiDeviceNames;
     juce::StringArray midiOpenDevices;
+    // Controllers get told what the app is doing: the lights on a REV1 are the only
+    // state a DJ sees while both hands are on the unit.
+    juce::StringArray midiOutputDevices;
+    std::vector<std::unique_ptr<juce::MidiOutput>> midiOutputs;
+    juce::StringArray midiFeedbackSent;
+    juce::int64 midiFeedbackTickMs = 0;
     juce::String midiProfileName;
     juce::String midiLastText;
     juce::String midiLearnProofJson;

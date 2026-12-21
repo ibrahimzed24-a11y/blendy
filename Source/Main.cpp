@@ -190,8 +190,20 @@ public:
     const juce::String getApplicationVersion() override { return "0.1.0"; }
     bool moreThanOneInstanceAllowed() override { return false; }
 
+    BlendyApplication()
+    {
+        // The first mark on the record: a run that dies before this line dies inside
+        // JUCE's own startup, and a run that dies after it does not. Printed as well as
+        // logged, because the trail cannot be opened until the app data folder exists.
+        std::printf ("BLENDY START\n");
+        std::fflush (stdout);
+    }
+
     void initialise (const juce::String& commandLine) override
     {
+        std::printf ("BLENDY INITIALISE\n");
+        std::fflush (stdout);
+
         // Before anything else: from here on, an exit that would otherwise be
         // silent writes its own last line and a backtrace to the trail.
         trail::installCrashHandlers();
@@ -199,7 +211,13 @@ public:
         trail::write ("START  Blendy " + getApplicationVersion() + "  " + juce::SystemStats::getOperatingSystemName()
                       + "  " + juce::SystemStats::getDeviceDescription());
 
+        std::printf ("BLENDY TRAIL OPEN\n");
+        std::fflush (stdout);
+
         options = parseCommandLine (commandLine);
+
+        std::printf ("BLENDY OPTIONS PARSED\n");
+        std::fflush (stdout);
 
         lookAndFeel = std::make_unique<BlendyLookAndFeel>();
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get());
@@ -324,6 +342,8 @@ public:
             // snapshotted, which is the only way to get a true 1440x900 on a
             // 1024x768 runner.
             captureComponent = std::make_unique<MainComponent>();
+            std::printf ("BLENDY COMPONENT BUILT\n");
+            std::fflush (stdout);
             captureComponent->setSize (options.captureWidth > 0 ? options.captureWidth : 1440,
                                        options.captureHeight > 0 ? options.captureHeight : 900);
             if (options.libraryFolder.isDirectory())

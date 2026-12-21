@@ -1051,6 +1051,16 @@ jobs:
           & $SELF --makelong 60
           & $SELF --autocue selftest-out/long.wav
 
+      - name: Catch a crash on the runner
+        run: |
+          # If the app dies on the runner, keep the dump: a stack is the difference
+          # between knowing where it died and guessing.
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps'
+          New-Item -Path $key -Force | Out-Null
+          Set-ItemProperty -Path $key -Name DumpFolder -Value "$PWD\dumps"
+          Set-ItemProperty -Path $key -Name DumpType -Value 2
+          New-Item -ItemType Directory -Force -Path dumps | Out-Null
+
       - name: The app opens and loads a track on Windows
         run: |
           # Blendy.exe is a windowed program, so PowerShell does not wait for it: the
@@ -1090,6 +1100,15 @@ jobs:
           Get-Content dist/SHA256SUMS-windows.txt
           Get-ChildItem dist
 
+      - name: Keep the app's own trail
+        if: always()
+        run: |
+          # env.APPDATA is not the machine's variable, so the trail is copied out here,
+          # where the real path is known, and uploaded from the workspace.
+          $trail = Join-Path $env:APPDATA 'Blendy\trail.log'
+          if (Test-Path $trail) { Copy-Item $trail trail-windows.log; Get-Content trail-windows.log -Tail 40 }
+          else { "no trail log was written: the app died before it could open one" | Out-File trail-windows.log }
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1099,5 +1118,6 @@ jobs:
             dist/SHA256SUMS-windows.txt
             windows-launch.out
             windows-launch.err
-            ${{ env.APPDATA }}/Blendy/trail.log
+            trail-windows.log
+            dumps/*.dmp
           if-no-files-found: warn

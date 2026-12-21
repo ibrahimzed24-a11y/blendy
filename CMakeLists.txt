@@ -108,6 +108,14 @@ if(BLENDY_BUILD_APP)
         JUCE_STANDALONE_APPLICATION=1
     )
 
+    # JUCE 8 renders through Direct2D on Windows by default. The Windows runner has no
+    # GPU, and the app died before its first line there; Direct2D off is the software
+    # path, which every Windows machine can run.
+    if(WIN32)
+        target_compile_definitions(Blendy PRIVATE JUCE_DIRECT2D=0)
+        target_compile_definitions(blendy_library_proof PRIVATE JUCE_DIRECT2D=0)
+    endif()
+
     target_link_libraries(Blendy PRIVATE
         juce::juce_audio_utils
         juce::juce_audio_devices

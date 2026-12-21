@@ -106,6 +106,7 @@ if(BLENDY_BUILD_APP)
         Source/UI/LevelMeter.cpp
         Source/UI/QueueView.cpp
         Source/UI/WaveformView.cpp
+        Source/UI/WaveformStrip.cpp
         ${BLENDY_ENGINE_SOURCES}
     )
 
@@ -234,6 +235,7 @@ if(BLENDY_BUILD_APP)
         Source/UI/LevelMeter.cpp
         Source/UI/QueueView.cpp
         Source/UI/WaveformView.cpp
+        Source/UI/WaveformStrip.cpp
         ${BLENDY_ENGINE_SOURCES}
     )
 

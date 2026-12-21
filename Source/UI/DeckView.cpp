@@ -66,13 +66,30 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     stateLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (stateLabel);
 
+    // The waveform and the labels that read it live in their own strip across the top
+    // of the window. The strip is handed these components, so there is still one
+    // waveform, one set of labels and one place where their values are set; only the
+    // position belongs to the strip.
+    waveformStrip = std::make_unique<WaveformStrip> (name);
+    titleLabel.setName ("title");
+    bpmLabel.setName ("tempo");
+    keyLabel.setName ("key");
+    stateLabel.setName ("state");
+    mixInLabel.setName ("mixIn");
+    mixOutLabel.setName ("mixOut");
+    overview.setName ("overview");
+    detail.setName ("detail");
+
+    for (auto* component : { (juce::Component*) &titleLabel, &bpmLabel, &keyLabel, &stateLabel,
+                             &mixInLabel, &mixOutLabel, &overview, &detail })
+        waveformStrip->adopt (component);
+
 
     for (auto* label : { &mixInLabel, &mixOutLabel })
     {
         label->setFont (type::label());
         label->setColour (juce::Label::textColourId, colour::textTertiary);
         label->setJustificationType (juce::Justification::centredLeft);
-        addAndMakeVisible (*label);
     }
 
     mixOutLabel.setJustificationType (juce::Justification::centredRight);
@@ -86,8 +103,6 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     // right. Left vertical, it drew a horizontal playhead and stacked its bar numbers
     // up the left edge inside a box 300 pixels wide.
     detail.setVertical (false);
-    addAndMakeVisible (overview);
-    addAndMakeVisible (detail);
 
     // A click or drag on the waveform or its strip seeks the deck.
     detail.onSeek = [this] (double seconds)
@@ -989,185 +1004,71 @@ DeckView::SectionNow DeckView::currentSection() const
 
 void DeckView::refreshSectionMeter()
 {
-    if (trackSections == nullptr || trackSections->empty() || trackBpm <= 0.0
-        || trackDurationSeconds <= 0.0)
-    {
-        if (sectionTextCache.isNotEmpty())
-        {
-            sectionTextCache = {};
-            sectionIndex = -1;
-            repaint (sectionRowArea);
-        }
+    // The strip across the top draws the meter; this decides what it says. Both the
+    // meter and the pads read the same section list, so the two can never disagree.
+    const auto now = currentSection();
 
+    if (now.index < 0 || trackSections == nullptr || waveformStrip == nullptr
+        || now.index >= static_cast<int> (trackSections->size()))
+    {
+        if (waveformStrip != nullptr)
+            waveformStrip->setSection ({}, colour::textTertiary, 0, 0, 0.0);
+
+        sectionIndex = -1;
         return;
     }
 
-    const double position = deck != nullptr ? deck->getPositionSeconds() : 0.0;
-    const double barSeconds = 4.0 * 60.0 / trackBpm;
-    const double barsIn = (position - trackFirstDownbeat) / barSeconds;
-
-    int found = -1;
-
-    for (size_t i = 0; i < trackSections->size(); ++i)
-    {
-        const auto& section = (*trackSections)[i];
-        const double from = static_cast<double> (section.startBar);
-        const double to = from + juce::jmax (1, section.barCount);
-
-        if (barsIn >= from && barsIn < to)
-        {
-            found = static_cast<int> (i);
-            break;
-        }
-    }
-
-    // Before the first downbeat there is no section under the playhead, and a blank
-    // meter on a loaded track reads as "no sections". The track's opening section is
-    // shown instead, so the deck says where the music is about to go.
-    if (found < 0 && barsIn < 0.0 && ! trackSections->empty())
-        found = 0;
-
-    if (found < 0)
-    {
-        if (sectionIndex != -1 || sectionTextCache.isNotEmpty())
-        {
-            sectionTextCache = {};
-            sectionIndex = -1;
-            sectionBarCount = 0;
-            sectionBarsDone = 0;
-            sectionFraction = 0.0;
-            repaint (sectionRowArea);
-        }
-
-        return;
-    }
-
-    const auto& section = (*trackSections)[static_cast<size_t> (found)];
-    const double from = static_cast<double> (section.startBar);
-    const double span = juce::jmax (1.0, static_cast<double> (section.barCount));
-    const int barsDone = juce::jlimit (0, section.barCount,
-                                       static_cast<int> (std::floor (barsIn - from)));
-    const double fraction = juce::jlimit (0.0, 1.0, (barsIn - from) / span);
-
-    const int remaining = section.barCount - barsDone;
+    const auto& section = (*trackSections)[static_cast<size_t> (now.index)];
+    const int remaining = juce::jmax (1, section.barCount - now.barsDone);
     const auto text = section.name.toUpperCase() + "   "
                       + (remaining <= 1 ? juce::String ("NOW") : juce::String (remaining) + " BARS");
 
-    if (sectionTextCache != text)
-    {
-        sectionTextCache = text;
-        repaint (sectionRowArea);
-    }
+    waveformStrip->setSection (text, sectionColour (section.name), section.barCount,
+                               now.barsDone, now.fraction);
 
-    if (found != sectionIndex || barsDone != sectionBarsDone || std::abs (fraction - sectionFraction) > 0.001)
-    {
-        sectionIndex = found;
-        sectionBarCount = section.barCount;
-        sectionBarsDone = barsDone;
-        sectionFraction = fraction;
-        repaint (sectionRowArea);
-    }
+    sectionIndex = now.index;
+    sectionBarCount = now.barCount;
+    sectionBarsDone = now.barsDone;
+    sectionFraction = now.fraction;
+    sectionTextCache = text;
 }
 
 juce::String DeckView::sectionMeterState() const
 {
-    // Everything that decides whether a meter can be drawn is reported, including when
-    // it is empty: "no section" and "no sections in the track" are different faults and
-    // the picture cannot tell them apart.
-    const auto diagnostics = juce::String ("\"sections\": ")
-                             + juce::String (static_cast<int> (trackSections != nullptr ? trackSections->size() : 0))
-                             + ", \"bpm\": " + juce::String (trackBpm, 2)
-                             + ", \"duration\": " + juce::String (trackDurationSeconds, 2)
-                             + ", \"position\": " + juce::String (deck != nullptr ? deck->getPositionSeconds() : -1.0, 3)
-                             + ", \"rowHeight\": " + juce::String (sectionRowArea.getHeight())
-                             + ", \"rowWidth\": " + juce::String (sectionRowArea.getWidth());
+    const auto sections = trackSections != nullptr ? static_cast<int> (trackSections->size()) : 0;
 
-    if (trackSections == nullptr || sectionIndex < 0 || sectionIndex >= static_cast<int> (trackSections->size()))
-        return "{\"section\": \"\", \"bars\": 0, \"barsDone\": 0, \"fraction\": 0.0, " + diagnostics + "}";
+    juce::String json = "{\"section\": \"\", \"bars\": 0, \"barsDone\": 0, \"fraction\": 0.0";
 
-    const auto& section = (*trackSections)[static_cast<size_t> (sectionIndex)];
+    // The strip owns the meter now, so its state is the meter's state; the fields the
+    // strip cannot know (how many sections the track has, the tempo, where the playhead
+    // is) are added here rather than duplicated there.
+    if (waveformStrip != nullptr)
+    {
+        const auto strip = waveformStrip->sectionMeterState();
 
-    return juce::String ("{\"section\": \"") + section.name
-           + "\", \"colour\": \"" + sectionColour (section.name).toDisplayString (true)
-           + "\", \"bars\": " + juce::String (sectionBarCount)
-           + ", \"barsDone\": " + juce::String (sectionBarsDone)
-           + ", \"fraction\": " + juce::String (sectionFraction, 3)
-           + ", \"text\": \"" + sectionTextCache + "\", " + diagnostics + "}";
+        if (strip.isNotEmpty() && strip.endsWithChar ('}'))
+            json = strip.dropLastCharacters (1);
+    }
+
+    return json + ", \"sections\": " + juce::String (sections)
+           + ", \"bpm\": " + juce::String (trackBpm, 2)
+           + ", \"duration\": " + juce::String (trackDurationSeconds, 2)
+           + ", \"position\": " + juce::String (deck != nullptr ? deck->getPositionSeconds() : -1.0, 3)
+           + "}";
 }
 
 void DeckView::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
 
-    g.setColour (colour::surfacePanel);
-    g.fillRoundedRectangle (bounds, metrics::radiusMedium);
-
-    g.setColour (colour::lineHighlight);
-    g.fillRect (bounds.withHeight (2.0f));
-
-    g.setColour (colour::lineHairline);
-    g.drawRoundedRectangle (bounds.reduced (0.5f), metrics::radiusMedium, 1.0f);
-
-    g.setColour (colour::textTertiary);
-    g.setFont (type::label());
-    g.drawText (name, getLocalBounds().reduced (metrics::space3).removeFromTop (metrics::deckHeader)
-                          .removeFromLeft (48),
-                juce::Justification::centredLeft, false);
-
-    // The section the playhead is in, in that section's colour, drawn here rather than
-    // carried by a Label: it is one line of text and a bar, and it has to be on screen.
-    const auto meter = currentSection();
-
-    if (meter.index >= 0 && trackSections != nullptr
-        && meter.index < static_cast<int> (trackSections->size()) && ! sectionRowArea.isEmpty())
-    {
-        const auto& section = (*trackSections)[static_cast<size_t> (meter.index)];
-        const int remaining = juce::jmax (1, section.barCount - meter.barsDone);
-
-        g.setColour (sectionColour (section.name));
-        g.setFont (type::label());
-        g.drawText (section.name.toUpperCase() + "   "
-                        + (remaining <= 1 ? juce::String ("NOW") : juce::String (remaining) + " BARS"),
-                    sectionRowArea, juce::Justification::centredLeft, true);
-    }
-
-    // The section meter: one bar per section, filled to where the playhead is, in the
-    // section's own colour. No animation: it is redrawn from the beat clock.
-    if (sectionMeterArea.getWidth() > 4 && trackSections != nullptr && sectionIndex >= 0
-        && sectionIndex < static_cast<int> (trackSections->size()))
-    {
-        const auto colourOfSection = sectionColour ((*trackSections)[static_cast<size_t> (sectionIndex)].name);
-        const auto area = sectionMeterArea.toFloat();
-        const int bars = juce::jmax (1, sectionBarCount);
-
-        g.setColour (colour::surfaceWell);
-        g.fillRect (area);
-
-        const float segment = area.getWidth() / static_cast<float> (bars);
-
-        for (int bar = 0; bar < bars; ++bar)
-        {
-            const float filled = bar < sectionBarsDone
-                                     ? 1.0f
-                                     : (bar == sectionBarsDone
-                                            ? static_cast<float> (sectionFraction * bars - sectionBarsDone)
-                                            : 0.0f);
-
-            if (filled <= 0.0f)
-                continue;
-
-            g.setColour (colourOfSection.withAlpha (0.85f));
-            g.fillRect (juce::Rectangle<float> (area.getX() + bar * segment, area.getY(),
-                                                segment * filled - 1.0f, area.getHeight()));
-        }
-    }
+    tokens::surfaces::shadowedPanel (g, getLocalBounds(), metrics::radiusPanel);
 
     if (dragHighlight)
     {
         g.setColour (colour::surfaceOverlay);
-        g.fillRoundedRectangle (bounds, metrics::radiusMedium);
+        g.fillRoundedRectangle (bounds, metrics::radiusPanel);
         g.setColour (colour::accentSignal);
-        g.drawRoundedRectangle (bounds.reduced (3.0f), metrics::radiusMedium, 2.0f);
+        g.drawRoundedRectangle (bounds.reduced (3.0f), metrics::radiusPanel, 2.0f);
         g.setFont (type::label());
         g.drawText ("DROP TO LOAD", getLocalBounds(), juce::Justification::centred, false);
     }
@@ -1177,118 +1078,43 @@ void DeckView::resized()
 {
     auto bounds = getLocalBounds().reduced (metrics::space3);
 
-    // Two sizes: the roomy one, and a compact one for when the library has taken
-    // its half of the window. Every block shrinks together so nothing is clipped.
-    const bool compact = getHeight() < 470;
-    // The type went up a step, so the rows that hold it did too: a seventeen pixel
-    // title in a thirty pixel header is a title with its descenders cut off.
-    const int headerHeight = compact ? 34 : metrics::deckHeader;
-    const int stateHeight = compact ? 12 : 14;
-    const int overviewHeight = compact ? 18 : 26;
-    const int transportHeight = compact ? 42 : 64;
-    const int loopHeight = compact ? 22 : 32;
-    const int cueHeight = compact ? 32 : 44;
-    const int eqHeight = compact ? 56 : 88;
-    const int transportButton = compact ? 30 : 48;
-    const int knobSize = compact ? 30 : 44;
+    // The waveform has its own strip above this card, so the card is only controls: the
+    // transport and the loop above the pads, the pads in the middle, the EQ across the
+    // bottom, and the jog and pitch fader on the outer edge where his hand already is.
+    const int transportHeight = juce::jlimit (28, 40, bounds.getHeight() / 6);
+    const int loopHeight = juce::jlimit (22, 30, bounds.getHeight() / 8);
+    const int eqHeight = juce::jlimit (42, 64, bounds.getHeight() / 4);
 
-    auto header = bounds.removeFromTop (headerHeight);
-    header.removeFromLeft (52);
-    auto meta = header.removeFromRight (120);
-    bpmLabel.setBounds (meta.removeFromTop (28));
-    keyLabel.setBounds (meta);
-
-    titleLabel.setBounds (header);
-    stateLabel.setBounds (bounds.removeFromTop (stateHeight));
-
-    // The section meter sits directly under the deck's state line: the section name and
-    // its bar count, then a thin bar that fills as the bars go by. Absent, not empty,
-    // when the track has no sections.
-    sectionRowArea = bounds.removeFromTop (stateHeight);
-    sectionMeterArea = compact ? juce::Rectangle<int>() : sectionRowArea.removeFromBottom (3);
-    sectionRowArea.removeFromBottom (compact ? 0 : 2);
-    bounds.removeFromTop (metrics::space1);
-
-    // The whole-track band across the top of the deck, the way the reference lays it
-    // out: section names and bar counts read before any of the controls.
-    overview.setBounds (bounds.removeFromTop (overviewHeight));
-    bounds.removeFromTop (metrics::space2);
-
-    auto mainRow = bounds.removeFromTop (juce::jmax (compact ? 72 : 110,
-                                                     bounds.getHeight() - transportHeight - loopHeight
-                                                     - cueHeight - eqHeight - metrics::space3 * 3));
-
-    // The waveform runs across the deck instead of down a column. A wide short
-    // waveform at the same height on both decks, on each deck's inner edge, is as
-    // close together as the mixer between them allows; the tall column it replaces
-    // was 150 px wide and read as a slab of colour rather than a track.
-    //
-    // The jog takes the outer edge, where his hand already is: deck A's jog on the
-    // left of deck A, deck B's on the right of deck B. So the deck mirrors itself
-    // around the mixer.
-    const bool mirrored = (index == 1);
-    const int tempoWidth = juce::jmin (46, mainRow.getWidth() / 5);
-    const int jogSize = juce::jlimit (60, mainRow.getHeight(),
-                                      (mainRow.getWidth() - tempoWidth - metrics::space3 * 3) / 2);
-
-    auto takeEdge = [&mainRow, mirrored] (int width)
-    {
-        return mirrored ? mainRow.removeFromRight (width) : mainRow.removeFromLeft (width);
-    };
-
-    auto jogArea = takeEdge (jogSize);
-    jog.setBounds (jogArea.withSizeKeepingCentre (jogArea.getWidth(), jogArea.getHeight()).reduced (2));
-
-    if (mirrored) mainRow.removeFromRight (metrics::space3);
-    else mainRow.removeFromLeft (metrics::space3);
-
-    // The pitch fader stands beside the jog, where a hand reaches for it.
-    {
-        auto tempoArea = takeEdge (tempoWidth);
-        tempoReadout.setBounds (tempoArea.removeFromBottom (16));
-        tempoFader.setBounds (tempoArea.withSizeKeepingCentre (tempoArea.getWidth(), tempoArea.getHeight()));
-    }
-
-    if (mirrored) mainRow.removeFromRight (metrics::space3);
-    else mainRow.removeFromLeft (metrics::space3);
-
-    // The mix markers are named under the waveform, the way the reference prints
-    // MIX IN and MIX OUT beneath its waveform.
-    {
-        auto mixRow = mainRow.removeFromBottom (14);
-        mixInLabel.setBounds (mixRow.removeFromLeft (mixRow.getWidth() / 2));
-        mixOutLabel.setBounds (mixRow);
-    }
-
-    detail.setBounds (mainRow.reduced (0, 2));
-
-    bounds.removeFromTop (metrics::space3);
     auto transportRow = bounds.removeFromTop (transportHeight);
     const int buttonWidth = juce::jmin (96, (transportRow.getWidth() - metrics::space3 * 4) / 5);
 
     for (auto* button : { &loadButton, &ejectButton, &playButton, &syncButton, &pflButton })
     {
         button->setBounds (transportRow.removeFromLeft (buttonWidth)
-                               .withSizeKeepingCentre (buttonWidth, transportButton));
+                               .withSizeKeepingCentre (buttonWidth, juce::jmax (20, transportHeight - 6)));
         transportRow.removeFromLeft (metrics::space3);
     }
 
     bounds.removeFromTop (metrics::space2);
+
     auto loopRow = bounds.removeFromTop (loopHeight);
     loopLabel.setBounds (loopRow.removeFromLeft (36));
-    const int loopButtonWidth = 30;
+    const int loopButtonWidth = juce::jlimit (22, 34, loopRow.getWidth() / 12);
+
     for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
     {
-        button->setBounds (loopRow.removeFromLeft (loopButtonWidth));
+        button->setBounds (loopRow.removeFromLeft (loopButtonWidth)
+                               .withSizeKeepingCentre (loopButtonWidth, juce::jmax (18, loopHeight - 2)));
         loopRow.removeFromLeft (metrics::space1);
     }
-    loopToggle.setBounds (loopRow.removeFromLeft (56));
 
-    // The grid buttons sit at the far end of the loop row, where a hand can reach
-    // them without covering the pads.
+    loopToggle.setBounds (loopRow.removeFromLeft (juce::jmin (56, loopRow.getWidth() / 3))
+                              .withSizeKeepingCentre (juce::jmin (56, loopRow.getWidth() / 3),
+                                                      juce::jmax (18, loopHeight - 2)));
+
     {
         auto gridArea = loopRow.removeFromRight (juce::jmin (120, loopRow.getWidth()));
-        gridLabel.setBounds (gridArea.removeFromLeft (38));
+        gridLabel.setBounds (gridArea.removeFromLeft (juce::jmin (38, gridArea.getWidth())));
         gridBack.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
         gridArea.removeFromLeft (metrics::space1);
         gridForward.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
@@ -1298,15 +1124,45 @@ void DeckView::resized()
 
     bounds.removeFromTop (metrics::space2);
 
-    // Sixteen pads in two banks: the hot cues on top, the eight loop lengths under
-    // them, which is the pair of note ranges the REV1 sends from its pad section.
-    auto padArea = bounds.removeFromTop (cueHeight);
+    auto eqRow = bounds.removeFromBottom (eqHeight);
+    bounds.removeFromBottom (metrics::space2);
+
+    const bool mirrored = (index == 1);
+    const int tempoWidth = juce::jmin (44, bounds.getWidth() / 8);
+    const int jogSize = juce::jlimit (48, juce::jmax (48, bounds.getHeight()),
+                                      juce::jmin (150, bounds.getHeight()));
+
+    auto takeEdge = [&bounds, mirrored] (int width)
+    {
+        return mirrored ? bounds.removeFromRight (width) : bounds.removeFromLeft (width);
+    };
+
+    auto jogArea = takeEdge (jogSize);
+    jog.setBounds (jogArea.withSizeKeepingCentre (jogArea.getWidth(), jogArea.getHeight()).reduced (2));
+
+    if (mirrored) bounds.removeFromRight (metrics::space2);
+    else bounds.removeFromLeft (metrics::space2);
+
+    {
+        auto tempoArea = takeEdge (tempoWidth);
+        tempoReadout.setBounds (tempoArea.removeFromBottom (16));
+        tempoFader.setBounds (tempoArea.withSizeKeepingCentre (tempoArea.getWidth(), tempoArea.getHeight()));
+    }
+
+    if (mirrored) bounds.removeFromRight (metrics::space2);
+    else bounds.removeFromLeft (metrics::space2);
+
+    // Sixteen pads in two banks: the hot cues on top, the eight loop lengths under them,
+    // which is the pair of note ranges the REV1 sends from its pad section.
+    auto padArea = bounds;
     cueLabel.setBounds (padArea.removeFromLeft (36));
 
     const int padColumns = 8;
     const int padRows = 2;
     const int padWidth = (padArea.getWidth() - metrics::space1 * (padColumns - 1)) / padColumns;
-    const int padHeight = (padArea.getHeight() - metrics::space1 * (padRows - 1)) / juce::jmax (1, padRows);
+    // Two rows in whatever height is left, never taller than that: a floor of sixteen
+    // pushed the second row over the EQ when the card was short.
+    const int padHeight = juce::jmax (12, (padArea.getHeight() - metrics::space1) / padRows);
 
     for (int row = 0; row < padRows; ++row)
     {
@@ -1325,23 +1181,16 @@ void DeckView::resized()
         }
     }
 
-    bounds.removeFromTop (metrics::space3);
-    auto eqRow = bounds.removeFromTop (eqHeight);
     auto meterArea = eqRow.removeFromRight (10);
     eqRow.removeFromRight (metrics::space2);
     auto faderArea = eqRow.removeFromRight (56);
 
     meter.setBounds (meterArea.reduced (0, 8));
 
-    // The row is the last block on the deck, so at the smallest window it gets whatever
-    // height is left rather than the height it asked for. Sizing the knob from the cell
-    // it actually got is what stops the label, the knob and the value being drawn on top
-    // of each other: at 1180x800 the label sat across the knob and the pointer ran
-    // through the word.
     const int labelHeight = juce::jlimit (9, 12, eqRow.getHeight() / 5);
     const int valueHeight = juce::jlimit (10, 14, eqRow.getHeight() / 4);
     const int knobRoom = juce::jmax (16, eqRow.getHeight() - labelHeight - valueHeight - 2);
-    const int knobHere = juce::jmin (knobSize, knobRoom);
+    const int knobHere = juce::jmin (44, knobRoom);
 
     const int cellWidth = eqRow.getWidth() / 6;
     auto placeKnob = [&eqRow, cellWidth, knobHere, labelHeight, valueHeight]

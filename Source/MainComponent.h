@@ -284,6 +284,10 @@ public:
     juce::String proofJogState (const juce::String& phase) const;
     juce::String midiMapJson() const;
 
+    /** The automatic transitions' length and type, the two things the middle column used
+        to hold. Settings calls these, so the engine follows whatever it shows. */
+    void applyTransitionMode (int mode);
+
     /** The messages the app would send to light the controller: what a player looks
         at instead of the screen. Built from the app's own state, so a proof can read
         them without a controller plugged in, and sent to every open output when one
@@ -472,6 +476,7 @@ private:
     juce::Rectangle<int> progressBarBounds;
     juce::Rectangle<int> displayBounds;
     juce::Rectangle<int> mixerBounds;
+    int currentTransitionMode = 0;
     juce::Label statusLabel;
     juce::Label limiterLabel;
     juce::TextButton recordButton { "RECORD" };
@@ -513,7 +518,7 @@ private:
     juce::TextButton midiLearnButton { "MIDI LEARN" };
     juce::ComboBox midiTargetBox;
     juce::ComboBox audioDeviceBox;
-    juce::TextButton displayButton { "DISPLAY" };
+    juce::TextButton displayButton { "SETTINGS" };
     // Owned as a plain Component because the panel class lives in the .cpp; the
     // only place that knows its type is the code that creates it.
     std::unique_ptr<juce::Component> displayPanel;

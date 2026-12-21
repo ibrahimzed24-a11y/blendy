@@ -11,6 +11,7 @@
 #include "UI/JogWheel.h"
 #include "UI/LevelMeter.h"
 #include "UI/WaveformView.h"
+#include "UI/WaveformStrip.h"
 
 namespace blendy
 {
@@ -50,16 +51,29 @@ public:
         on an analysis. A proof reads these instead of a screenshot. */
     juce::String stateText() const { return stateLabel.getText(); }
 
+    /** The strip across the top of the window that carries this deck's waveform, its
+        name, tempo, key and section meter. The deck owns it and feeds it; the window
+        places it. */
+    WaveformStrip& waveform() { return *waveformStrip; }
+
+    /** Where the strip sits in the window, so a proof that measures the waveform's
+        pixels can turn them into the window's coordinates. */
+    void setWaveformOrigin (juce::Point<int> origin) { waveformOrigin = origin; }
+
     /** Where the detail waveform sits in this deck, and what stretch it is showing, so
         a proof can measure the marks it draws instead of assuming they are right. */
-    juce::Rectangle<int> detailBounds() const { return detail.getBounds(); }
+    juce::Rectangle<int> detailBounds() const
+    {
+        return detail.getBounds().translated (waveformOrigin.x, waveformOrigin.y);
+    }
     std::pair<double, double> detailWindow() const { return detail.visibleWindow(); }
     juce::Rectangle<int> detailWindowArea() const
     {
         const auto inside = detail.windowAreaForProof();
         const auto origin = detail.getBounds().getPosition();
 
-        return inside.toNearestInt().translated (origin.x, origin.y);
+        return inside.toNearestInt().translated (origin.x + waveformOrigin.x,
+                                                 origin.y + waveformOrigin.y);
     }
     bool isAnalysingTrack() const noexcept { return analysing; }
     void setError (const juce::String& message);
@@ -208,6 +222,8 @@ private:
     // how far through them the playhead is.
     // Drawn in paint() rather than carried by a Label: the meter is a row of text and a
     // bar in the deck's own colours, and a Label in this row did not appear at all.
+    std::unique_ptr<WaveformStrip> waveformStrip;
+    juce::Point<int> waveformOrigin;
     juce::Rectangle<int> sectionRowArea;
     juce::Rectangle<int> sectionMeterArea;
     juce::String sectionTextCache;

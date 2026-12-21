@@ -32,8 +32,10 @@ class DisplayPanel final : public juce::Component
 {
 public:
     DisplayPanel (std::function<void (int, int, double, bool)> onChanged,
-                  std::function<void()> onClose)
-        : onChange (std::move (onChanged)), onCloseRequested (std::move (onClose))
+                  std::function<void()> onClose,
+                  std::function<void (int, int)> onTransitionChanged = {})
+        : onChange (std::move (onChanged)), onCloseRequested (std::move (onClose)),
+          onTransition (std::move (onTransitionChanged))
     {
         addAndMakeVisible (styleBox);
         styleBox.addItem ("FREQUENCY BANDS", 1);
@@ -58,22 +60,42 @@ public:
         gridToggle.setButtonText ("BEAT GRID");
         gridToggle.onClick = [this] { push(); };
 
+        // What the middle column used to hold. Out of the interface, function intact:
+        // the length and the type of the automatic transitions live here now.
+        addAndMakeVisible (beatsBox);
+        beatsBox.addItem ("4 BEATS", 1);
+        beatsBox.addItem ("8 BEATS", 2);
+        beatsBox.addItem ("16 BEATS", 3);
+        beatsBox.onChange = [this] { pushTransition(); };
+
+        addAndMakeVisible (modeBox);
+        modeBox.addItem ("FILTER WASH", 1);
+        modeBox.addItem ("ECHO OUT", 2);
+        modeBox.addItem ("TAPE DROP", 3);
+        modeBox.addItem ("BASS SWAP", 4);
+        modeBox.addItem ("CLUB TENSION", 5);
+        modeBox.onChange = [this] { pushTransition(); };
+
         addAndMakeVisible (closeButton);
         closeButton.onClick = [this] { if (onCloseRequested != nullptr) onCloseRequested(); };
 
-        setSize (320, 226);
+        setSize (320, 300);
     }
 
     /** Presses CLOSE the way a mouse does. */
     void closeForProof() { closeButton.triggerClick(); }
 
     /** Shows the current values without firing their handlers. */
-    void setValues (int style, int scheme, double zoomSeconds, bool gridVisible)
+    void setValues (int style, int scheme, double zoomSeconds, bool gridVisible,
+                    int transitionBeats, int transitionMode)
     {
         styleBox.setSelectedId (style + 1, juce::dontSendNotification);
         schemeBox.setSelectedId (scheme + 1, juce::dontSendNotification);
         zoomBox.setSelectedId (zoomToId (zoomSeconds), juce::dontSendNotification);
         gridToggle.setToggleState (gridVisible, juce::dontSendNotification);
+        beatsBox.setSelectedId (transitionBeats == 4 ? 1 : (transitionBeats == 16 ? 3 : 2),
+                                juce::dontSendNotification);
+        modeBox.setSelectedId (juce::jlimit (1, 5, transitionMode + 1), juce::dontSendNotification);
     }
 
     void paint (juce::Graphics& g) override
@@ -85,12 +107,14 @@ public:
 
         g.setColour (juce::Colour (0xff9ba2ab));
         g.setFont (juce::Font (juce::FontOptions (11.0f)));
-        g.drawText ("DISPLAY", 16, 10, 160, 16, juce::Justification::centredLeft);
+        g.drawText ("SETTINGS", 16, 10, 160, 16, juce::Justification::centredLeft);
 
         g.setColour (juce::Colour (0xff646b74));
         g.drawText ("WAVEFORM", 16, 46, 120, 14, juce::Justification::centredLeft);
         g.drawText ("COLOURS", 16, 84, 120, 14, juce::Justification::centredLeft);
         g.drawText ("ZOOM", 16, 122, 120, 14, juce::Justification::centredLeft);
+        g.drawText ("TRANSITION LENGTH", 16, 160, 200, 14, juce::Justification::centredLeft);
+        g.drawText ("TRANSITION TYPE", 16, 198, 200, 14, juce::Justification::centredLeft);
     }
 
     void resized() override
@@ -100,6 +124,8 @@ public:
         schemeBox.setBounds (120, 80, getWidth() - 136, 22);
         zoomBox.setBounds (120, 118, getWidth() - 136, 22);
         gridToggle.setBounds (120, 152, getWidth() - 136, 22);
+        beatsBox.setBounds (120, 156 + 20, getWidth() - 136, 22);
+        modeBox.setBounds (120, 194 + 20, getWidth() - 136, 22);
     }
 
 private:
@@ -131,7 +157,16 @@ private:
                       idToZoom (zoomBox.getSelectedId()), gridToggle.getToggleState());
     }
 
-    juce::ComboBox styleBox, schemeBox, zoomBox;
+    void pushTransition()
+    {
+        const int beats = beatsBox.getSelectedId() == 1 ? 4 : (beatsBox.getSelectedId() == 3 ? 16 : 8);
+
+        if (onTransition != nullptr)
+            onTransition (beats, modeBox.getSelectedId() - 1);
+    }
+
+    juce::ComboBox styleBox, schemeBox, zoomBox, beatsBox, modeBox;
+    std::function<void (int, int)> onTransition;
     juce::ToggleButton gridToggle;
     juce::TextButton closeButton { "CLOSE" };
     std::function<void (int, int, double, bool)> onChange;
@@ -600,7 +635,7 @@ MainComponent::MainComponent()
     modeBox.addItem ("BASS SWAP", 4);
     modeBox.addItem ("CLUB TENSION", 5);
     modeBox.setSelectedId (1, juce::dontSendNotification);
-    modeBox.onChange = [this] { engine.setRackMode (modeBox.getSelectedId() - 1); };
+    modeBox.onChange = [this] { applyTransitionMode (modeBox.getSelectedId() - 1); };
     addAndMakeVisible (modeBox);
 
     for (auto* label : { &crossfaderLabel, &beatsLabel, &modeLabel })
@@ -948,6 +983,13 @@ MainComponent::MainComponent()
     setUpMidi();
 
     startTimerHz (30);
+}
+
+void MainComponent::applyTransitionMode (int mode)
+{
+    currentTransitionMode = juce::jlimit (0, 4, mode);
+    engine.setRackMode (currentTransitionMode);
+    modeBox.setSelectedId (currentTransitionMode + 1, juce::dontSendNotification);
 }
 
 void MainComponent::applyTransitionBeats (int beats)
@@ -4425,19 +4467,24 @@ juce::String MainComponent::proofCueMarkPixels()
     // across the width rather than crowded into eight seconds.
     deckA->setWaveformZoom (track->info.durationSeconds + 1.0);
 
-    const auto area = deckA->detailBounds();
-    const auto drawn = deckA->detailWindowArea();   // the rows the marks actually cover
+    // The waveform is its own strip now, above the deck card, so the picture to scan is
+    // the strip and every rectangle is turned back into the strip's own coordinates.
+    auto& strip = deckA->waveform();
+    const auto stripOrigin = strip.getBounds().getPosition();
+
+    const auto area = deckA->detailBounds().translated (-stripOrigin.x, -stripOrigin.y);
+    const auto drawn = deckA->detailWindowArea().translated (-stripOrigin.x, -stripOrigin.y);
     const auto window = deckA->detailWindow();
 
     // The playhead is the same teal as a cue mark, so the deck is sent to the end: it
     // then sits at the right edge, out of the way of the cues being measured.
     engine.deck (0).seekSeconds (track->info.durationSeconds);
-    const auto image = deckA->createComponentSnapshot (deckA->getLocalBounds(), true);
+    const auto image = strip.createComponentSnapshot (strip.getLocalBounds(), true);
 
     // The snapshot is at the screen's scale, which is two on a Retina runner: without
     // this the scan looks at the top-left quarter of the picture and finds nothing.
-    const double scale = deckA->getWidth() > 0
-                             ? static_cast<double> (image.getWidth()) / static_cast<double> (deckA->getWidth())
+    const double scale = strip.getWidth() > 0
+                             ? static_cast<double> (image.getWidth()) / static_cast<double> (strip.getWidth())
                              : 1.0;
 
     const int scanLeft = juce::roundToInt (drawn.getX() * scale);
@@ -4450,7 +4497,9 @@ juce::String MainComponent::proofCueMarkPixels()
     // mark when most of it is one of those colours, which is what tells it apart from a
     // beat line or the playhead. The playhead is sent to the end before the snapshot,
     // so the one colour the marks share with it cannot be confused with it.
-    const juce::Colour cueColour (0xff1b8e99);
+    // The colour a hand-set cue is drawn in, taken from the tokens rather than copied:
+    // the copy went stale the moment the palette changed.
+    const juce::Colour cueColour (tokens::colour::accentDim);
     std::vector<juce::Colour> cuePalette { cueColour };
 
     for (const auto& name : { "Intro", "Build", "Groove", "Drop", "Break", "Outro" })
@@ -4811,13 +4860,21 @@ void MainComponent::showDisplaySettings()
             {
                 if (displayPanel != nullptr)
                     displayPanel->setVisible (false);
+            },
+            [this] (int beats, int mode)
+            {
+                // The same two calls the old column's buttons made, so the automatic
+                // transitions behave exactly as they did with the panel on screen.
+                applyTransitionBeats (beats);
+                applyTransitionMode (mode);
             });
 
         addChildComponent (*displayPanel);
     }
 
     if (auto* panel = static_cast<DisplayPanel*> (displayPanel.get()))
-        panel->setValues (displayStyle, displayScheme, displayZoom, displayGrid);
+        panel->setValues (displayStyle, displayScheme, displayZoom, displayGrid,
+                          currentTransitionBeats, currentTransitionMode);
 
     displayPanel->setVisible (true);
     displayPanel->toFront (false);
@@ -5140,30 +5197,8 @@ void MainComponent::paint (juce::Graphics& g)
     // Mixer panel.
     const auto mixer = mixerBounds;
 
-    g.setColour (colour::surfacePanel);
-    g.fillRoundedRectangle (mixer.toFloat(), metrics::radiusMedium);
-    g.setColour (colour::lineHighlight);
-    g.fillRect (mixer.toFloat().withHeight (2.0f));
-    g.setColour (colour::lineHairline);
-    g.drawRoundedRectangle (mixer.toFloat().reduced (0.5f), metrics::radiusMedium, 1.0f);
-
-    // The display well behind the transition readout.
-    if (! displayBounds.isEmpty())
-    {
-        g.setColour (colour::surfaceWell);
-        g.fillRoundedRectangle (displayBounds.toFloat(), metrics::radiusSmall);
-        g.setColour (colour::lineHairline);
-        g.drawRoundedRectangle (displayBounds.toFloat().reduced (0.5f), metrics::radiusSmall, 1.0f);
-    }
-
-    // Transition progress bar, drawn where the state block reserves room for it.
-    if (! progressBarBounds.isEmpty())
-    {
-        g.setColour (colour::surfaceWell);
-        g.fillRect (progressBarBounds);
-        g.setColour (colour::accentDim);
-        g.fillRect (progressBarBounds.withWidth (static_cast<int> (progressBarBounds.getWidth() * transitionProgress)));
-    }
+    if (! mixer.isEmpty())
+        tokens::surfaces::shadowedPanel (g, mixer, metrics::radiusPanel);
 
     // Status bar hairline.
     g.setColour (colour::lineHairline);
@@ -5219,8 +5254,8 @@ void MainComponent::resized()
         // how the waveform looks.
         const int width = juce::jmin (320, bounds.getWidth() - metrics::space5 * 2);
         displayPanel->setBounds (bounds.getRight() - width - metrics::space4,
-                                 bounds.getBottom() - metrics::statusBar - 226 - metrics::space4,
-                                 width, 226);
+                                 bounds.getBottom() - metrics::statusBar - 300 - metrics::space4,
+                                 width, 300);
         displayPanel->toFront (false);
     }
 
@@ -5244,9 +5279,15 @@ void MainComponent::resized()
     // height, so nothing is ever clipped at the smallest window.
     // The library takes its share of the window and the decks are laid out in what
     // is left, rather than the library taking the leftovers.
-    const int wantedHeight = juce::jlimit (metrics::libraryMinHeight,
-                                           metrics::libraryMaxHeight,
-                                           juce::roundToInt (content.getHeight() * metrics::libraryShare));
+    int wantedHeight = juce::jlimit (metrics::libraryMinHeight,
+                                     metrics::libraryMaxHeight,
+                                     juce::roundToInt (content.getHeight() * metrics::libraryShare));
+
+    // The decks get their floor first: two waveforms, two cards and the mixer row. The
+    // library takes what is left, and only then rounds itself to whole rows.
+    wantedHeight = juce::jmax (metrics::libraryMinHeightFloor,
+                               juce::jmin (wantedHeight,
+                                           content.getHeight() - metrics::deckBlockFloor - metrics::space4));
 
     // The panel is sized to whole rows, so the list never ends in half a row.
     const int chrome = metrics::space3 * 2 + metrics::libraryHeader + metrics::space2;
@@ -5284,80 +5325,88 @@ void MainComponent::resized()
     queueView->setBounds (libraryArea);
     fxView->setBounds (libraryArea);
 
-    const int deckWidth = juce::jmax (metrics::deckMinWidth,
-                                      (content.getWidth() - metrics::mixerWidth - metrics::space5 * 2) / 2);
-
-    deckA->setBounds (content.removeFromLeft (deckWidth));
-    content.removeFromLeft (metrics::space5);
-    mixerBounds = content.removeFromLeft (metrics::mixerWidth);
-    content.removeFromLeft (metrics::space5);
-    deckB->setBounds (content.removeFromLeft (deckWidth));
-
-    auto controls = mixerBounds.reduced (metrics::space3);
-
-    // Layout: transition control, then a display well that fills the column, then
-    // the length and mode controls, then the crossfader at the base. The display
-    // is where a hardware mixer puts its readout, so the middle is never a void.
-    transitionButton.setBounds (controls.removeFromTop (64));
-    controls.removeFromTop (metrics::space4);
-
-    const int lengthBlock = 14 + metrics::controlMin;
-    const int modeBlock = 14 + 28;
-    const int cueBlock = 52;
-    const int masterBlock = 54;
-    const int crossBlock = metrics::controlMin + 18;
-    const int reserved = lengthBlock + modeBlock + cueBlock + masterBlock + crossBlock
-                         + metrics::space3 * 3 + metrics::space4 + metrics::space2;
-
-    displayBounds = controls.removeFromTop (juce::jmax (84, controls.getHeight() - reserved));
-    transitionValueLabel.setBounds (displayBounds.withTrimmedBottom (metrics::space5));
-    progressBarBounds = displayBounds.removeFromBottom (metrics::space2).withTrimmedLeft (metrics::space3)
-                                                                     .withTrimmedRight (metrics::space3);
-    transitionStateLabel.setBounds (displayBounds.removeFromBottom (16));
-
-    controls.removeFromTop (metrics::space4);
-    beatsLabel.setBounds (controls.removeFromTop (14));
-    auto lengthRow = controls.removeFromTop (metrics::controlMin);
-    const int segmentWidth = (lengthRow.getWidth() - metrics::space2 * 2) / 3;
-    beats4.setBounds (lengthRow.removeFromLeft (segmentWidth));
-    lengthRow.removeFromLeft (metrics::space2);
-    beats8.setBounds (lengthRow.removeFromLeft (segmentWidth));
-    lengthRow.removeFromLeft (metrics::space2);
-    beats16.setBounds (lengthRow.removeFromLeft (segmentWidth));
-
-    controls.removeFromTop (metrics::space3);
-    modeLabel.setBounds (controls.removeFromTop (14));
-    modeBox.setBounds (controls.removeFromTop (28));
-
-    // Cue section: the headphone mix, its level, and the split switch.
-    controls.removeFromTop (metrics::space2);
-    auto cueRow = controls.removeFromTop (cueBlock);
-    auto splitArea = cueRow.removeFromRight (64);
-    splitButton.setBounds (splitArea.withSizeKeepingCentre (64, 26));
-
-    const int cueCellWidth = juce::jmax (1, cueRow.getWidth() / 2);
-
-    auto placeCueKnob = [&cueRow, cueCellWidth] (juce::Slider& slider, juce::Label& label)
+    // The window reads top to bottom: deck A's waveform across the whole width, deck B's
+    // directly under it, the two deck cards side by side beneath those, a slim mixer row,
+    // then the library. The transition column is gone: what it held lives in Settings
+    // and in the deck cards, and the middle of the window belongs to the waveforms.
     {
-        auto cell = cueRow.removeFromLeft (cueCellWidth);
-        label.setBounds (cell.removeFromTop (12));
-        slider.setBounds (cell.withSizeKeepingCentre (40, 40));
-    };
+        const int gap = metrics::space3;
+        const int stripMin = 104;
+        const int stripMax = 224;
+        const int cardMin = 170;
+        const int mixerMin = 44;
 
-    placeCueKnob (cueMixSlider, cueMixLabel);
-    placeCueKnob (phonesSlider, phonesLabel);
+        const int deckHeight = content.getHeight();
 
-    controls.removeFromTop (metrics::space3);
+        // The strips take everything the cards and the mixer row can spare, and stop at
+        // a height where two of them plus the cards still fit: the waveforms are the
+        // thing being read, so they are the part that grows.
+        const int stripHeight = juce::jlimit (stripMin, stripMax,
+                                              (deckHeight - cardMin - mixerMin - gap * 3) / 2);
+        const int mixerHeight = juce::jlimit (mixerMin, 60,
+                                              deckHeight - 2 * stripHeight - cardMin - gap * 3);
 
-    auto masterRow = controls.removeFromBottom (masterBlock);
-    masterLabel.setBounds (masterRow.removeFromTop (12));
-    masterSlider.setBounds (masterRow.withSizeKeepingCentre (44, 40));
+        auto stripA = content.removeFromTop (stripHeight);
+        content.removeFromTop (gap);
+        auto stripB = content.removeFromTop (stripHeight);
+        content.removeFromTop (gap);
 
-    controls.removeFromTop (metrics::space3);
+        // The mixer row: the crossfader, the master level and the three output controls.
+        auto mixerRow = content.removeFromBottom (juce::jmax (mixerMin, mixerHeight));
+        content.removeFromBottom (gap);
 
-    auto crossRow = controls.removeFromBottom (metrics::controlMin + 18);
-    crossfaderLabel.setBounds (crossRow.removeFromTop (14));
-    crossfader.setBounds (crossRow.removeFromTop (metrics::controlMin));
+        const int cardWidth = (content.getWidth() - gap) / 2;
+        deckA->setBounds (content.removeFromLeft (cardWidth));
+        content.removeFromLeft (gap);
+        deckB->setBounds (content);
+
+        // The strips belong to the decks and are placed here, so the deck keeps one copy
+        // of its waveform and the window owns the geometry.
+        auto& waveA = deckA->waveform();
+        auto& waveB = deckB->waveform();
+        addAndMakeVisible (waveA);
+        addAndMakeVisible (waveB);
+        waveA.setBounds (stripA);
+        waveB.setBounds (stripB);
+        deckA->setWaveformOrigin (stripA.getPosition());
+        deckB->setWaveformOrigin (stripB.getPosition());
+
+        mixerBounds = mixerRow;
+        displayBounds = {};
+        progressBarBounds = {};
+        auto mixer = mixerRow.reduced (metrics::space3, 2);
+
+        // Nothing from the old middle column is on screen any more. Its state is still
+        // what the engine follows, which is why these are hidden rather than deleted.
+        for (auto* component : { (juce::Component*) &transitionButton, &transitionValueLabel,
+                                 &transitionStateLabel, &beatsLabel, &beats4, &beats8, &beats16,
+                                 &modeLabel, &modeBox })
+            if (component != nullptr)
+                component->setVisible (false);
+
+        auto crossArea = mixer.removeFromLeft (juce::jmax (160, mixer.getWidth() / 2));
+        crossfaderLabel.setBounds (crossArea.removeFromTop (12));
+        crossfader.setBounds (crossArea);
+
+        mixer.removeFromLeft (metrics::space3);
+
+        auto placeKnob = [&mixer] (juce::Slider& slider, juce::Label& label, int width)
+        {
+            auto cell = mixer.removeFromLeft (width);
+            label.setBounds (cell.removeFromTop (12));
+            slider.setBounds (cell.withSizeKeepingCentre (juce::jmin (width - 4, 34),
+                                                          juce::jmax (20, cell.getHeight() - 2)));
+        };
+
+        placeKnob (masterSlider, masterLabel, juce::jmax (44, mixer.getWidth() / 6));
+        mixer.removeFromLeft (metrics::space2);
+        placeKnob (cueMixSlider, cueMixLabel, juce::jmax (44, mixer.getWidth() / 6));
+        mixer.removeFromLeft (metrics::space2);
+        placeKnob (phonesSlider, phonesLabel, juce::jmax (44, mixer.getWidth() / 6));
+        mixer.removeFromLeft (metrics::space2);
+        splitButton.setBounds (mixer.removeFromLeft (juce::jmin (64, mixer.getWidth()))
+                                    .withSizeKeepingCentre (juce::jmin (64, mixer.getWidth()), 26));
+    }
 
     const float scale = juce::jmin (static_cast<float> (getWidth()) / static_cast<float> (layoutWidth),
                                     static_cast<float> (getHeight()) / static_cast<float> (layoutHeight));

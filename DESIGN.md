@@ -8,76 +8,79 @@ The product is judged as a photograph before it is judged as software.
 
 ## 1. Visual theme and atmosphere
 
-Blendy reads as **two channel strips and a mixer machined from one plate of dark anodised aluminium**, lit from above by a single cold lamp. It is not a dashboard, not a card grid, not a settings page. It is a piece of hardware you would find in a booth.
+Blendy wears the **dark theme of Gate 31**, the other product in this house, so the two look like one family. The ground is a cool slate blue rather than black, panels are raised out of it with a soft dark shadow below-right and a light one above-left, and the ink is near white.
 
-- **Dark by default.** The faceplate is near-black, the panels sit a step above it, and the wells sit below it. There is no light theme in milestone one.
-- **One accent.** A single signal lime carries every piece of emphasis: the played waveform, the active transport, the armed transition, the focus ring. Nothing else is coloured except the two semantic warnings, which appear only when something is wrong.
-- **The waveform is the loudest thing on screen.** Two of them, one per deck, full width of their deck, at least 120 px tall. Everything else is quieter than the waveform.
-- **Density like a real mixer.** Controls are packed on an 8 px grid, labels are small and uppercase, and there is no decorative whitespace. Empty space exists only to group.
-- **Material, not flat.** Panels have a 1 px top highlight, wells are inset, knobs have an inner ring and a hard shadowless pointer. No glows, no glass, no gradients except the single 2 px highlight along a panel's top edge.
-- **Type does the labelling, hardware does the rest.** Readouts are monospaced, labels are uppercase micro-type, track names are the only sentence-case text.
+- **One palette, taken from Gate 31's stylesheet** (`Gate-31-Up/src/app/globals.css`, `:root[data-theme="dark"]`), not invented here. Every value in section 2 cites the variable it came from. When Gate 31 changes its theme, Blendy changes with it in one commit.
+- **The waveform is the loudest thing on screen.** Two of them, full window width, one under the other above the deck cards, and they take every pixel the rest of the window can spare.
+- **Colour is the interface's language.** Each section of a track has a hue (Intro, Build, Groove, Drop, Break, Outro); the section band, the section meter, the cue pads and the cue marks on the waveform all use it, so a glance tells you where in the song you are.
+- **Depth, not flatness.** Panels are objects: a 22 px radius, a dark shadow down-right, a light one up-left, a lit 1 px edge. Wells are pressed into the panel instead of laid on it.
+- **One type scale with a clear order.** 30 / 20 / 14 / 11, with monospaced numerals on their own track. Nothing else.
+- **No dead space, nothing clipped.** Every region earns its height, and the plate is checked as a photograph at 1440x900 and 1280x800 before it is called finished.
 
-What it must never become: purple or blue SaaS gradients, three equal cards, rounded everything, icons standing in for labels, a "settings" feel, or a browser-default look.
+What it must never become: a dashboard of equal cards, a settings page, icons standing in for labels, or a flat dark sheet with no depth.
 
 ---
 
 ## 2. Colour palette
 
-Semantic roles only. Hex values exist once, here. Components reference the role, never the hex.
+Semantic roles only. Hex values exist once, here, and once in `Source/UI/Tokens.h`. Components reference the role, never the hex.
 
-| Token | Value | Role |
-| --- | --- | --- |
-| `color.surface.base` | `#0A0B0D` | The faceplate behind everything |
-| `color.surface.panel` | `#111316` | Deck panels, mixer panel |
-| `color.surface.raised` | `#171A1E` | Transport buttons at rest, readout chips |
-| `color.surface.well` | `#050607` | Waveform wells, fader slots, inset readouts |
-| `color.surface.overlay` | `#0A0B0DE6` | Drop target veil over a deck while dragging a file |
-| `color.line.hairline` | `#23262B` | Panel edges, dividers |
-| `color.line.strong` | `#33373D` | Fader slots, knob rings, strong separators |
-| `color.line.highlight` | `#2A2E34` | The 2 px top edge of a raised surface |
-| `color.text.primary` | `#ECEEF1` | Track names, values, button labels |
-| `color.text.secondary` | `#9BA2AB` | Labels, units, secondary readouts |
-| `color.text.tertiary` | `#646B74` | Disabled text, placeholders, empty-state copy |
-| `color.text.inverse` | `#0A0B0D` | Text drawn on the accent fill |
-| `color.accent.signal` | `#D2FF3C` | Played waveform, active transport, armed transition, focus ring |
-| `color.accent.dim` | `#7E9A2A` | Accent at rest (hover-out of an accent control), progress track fill |
-| `color.state.warn` | `#F0B429` | Analysis confidence low, device unavailable |
-| `color.state.error` | `#FF5C46` | Decode failure, device failure |
-| `color.wave.unplayed` | `#39404A` | Waveform not yet played |
-| `color.wave.played` | = `color.accent.signal` | Waveform behind the playhead |
-| `color.wave.grid` | `#1AECEEF1` | Beat grid lines over the waveform (white at 10%) |
-| `color.wave.grid.downbeat` | `#3DECEEF1` | Bar lines (white at 24%) |
-| `color.focus.ring` | = `color.accent.signal` | Keyboard focus |
+| Token | Value | Gate 31 variable | Role |
+| --- | --- | --- | --- |
+| `color.surface.base` | `#5F6F94` | `--bg` | The ground behind everything |
+| `color.surface.panel` | `#6A7AA0` | `--bg2` | Deck cards, waveform strips, mixer row |
+| `color.surface.raised` | `#7585AB` | `--hi` | The lit edge, raised buttons |
+| `color.surface.well` | `#46547A` | `--sh` | Waveform wells, fader slots, inset readouts |
+| `color.surface.overlay` | `#55648AE6` | `--inset` | Drop target veil over a deck while dragging a file |
+| `color.surface.control` | `#232B3E` | `--dctl` | Dark control faces, inset borders |
+| `color.line.hairline` | `#46547A` | `--sh` | Panel edges, dividers |
+| `color.line.strong` | `#3A4767` | derived from `--sh` | Fader slots, knob rings |
+| `color.line.highlight` | `#7585AB` | `--hi` | The lit edge of a raised surface |
+| `color.text.primary` | `#F2F5FA` | `--ink` | Track names, values, button labels |
+| `color.text.secondary` | `#C3CDE3` | `--ink2` | Labels, units, secondary readouts |
+| `color.text.tertiary` | `#A3B2CC` | derived from `--ink2` | Disabled text, placeholders, empty-state copy |
+| `color.text.inverse` | `#14213D` | `--onacc` | Text drawn on the accent fill |
+| `color.accent.signal` | `#4FC8F0` | `--accent` | Active transport, armed transition, focus ring, playhead |
+| `color.accent.dim` | `#2B8FAE` | derived from `--accent` | Accent at rest, hand-set cue marks |
+| `color.accent.selection` | `#FFC400` | Gate 31 highlight | The library's selected row |
+| `color.state.warn` | `#FFD479` | Gate 31 CHECK | Analysis confidence low, device unavailable |
+| `color.state.error` | `#FFB4B4` | Gate 31 NOT SURE | Decode failure, device failure |
+| `color.wave.unplayed` | `#55648A` | `--inset` | Waveform not yet played |
+| `color.wave.played` | `#DCE6FA` | `--wave` | Waveform behind the playhead |
+| `color.wave.grid` | `#F2F5FA` at 20% | `--ink` | Beat grid lines over the waveform |
+| `color.wave.grid.downbeat` | `#F2F5FA` at 40% | `--ink` | Bar lines |
+| `color.focus.ring` | = `color.accent.signal` | `--accent` | Keyboard focus |
 
 Rules:
 
 - The accent is never used as a background for more than one control per view at a time.
 - `color.state.warn` and `color.state.error` never appear together with the accent on the same control.
 - No colour carries meaning alone: every state that changes colour also changes text, shape or position (see section 8).
+- Section hues are derived from this palette rather than introduced (section 10).
 
 ---
 
 ## 3. Typography
 
-Two families, both system-installed on macOS. Nothing is downloaded.
+Two families, both system-installed. Nothing is downloaded.
 
 | Token | Family | Size / line | Weight | Tracking | Case | Use |
 | --- | --- | --- | --- | --- | --- | --- |
-| `type.display` | `font.ui` | 26 / 30 | 600 | +0.14 em | uppercase | The BLENDY wordmark, once per window |
-| `type.title` | `font.ui` | 17 / 22 | 500 | 0 | sentence | Track name in a deck header |
+| `type.display` | `font.ui` | 30 / 34 | 400 | +0.10 em | uppercase | The BLENDY wordmark, once per window |
+| `type.title` | `font.ui` | 20 / 24 | 400 | 0 | sentence | Track name in a waveform strip |
 | `type.body` | `font.ui` | 14 / 19 | 400 | 0 | sentence | Status line, library rows, dialog copy |
-| `type.label` | `font.ui` | 11 / 14 | 600 | +0.12 em | uppercase | Every control label: LOW, MID, HIGH, BPM, KEY, SYNC |
-| `type.numeric.lg` | `font.numeric` | 24 / 28 | 500 | 0 | uppercase | BPM readout, transition beats |
-| `type.numeric.sm` | `font.numeric` | 13 / 17 | 400 | 0 | uppercase | Tempo percent, elapsed time, key code |
+| `type.label` | `font.ui` | 11 / 14 | 700 | +0.22 em | uppercase | Every control label: LOW, MID, HIGH, BPM, KEY, SYNC |
+| `type.numeric.lg` | `font.numeric` | 30 / 34 | 400 | 0 | uppercase | BPM readout, elapsed time |
+| `type.numeric.sm` | `font.numeric` | 12 / 16 | 400 | 0 | uppercase | Tempo percent, key code, mix points |
 
-The scale has four steps, not six sizes a pixel apart: 26 leads, 17 names, 14 reads,
-11 labels. The first version put the most-used size at ten pixels with the title at
-fifteen, so nothing led the eye and every control carried the same weight.
+The scale has four steps: 30 leads, 20 names, 14 reads, 11 labels. Gate 31 uses the
+same order (a 20 px wordmark, 14 px body, 11 px tracked labels, monospaced numerals
+at 34 and 28), which is why the numbers here sit on the large end.
 
-- `font.ui` is the macOS system sans (SF Pro through the JUCE default sans).
-- `font.numeric` is Menlo, falling back to the system monospace.
+- `font.ui` is the system sans through the JUCE default (SF Pro on macOS, Segoe on Windows).
+- `font.numeric` is the system monospace.
 - Numerals are tabular in every readout so values do not jump as they change.
-- Maximum three type sizes visible in any one deck panel: `type.title`, `type.label`, `type.numeric.lg`.
+- Maximum three type sizes visible in any one deck card: `type.title`, `type.label`, `type.numeric.lg`.
 
 ---
 
@@ -85,67 +88,78 @@ fifteen, so nothing led the eye and every control carried the same weight.
 
 The window is a fixed frame around a resizable plate. Nothing scrolls, nothing overflows.
 
+The screen reads **top to bottom**:
+
+1. **Waveform A**, full window width.
+2. **Waveform B**, full window width, directly under A.
+3. **Deck A and deck B**, side by side: transport, jog, pads, EQ, faders.
+4. **The mixer row**, a slim strip: crossfader, master, cue mix, phones, split.
+5. **The library**, full width, at the bottom.
+
+There is no middle column. The transition panel that used to stand between the decks is gone from the window; what it held lives in Settings (section 20).
+
 | Token | Value | Use |
 | --- | --- | --- |
 | `size.window.min` | 1180 x 800 | Minimum window; nothing may clip or overflow below this |
 | `size.window.default` | 1440 x 900 | The size every screenshot is judged at |
-| `size.topbar` | 48 | Wordmark, master BPM, transition state |
+| `size.topbar` | 48 | Wordmark, record, MIDI, SETTINGS, master BPM |
 | `size.statusbar` | 28 | Device name, sample rate, buffer, messages |
-| `size.mixer` | 264 | The mixer column between the decks |
-| `size.deck.min` | 420 | Minimum deck width at `size.window.min` |
-| `size.deck.min.height` | 474 | Deck height the library never eats into |
-| `size.library.min` | 140 | Library panel height floor |
-| `size.library.max` | 240 | Library panel height ceiling |
-| `size.library.header` | 24 | Import button, count, search field |
-| `size.library.row` | 34 | One library row |
-| `size.library.thumb` | 96 | Overview waveform in a row |
-| `size.deck.header` | 44 | Track name and meta line |
-| `size.waveform.min` | 120 | Waveform well height |
-| `size.transport` | 56 | Play / sync / load row |
-| `size.eq` | 104 | Gain trim, three-knob EQ, fader and meter |
+| `size.strip.min` | 104 | Waveform strip floor |
+| `size.strip.max` | 224 | Waveform strip ceiling: past this the cards need the height more |
+| `size.deck.card.min` | 170 | Deck card floor: transport, loops, pads, EQ all legible |
+| `size.mixer.row` | 44 to 60 | The crossfader and output controls, one row |
+| `deck.block.floor` | 470 | Two strips, two cards, the mixer row and the gaps: what the library may not eat into |
+| `size.library.min` | 150 | Library panel height floor |
+| `size.library.max` | 470 | Library panel height ceiling |
+| `size.library.share` | 0.30 | The library's ask before the deck floor is applied |
+| `size.library.header` | 24 | Tabs, count, search field |
+| `size.library.row` | 38 | One library row |
+| `size.waveform.min` | 104 | Waveform well height inside a strip |
+| `size.transport` | 28 to 40 | Play / sync / load row |
+| `size.eq` | 42 to 64 | Gain trim, five knobs, fader and meter |
 | `size.meter` | 10 | Deck level meter, beside the channel fader |
 | `size.control.min` | 44 | Smallest interactive target, either axis |
 | `size.hairline` | 1 | Dividers and panel edges |
-| `size.highlight` | 2 | Top edge of a raised surface |
+| `size.highlight` | 2 | Lit edge of a raised surface |
 | `space.1` | 4 | Inside a control |
 | `space.2` | 8 | Between related controls |
 | `space.3` | 12 | Panel padding |
 | `space.4` | 16 | Between groups |
 | `space.5` | 24 | Panel to panel |
 | `space.6` | 32 | Window edge padding |
-| `radius.sm` | 2 | Buttons, chips, readouts |
-| `radius.md` | 3 | Panels, waveform well |
-| `radius.knob` | 999 | Knobs are circles |
+| `radius.tiny` | 8 | Chips, small readouts |
+| `radius.sm` | 12 | Buttons |
+| `radius.md` | 16 | Big buttons, wells |
+| `radius.well` | 14 | Inset wells |
+| `radius.panel` | 22 | Deck cards, waveform strips, mixer row |
+| `radius.pill` | 999 | Knobs are circles |
 
 Layout rules:
 
-- Three columns: deck A, mixer, deck B. The decks are equal width and mirror each other around the mixer: deck B's EQ block is a mirror of deck A's, so the two inside edges are symmetric.
-- Vertical order inside a deck, top to bottom: header, waveform well, transport row, EQ row.
-- The mixer column holds, top to bottom: transition button, transition length and mode, progress bar, crossfader, both channel meters.
+- The two waveforms stack, each the full width of the window, above the two deck cards. They are the largest thing on screen and they grow first: the strip height is what is left after the cards and the mixer row have their minimums.
+- The deck cards sit side by side under the waveforms and mirror each other: deck B's jog and pitch fader are on its outer (right) edge, deck A's on its left, so the two inner edges stay symmetric.
+- Vertical order inside a card, top to bottom: transport row, loop and grid row, pads, EQ row with the fader and meter.
+- The mixer row holds the crossfader and the output controls, and nothing else: cue mix, phones and split live at its right end.
 - Everything aligns to the 8 px grid. A control that cannot sit on the grid is not drawn.
-- At `size.window.min` the waveform is the only thing that shrinks; controls keep their sizes and the 44 px target.
-- The tabs sit above the library, not in a rail beside it: the rail cost 150 px of the
-  list's width.
-- The library is docked along the bottom edge, full width, under the decks and the mixer. Its height is what is left after the decks keep `size.deck.min.height`: 202 px at `size.window.min`, 240 px at the default size, never less than `size.library.min` and never more than `size.library.max`.
-- Nothing is drawn under the library: the decks and the mixer end where it starts.
-- The library height snaps to whole rows (header plus N x `size.library.row` plus padding), so the list never ends in half a row: 192 px at `size.window.min`, 226 px at the default size.
+- The library takes three tenths of the window, but never so much that the deck block falls under `deck.block.floor`; it snaps to whole rows, so the list never ends in half a row.
+- Nothing is drawn under the library: the deck block ends where it starts.
 
 ---
 
 ## 5. Depth and elevation
 
-There are exactly three depths and no shadows.
+Depth is Gate 31's recipe: two soft shadows and a lit edge, on a surface that sits above the ground.
 
 | Token | Treatment | Use |
 | --- | --- | --- |
-| `elevation.0` | `color.surface.base`, no border | The faceplate |
-| `elevation.1` | `color.surface.panel`, 1 px `color.line.hairline` border, 2 px `color.line.highlight` top edge | Deck panels, mixer panel |
+| `elevation.0` | `color.surface.base`, no border | The ground |
+| `elevation.1` | `color.surface.panel`, `radius.panel`, dark shadow `rgba(95,111,148,.55)` 18 px at +8/+8, light shadow `rgba(117,133,171,.28)` 14 px at -6/-6, 1 px `color.line.highlight` at 45% | Deck cards, waveform strips, mixer row |
 | `elevation.2` | `color.surface.raised`, 1 px `color.line.strong` border | Buttons, chips, readouts |
-| `elevation.well` | `color.surface.well` fill, 1 px `color.line.hairline` inner border, no highlight | Waveform, fader slot, inset readout |
+| `elevation.well` | `color.surface.well` fill, `radius.well`, 1 px `color.surface.control` at 45% inset border | Waveform wells, fader slots, inset readouts |
 
-- No drop shadows anywhere. Depth comes from the surface step, the hairline and the top highlight.
-- A pressed control loses its top highlight and moves its label 1 px down. It does not change colour.
-- The waveform well is always inset: it never has a highlight edge.
+- `tokens::surfaces::shadowedPanel()` is the only place a panel is drawn; no file invents its own shadow.
+- A pressed control loses its lit edge and moves its label 1 px down. It does not change colour.
+- The waveform well is always inset: it never has a lit edge.
 
 ---
 
@@ -169,7 +183,7 @@ Each component is specified by tokens only.
 
 **Master limiter.** A ceiling of -0.3 dBFS on the summed master, which is the buffer the device plays and the recorder writes. It is not a control: there is no knob, no meter and no bypass in the interface, because a DJ who turns the limiter off mid-set has no way back to a known level. It works from the signal 1.5 ms ahead of the output, which is its whole latency, and that latency is on the master path only: the headphone bus is not delayed.
 
-**Cue section.** In the mixer column, under the mode control and above the crossfader: `CUE MIX` and `PHONES`, two 40 px knobs with labels above, and `SPLIT` as a toggle to their right. `SPLIT` is on by default: on a machine with one stereo output the master goes to the left channel and the headphone mix to the right, which is the only way to cue without a second interface. With four or more outputs the master takes 1/2 and the headphones 3/4, and the switch does nothing visible.
+**Cue section.** In the mixer row, at its right end beside the crossfader: `CUE MIX` and `PHONES`, two 40 px knobs with labels above, and `SPLIT` as a toggle to their right. `SPLIT` is on by default: on a machine with one stereo output the master goes to the left channel and the headphone mix to the right, which is the only way to cue without a second interface. With four or more outputs the master takes 1/2 and the headphones 3/4, and the switch does nothing visible.
 
 **Waveform well.** `elevation.well`, `radius.md`, min height `size.waveform.min`. Unplayed peaks in `color.wave.unplayed`, played peaks in `color.wave.played`, beat lines `color.wave.grid`, bar lines `color.wave.grid.downbeat`, playhead a 1 px `color.accent.signal` line. No glow, no gradient, no scrolling in milestone one.
 
@@ -413,3 +427,34 @@ one header block and the rows start below both.
   `color.text.tertiary`. A narrowed list can never be mistaken for a short
   library: the count says `3 OF 12 TRACKS` and the strip says which two filters
   made it three.
+
+---
+
+## 20. The stacked layout, and where the transition went
+
+This is the change that made the screen in 0.1.3.
+
+**The waveforms stack.** One strip for deck A, one for deck B, each the full width of the
+window, both above the two deck cards. Each strip carries the deck's own name, track,
+tempo, key, mix points and the two waveforms (overview and detail) and the section band
+with its meter. The deck card underneath keeps the transport, the loop row, the pads,
+the EQ, the fader and the jog. The waveform component itself did not move house: the
+deck still owns one waveform and one set of labels, and the strip only lays them out, so
+there is no second copy to drift.
+
+**The middle column is gone.** The panel that held TRANSITION, READY, LENGTH, MODE,
+FILTER WASH and the CUE MIX / PHONES / SPLIT controls has been removed from the window
+and does not come back. Nothing else was removed with it.
+
+- The crossfader, master, cue mix, phones and split moved into the mixer row under the
+  deck cards.
+- Transition length (4 / 8 / 16 beats) and transition type (FILTER WASH, ECHO OUT, TAPE
+  DROP, BASS SWAP, CLUB TENSION) moved into Settings, behind the SETTINGS button in the
+  top bar, which is the panel DISPLAY used to open. They call the same two engine
+  functions the buttons called, so automatic transitions behave exactly as before.
+- The transition state is still in the engine and still drives the status line and the
+  live proof. It is simply not a permanent fixture in the middle of the window.
+
+**Settings.** The panel is titled SETTINGS and holds DISPLAY (waveform style, colours,
+zoom, beat grid) and TRANSITION (length, type). It opens from the top bar and closes
+with its own CLOSE button.

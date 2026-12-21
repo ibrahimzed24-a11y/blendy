@@ -21,8 +21,10 @@ if library is None:
     failures.append("the record proof printed no library block")
 
 if record and library:
-    if not record["writerActive"]:
-        failures.append("the writer was not running while it recorded")
+    # The report is printed after the stop, so the writer is closed here by design;
+    # what proves it was running is the audio that reached the file.
+    if record["writerActive"]:
+        failures.append("the writer was still open after the stop")
     if record["bytes"] < 100000:
         failures.append(f"the file is only {record['bytes']} bytes")
     if record["secondsWritten"] < 5.0:

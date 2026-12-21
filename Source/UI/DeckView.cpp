@@ -633,6 +633,7 @@ void DeckView::setCueState (const std::array<double, Deck::numCuePoints>& cues,
         std::fflush (stdout);
     }
 
+    lastCues = cues;
     updateCueButtons (cues, cueSections);
     detail.setCues (cues);
     overview.setCues (cues);
@@ -679,8 +680,7 @@ juce::String DeckView::cuePadState() const
 
         out << (pad > 0 ? ", " : "")
             << "{\"pad\": " << (pad + 1)
-            << ", \"set\": " << (button.findColour (juce::TextButton::buttonColourId)
-                                       == juce::Colour (0xff2f6f7f) ? "true" : "false")
+            << ", \"set\": " << (lastCues[static_cast<size_t> (pad)] >= 0.0 ? "true" : "false")
             << ", \"colour\": \"" << button.findColour (juce::TextButton::buttonColourId).toDisplayString (true)
             << "\", \"text\": \"" << button.getButtonText()
             << "\", \"on\": " << (button.getToggleState() ? "true" : "false") << "}";
@@ -982,6 +982,12 @@ void DeckView::refreshSectionMeter()
             break;
         }
     }
+
+    // Before the first downbeat there is no section under the playhead, and a blank
+    // meter on a loaded track reads as "no sections". The track's opening section is
+    // shown instead, so the deck says where the music is about to go.
+    if (found < 0 && barsIn < 0.0 && ! trackSections->empty())
+        found = 0;
 
     if (found < 0)
     {

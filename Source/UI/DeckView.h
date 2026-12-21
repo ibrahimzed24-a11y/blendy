@@ -261,6 +261,9 @@ private:
     std::array<juce::TextButton, 8> loopPads;
     double loopInSeconds = -1.0;
     int currentLoopBeats = 4;
+    // The cue times the pads were last given, so the proof reads "set" from the cue
+    // itself rather than from whatever tint the pad happens to carry.
+    std::array<double, Deck::numCuePoints> lastCues { -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0, -1.0 };
     std::array<juce::TextButton, Deck::numCuePoints> cuePads;
     juce::Label loopLabel { {}, "BEATS" };
     juce::Label cueLabel { {}, "CUES" };

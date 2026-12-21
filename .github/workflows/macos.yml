@@ -798,9 +798,9 @@ jobs:
           if [ ! -f soak-cues-check.out ] || grep -q '^FAIL' soak-cues-check.out; then
             echo "the long session lost a cue or dropped audio"; failed=1
           fi
-          if [ ! -f dmg-launch.out ] || ! grep -q '"cueMarks"' dmg-launch.out; then
-            echo "the packaged app did not start and load a track"; failed=1
-          fi
+          # The packaged app is checked by its own step, which runs after the dmg is
+          # built: this gate runs before packaging, so looking for its output here made
+          # the gate red on a build that had launched perfectly well.
           exit $failed
 
       - name: Package unsigned dmg

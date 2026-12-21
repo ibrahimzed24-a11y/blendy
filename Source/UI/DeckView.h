@@ -225,6 +225,18 @@ private:
     void updateCueButtons (const std::array<double, Deck::numCuePoints>& cues,
                            const std::vector<juce::String>& cueSections);
     void refreshSectionMeter();
+
+    /** Where the playhead is in the song's structure: the section, how many of its bars
+        have gone, and how far through it the playhead is. */
+    struct SectionNow
+    {
+        int index = -1;
+        int barCount = 0;
+        int barsDone = 0;
+        double fraction = 0.0;
+    };
+
+    SectionNow currentSection() const;
     void updateLoopButtons (bool active, int beats);
 
     int index = 0;

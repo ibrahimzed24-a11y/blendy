@@ -1088,6 +1088,21 @@ jobs:
             exit 1
           }
 
+      - name: A capture on Windows
+        continue-on-error: true
+        run: |
+          # The faceplate as Windows draws it, plus the numbers behind it: the section
+          # meter, the pads and the layout. A picture here also says whether the app
+          # paints at all on a machine with no GPU.
+          $APP = "build/Blendy_artefacts/Release/Blendy.exe"
+          $proc = Start-Process -FilePath $APP `
+            -ArgumentList '--capture','capture-windows-1440x900.png','--size','1440x900','--library','selftest-out','selftest-out/long.wav' `
+            -RedirectStandardOutput capture-windows.out -RedirectStandardError capture-windows.err `
+            -PassThru -NoNewWindow
+          if (-not $proc.WaitForExit(240000)) { $proc.Kill(); Write-Error "the capture did not finish"; exit 1 }
+          Get-Content capture-windows.out
+          if (Test-Path capture-windows.png) { "capture written" } else { Write-Error "no capture was written"; exit 1 }
+
       - name: Package
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
@@ -1119,5 +1134,7 @@ jobs:
             windows-launch.out
             windows-launch.err
             trail-windows.log
+            capture-windows-1440x900.png
+            capture-windows.out
             dumps/*.dmp
           if-no-files-found: warn

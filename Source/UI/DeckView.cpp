@@ -945,6 +945,48 @@ void DeckView::refreshFromDeck()
     overview.repaint();
 }
 
+DeckView::SectionNow DeckView::currentSection() const
+{
+    SectionNow now;
+
+    if (trackSections == nullptr || trackSections->empty() || trackBpm <= 0.0 || trackDurationSeconds <= 0.0)
+        return now;
+
+    const double position = deck != nullptr ? deck->getPositionSeconds() : 0.0;
+    const double barSeconds = 4.0 * 60.0 / trackBpm;
+    const double barsIn = (position - trackFirstDownbeat) / barSeconds;
+
+    for (size_t i = 0; i < trackSections->size(); ++i)
+    {
+        const auto& section = (*trackSections)[i];
+        const double from = static_cast<double> (section.startBar);
+        const double to = from + juce::jmax (1, section.barCount);
+
+        if (barsIn >= from && barsIn < to)
+        {
+            now.index = static_cast<int> (i);
+            now.barCount = section.barCount;
+            now.barsDone = juce::jlimit (0, section.barCount,
+                                         static_cast<int> (std::floor (barsIn - from)));
+            now.fraction = juce::jlimit (0.0, 1.0, (barsIn - from) / juce::jmax (1.0, static_cast<double> (section.barCount)));
+            return now;
+        }
+    }
+
+    // Before the first downbeat there is no section under the playhead, and a blank
+    // meter on a loaded track reads as "no sections". The opening section is shown.
+    if (barsIn < 0.0)
+    {
+        const auto& section = trackSections->front();
+        now.index = 0;
+        now.barCount = section.barCount;
+        now.barsDone = 0;
+        now.fraction = 0.0;
+    }
+
+    return now;
+}
+
 void DeckView::refreshSectionMeter()
 {
     if (trackSections == nullptr || trackSections->empty() || trackBpm <= 0.0
@@ -1029,8 +1071,19 @@ void DeckView::refreshSectionMeter()
 
 juce::String DeckView::sectionMeterState() const
 {
+    // Everything that decides whether a meter can be drawn is reported, including when
+    // it is empty: "no section" and "no sections in the track" are different faults and
+    // the picture cannot tell them apart.
+    const auto diagnostics = juce::String ("\", \"sections\": ")
+                             + juce::String (static_cast<int> (trackSections != nullptr ? trackSections->size() : 0))
+                             + ", \"bpm\": " + juce::String (trackBpm, 2)
+                             + ", \"duration\": " + juce::String (trackDurationSeconds, 2)
+                             + ", \"position\": " + juce::String (deck != nullptr ? deck->getPositionSeconds() : -1.0, 3)
+                             + ", \"rowHeight\": " + juce::String (sectionRowArea.getHeight())
+                             + ", \"rowWidth\": " + juce::String (sectionRowArea.getWidth());
+
     if (trackSections == nullptr || sectionIndex < 0 || sectionIndex >= static_cast<int> (trackSections->size()))
-        return "{\"section\": \"\", \"bars\": 0, \"barsDone\": 0, \"fraction\": 0.0}";
+        return "{\"section\": \"\", \"bars\": 0, \"barsDone\": 0, \"fraction\": 0.0" + diagnostics + "}";
 
     const auto& section = (*trackSections)[static_cast<size_t> (sectionIndex)];
 
@@ -1039,10 +1092,7 @@ juce::String DeckView::sectionMeterState() const
            + "\", \"bars\": " + juce::String (sectionBarCount)
            + ", \"barsDone\": " + juce::String (sectionBarsDone)
            + ", \"fraction\": " + juce::String (sectionFraction, 3)
-           + ", \"text\": \"" + sectionTextCache
-           + "\", \"rowHeight\": " + juce::String (sectionRowArea.getHeight())
-           + ", \"rowWidth\": " + juce::String (sectionRowArea.getWidth())
-           + ", \"sections\": " + juce::String (static_cast<int> (trackSections != nullptr ? trackSections->size() : 0)) + "}";
+           + ", \"text\": \"" + sectionTextCache + "\"" + diagnostics + "}";
 }
 
 void DeckView::paint (juce::Graphics& g)
@@ -1066,13 +1116,19 @@ void DeckView::paint (juce::Graphics& g)
 
     // The section the playhead is in, in that section's colour, drawn here rather than
     // carried by a Label: it is one line of text and a bar, and it has to be on screen.
-    if (trackSections != nullptr && sectionIndex >= 0
-        && sectionIndex < static_cast<int> (trackSections->size())
-        && sectionTextCache.isNotEmpty() && ! sectionRowArea.isEmpty())
+    const auto meter = currentSection();
+
+    if (meter.index >= 0 && trackSections != nullptr
+        && meter.index < static_cast<int> (trackSections->size()) && ! sectionRowArea.isEmpty())
     {
-        g.setColour (sectionColour ((*trackSections)[static_cast<size_t> (sectionIndex)].name));
+        const auto& section = (*trackSections)[static_cast<size_t> (meter.index)];
+        const int remaining = juce::jmax (1, section.barCount - meter.barsDone);
+
+        g.setColour (sectionColour (section.name));
         g.setFont (type::label());
-        g.drawText (sectionTextCache, sectionRowArea, juce::Justification::centredLeft, true);
+        g.drawText (section.name.toUpperCase() + "   "
+                        + (remaining <= 1 ? juce::String ("NOW") : juce::String (remaining) + " BARS"),
+                    sectionRowArea, juce::Justification::centredLeft, true);
     }
 
     // The section meter: one bar per section, filled to where the playhead is, in the

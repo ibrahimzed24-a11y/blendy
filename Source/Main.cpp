@@ -187,7 +187,7 @@ class BlendyApplication final : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override { return "Blendy"; }
-    const juce::String getApplicationVersion() override { return "0.1.0"; }
+    const juce::String getApplicationVersion() override { return "0.1.2"; }
     bool moreThanOneInstanceAllowed() override { return false; }
 
     BlendyApplication()

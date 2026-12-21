@@ -1094,9 +1094,9 @@ jobs:
           Copy-Item build/Blendy_artefacts/Release/Blendy.exe dist/
           Copy-Item README.md dist/ -ErrorAction SilentlyContinue
           Copy-Item windows-launch.out dist/ -ErrorAction SilentlyContinue
-          Compress-Archive -Path dist/Blendy.exe -DestinationPath dist/Blendy-0.1.1-windows-x64.zip -Force
-          $h = (Get-FileHash dist/Blendy-0.1.1-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
-          "$h  Blendy-0.1.1-windows-x64.zip" | Out-File -Encoding ascii dist/SHA256SUMS-windows.txt
+          Compress-Archive -Path dist/Blendy.exe -DestinationPath dist/Blendy-0.1.2-windows-x64.zip -Force
+          $h = (Get-FileHash dist/Blendy-0.1.2-windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+          "$h  Blendy-0.1.2-windows-x64.zip" | Out-File -Encoding ascii dist/SHA256SUMS-windows.txt
           Get-Content dist/SHA256SUMS-windows.txt
           Get-ChildItem dist
 

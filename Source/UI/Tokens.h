@@ -114,4 +114,29 @@ inline constexpr int baseMs = 180;
 inline constexpr int slowMs = 320;
 }
 
+/** One colour per section name, in one place: the waveform band, the section meter
+    and that section's cue marks all read from here, so a section cannot be one
+    colour on the waveform and another on the pad. */
+namespace section
+{
+inline const juce::Colour intro  { 0xff2f6f9f };
+inline const juce::Colour build  { 0xffb06a2c };
+inline const juce::Colour groove { 0xff2f8f7a };
+inline const juce::Colour drop   { 0xff8a4fb0 };
+inline const juce::Colour bridge { 0xff4a5568 };
+inline const juce::Colour outro  { 0xff3f5f7f };
+}
+
+inline juce::Colour sectionColour (const juce::String& name)
+{
+    if (name == "Intro")  return section::intro;
+    if (name == "Build")  return section::build;
+    if (name == "Groove") return section::groove;
+    if (name == "Drop")   return section::drop;
+    if (name == "Break")  return section::bridge;
+    if (name == "Outro")  return section::outro;
+
+    return colour::textTertiary;
+}
+
 } // namespace blendy::tokens

@@ -410,9 +410,16 @@ int main (int argc, char** argv)
                 lastProgress = fraction;
             });
             const double duration = c.audio.getNumSamples() / c.rate;
-            const auto cues = TrackAnalyzer::autoCuePoints (analysis, duration, maxAutoCues);
+            const auto generated = TrackAnalyzer::autoCuePointsForSections (analysis, duration, maxAutoCues);
+            std::vector<double> cues;
+
+            for (const auto& cue : generated)
+                cues.push_back (cue.seconds);
+
             const auto onset = TrackAnalyzer::cueOnsets (c.audio, c.rate, cues);
             const double beatSeconds = analysis.bpm > 0.0 ? 60.0 / analysis.bpm : 0.0;
+            const double firstDownbeat = analysis.firstBeatSeconds
+                                         + analysis.barPhaseBeats * beatSeconds;
 
             // A track with no detectable tempo gets no cues, and that is the rule
             // working, not the rule failing.
@@ -425,15 +432,43 @@ int main (int argc, char** argv)
                 caseOk = false;
 
             double worstGridMs = 0.0;
+            double worstSectionMs = 0.0;
             double worstOnsetMs = 0.0;
             int onBeat = 0;
             int quiet = 0;
+            int sectionCues = 0;
+            int gridCues = 0;
+
+            // What the pads should hold, worked out here from the analysis rather than
+            // taken from the function under test: every section start inside the track,
+            // trimmed to the longest ones when there are more sections than pads.
+            struct Expected
+            {
+                double seconds = 0.0;
+                juce::String name;
+                int barCount = 0;
+            };
+
+            std::vector<Expected> expectedSections;
+
+            for (const auto& section : analysis.sections)
+            {
+                const double seconds = firstDownbeat + static_cast<double> (section.startBar) * 4.0 * beatSeconds;
+
+                if (seconds >= 0.0 && seconds < duration - 1.0e-6)
+                    expectedSections.push_back ({ seconds, section.name, section.barCount });
+            }
+
+            if (static_cast<int> (expectedSections.size()) > maxAutoCues)
+            {
+                std::stable_sort (expectedSections.begin(), expectedSections.end(),
+                                  [] (const Expected& a, const Expected& b) { return a.barCount > b.barCount; });
+                expectedSections.resize (static_cast<size_t> (maxAutoCues));
+            }
 
             for (size_t i = 0; i < cues.size(); ++i)
             {
-                const double expected = analysis.firstBeatSeconds
-                                        + static_cast<double> (i) * TrackAnalyzer::autoCueEveryBeats * beatSeconds;
-                const double gridMs = (cues[i] - expected) * 1000.0;
+                const auto& cue = generated[i];
                 const auto measure = i < onset.size() ? onset[i] : TrackAnalyzer::CueOnset();
                 const bool beatThere = measure.found && measure.ratio >= 1.5;
                 const bool aligned = beatThere && std::abs (measure.nearestMs) <= 40.0;
@@ -443,40 +478,87 @@ int main (int argc, char** argv)
                 else if (! beatThere)
                     ++quiet;
 
-                worstGridMs = juce::jmax (worstGridMs, std::abs (gridMs));
-
                 if (beatThere)
                     worstOnsetMs = juce::jmax (worstOnsetMs, std::abs (measure.nearestMs));
 
-                // A cue is wrong when the grid arithmetic is off, or when the audio has
-                // a clear beat within a quarter of a second and the cue is not on it. A
-                // cue over a breakdown is reported as quiet, not failed: there is no
-                // beat there to land on.
-                if (std::abs (gridMs) > 0.5 || cues[i] >= duration || cues[i] < 0.0
+                // A section cue is measured against that section's own downbeat, and a
+                // fill cue against the sixteen-beat grid. The two are different rules,
+                // so they are measured differently.
+                double sectionMs = 0.0;
+                double gridMs = 0.0;
+
+                if (cue.section.isNotEmpty())
+                {
+                    ++sectionCues;
+
+                    bool matched = false;
+
+                    for (const auto& expected : expectedSections)
+                        if (expected.name == cue.section && std::abs (expected.seconds - cue.seconds) < 1.0e-6)
+                        {
+                            sectionMs = (cue.seconds - expected.seconds) * 1000.0;
+                            matched = true;
+                            break;
+                        }
+
+                    // A pad that names a section the analysis does not have is a pad
+                    // pointing at nothing.
+                    if (! matched)
+                        caseOk = false;
+
+                    worstSectionMs = juce::jmax (worstSectionMs, std::abs (sectionMs));
+                }
+                else
+                {
+                    ++gridCues;
+
+                    const double beats = beatSeconds > 0.0
+                                             ? (cue.seconds - analysis.firstBeatSeconds) / beatSeconds
+                                             : 0.0;
+                    const double nearestGrid = std::round (beats / TrackAnalyzer::autoCueEveryBeats)
+                                               * TrackAnalyzer::autoCueEveryBeats;
+                    gridMs = (beats - nearestGrid) * beatSeconds * 1000.0;
+                    worstGridMs = juce::jmax (worstGridMs, std::abs (gridMs));
+                }
+
+                // A cue is wrong when it is off its own rule's position, when it is past
+                // the end, when it does not advance, or when the audio has a clear beat
+                // within a quarter of a second and the cue is not on it. A cue over a
+                // breakdown is reported as quiet, not failed: there is no beat there.
+                const bool advances = i == 0 || cues[i] > cues[i - 1] + 1.0e-6;
+
+                if (std::abs (sectionMs) > 0.5 || std::abs (gridMs) > 0.5
+                    || cues[i] >= duration || cues[i] < 0.0 || ! advances
                     || (beatThere && std::abs (measure.nearestMs) > 40.0))
                     caseOk = false;
 
                 std::printf ("{\"autocue\": {\"track\": \"%s\", \"pad\": %d, \"seconds\": %.4f, "
-                             "\"beatsAfterFirst\": %d, \"gridOffsetMs\": %.3f, "
+                             "\"section\": \"%s\", \"sectionOffsetMs\": %.3f, "
+                             "\"gridOffsetMs\": %.3f, "
                              "\"nearestOnsetMs\": %.3f, \"onsetRatio\": %.2f, "
                              "\"onBeat\": %s}}\n",
                              c.label.toRawUTF8(), static_cast<int> (i) + 1, cues[i],
-                             static_cast<int> (i) * TrackAnalyzer::autoCueEveryBeats, gridMs,
+                             cue.section.toRawUTF8(), sectionMs, gridMs,
                              measure.nearestMs, measure.ratio, aligned ? "true" : "false");
             }
 
-            // The count is the rule's own arithmetic, worked out here rather than taken
-            // from the function under test.
-            int expectedCount = 0;
+            // Every section that should have a pad has to have one. This is the rule the
+            // pads exist for, so a section with no pad is a failed case even when every
+            // pad that does exist is perfectly placed.
+            int sectionsWithPad = 0;
 
-            if (beatSeconds > 0.0)
-                for (int i = 0; i < maxAutoCues; ++i)
-                    if (analysis.firstBeatSeconds
-                            + static_cast<double> (i) * TrackAnalyzer::autoCueEveryBeats * beatSeconds
-                        < duration - 1.0e-6)
-                        ++expectedCount;
+            for (const auto& expected : expectedSections)
+                for (const auto& cue : generated)
+                    if (cue.section == expected.name && std::abs (cue.seconds - expected.seconds) < 1.0e-6)
+                    {
+                        ++sectionsWithPad;
+                        break;
+                    }
 
-            if (static_cast<int> (cues.size()) != expectedCount)
+            if (sectionsWithPad != static_cast<int> (expectedSections.size()))
+                caseOk = false;
+
+            if (static_cast<int> (cues.size()) > maxAutoCues)
                 caseOk = false;
 
             totalCues += static_cast<int> (cues.size());
@@ -491,14 +573,19 @@ int main (int argc, char** argv)
                             << section.startBar << "+" << section.barCount;
 
             std::printf ("{\"autocueSummary\": {\"track\": \"%s\", \"bpm\": %.2f, \"firstBeat\": %.4f, "
-                         "\"duration\": %.2f, \"cues\": %d, \"expectedCues\": %d, "
+                         "\"duration\": %.2f, \"cues\": %d, \"sectionCues\": %d, \"gridCues\": %d, "
+                         "\"expectedSections\": %d, \"sectionsWithPad\": %d, "
                          "\"cuesOnBeat\": %d, \"cuesQuiet\": %d, \"progressSamples\": %d, "
                          "\"lastProgress\": %.2f, \"sections\": \"%s\", "
-                         "\"worstGridOffsetMs\": %.3f, \"worstOnsetOffsetMs\": %.3f, \"passed\": %s}}\n",
+                         "\"worstSectionOffsetMs\": %.3f, \"worstGridOffsetMs\": %.3f, "
+                         "\"worstOnsetOffsetMs\": %.3f, \"passed\": %s}}\n",
                          c.label.toRawUTF8(), analysis.bpm, analysis.firstBeatSeconds, duration,
-                         static_cast<int> (cues.size()), expectedCount, onBeat, quiet,
+                         static_cast<int> (cues.size()), sectionCues, gridCues,
+                         static_cast<int> (expectedSections.size()), sectionsWithPad,
+                         onBeat, quiet,
                          progressSamples, lastProgress,
-                         sectionText.toRawUTF8(), worstGridMs, worstOnsetMs, caseOk ? "true" : "false");
+                         sectionText.toRawUTF8(), worstSectionMs, worstGridMs, worstOnsetMs,
+                         caseOk ? "true" : "false");
         }
 
         std::printf ("{\"autocueDone\": {\"cases\": %d, \"cues\": %d, \"failed\": %d, \"passed\": %s}}\n",

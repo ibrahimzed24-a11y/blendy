@@ -58,6 +58,10 @@ public:
     }
 
     void setCues (const std::array<double, numCueMarkers>& cueSeconds);
+
+    /** The colour each cue mark is drawn in: its section's colour, or the neutral
+        accent for a cue he set by hand. */
+    void setCueColours (const std::array<juce::Colour, numCueMarkers>& newColours);
     void setLoop (bool active, double startSeconds, double endSeconds);
 
     /** Where the zoomed window sits inside this component, for a proof that measures
@@ -119,6 +123,7 @@ private:
     void seekFromPoint (juce::Point<float> point);
 
     std::shared_ptr<const std::vector<SectionMark>> sections;
+    std::array<juce::Colour, numCueMarkers> cueColours;
     std::shared_ptr<const std::vector<float>> peaksMin;
     std::shared_ptr<const std::vector<float>> peaksMax;
     std::shared_ptr<const std::vector<float>> bandLow;

@@ -255,8 +255,14 @@ public:
         // His rule: the analysis pass generates the hot cues, the first on the first
         // beat and then one every sixteen beats. Cue 8 is the mix-out marker the
         // queue follows, so the generated ones stop at cue 7.
-        info.autoCueSeconds = TrackAnalyzer::autoCuePoints (analysis, info.durationSeconds,
-                                                            Deck::numCuePoints - 1);
+        // The pads mark the song's sections first, then the grid fills whatever is left:
+        // the waveform then reads the way the track is built, not as an even comb.
+        for (const auto& cue : TrackAnalyzer::autoCuePointsForSections (analysis, info.durationSeconds,
+                                                                       Deck::numCuePoints - 1))
+        {
+            info.autoCueSeconds.push_back (cue.seconds);
+            info.autoCueSections.push_back (cue.section);
+        }
         info.sampleRate = sampleRate;
         info.numChannels = loaded->audio->getNumChannels();
         loaded->info = info;
@@ -1589,12 +1595,14 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
 
         targetView.setTrackInfo (loaded->info, peaksMin, peaksMax, bandLow, bandMid, bandHigh);
         targetView.setPlayingState (false);
-        targetView.setCueState (applyAutoCues (loaded->info));
+        targetView.setCueState (applyAutoCues (loaded->info), loaded->info.autoCueSections);
 
         // The pads as data, not as pixels: the screenshot can be checked against this
         // instead of counted by eye.
         std::printf ("{\"cuePadsShown\": {\"deck\": \"%s\", \"pads\": %s}}\n",
                      index == 0 ? "A" : "B", targetView.cuePadState().toRawUTF8());
+        std::printf ("{\"sectionMeter\": {\"deck\": \"%s\", \"meter\": %s}}\n",
+                     index == 0 ? "A" : "B", targetView.sectionMeterState().toRawUTF8());
         std::fflush (stdout);
 
         // The analyser's grid is kept per file, then the deck and the queue are put on
@@ -1992,11 +2000,12 @@ juce::String MainComponent::proofRecordReport() const
         {
             if (auto* reader = wav.createReaderFor (stream.release(), true))
             {
-                fileSeconds = reader->lengthInSamples / juce::jmax (1.0, reader->sampleRate);
+                fileSeconds = static_cast<double> (reader->lengthInSamples)
+                              / juce::jmax (1.0, reader->sampleRate);
                 readRate = juce::roundToInt (reader->sampleRate);
-                readChannels = reader->numChannels;
+                readChannels = static_cast<int> (reader->numChannels);
 
-                juce::AudioBuffer<float> block (juce::jmax (1, reader->numChannels),
+                juce::AudioBuffer<float> block (juce::jmax (1, readChannels),
                                                 juce::jmin (static_cast<int> (reader->sampleRate * 5.0),
                                                             static_cast<int> (reader->lengthInSamples)));
                 if (block.getNumSamples() > 0)
@@ -4291,43 +4300,77 @@ juce::String MainComponent::proofCueMarkPixels()
     const int scanTop = juce::roundToInt (drawn.getY() * scale);
     const int scanBottom = juce::roundToInt (drawn.getBottom() * scale);
 
-    // The cue marks are drawn in accentDim, one pixel wide, the full height of the
-    // window. A column counts as a mark when most of it is that colour, which is what
-    // tells it apart from a beat line or the playhead.
+    // A cue mark is one pixel wide and the full height of the window, drawn in its
+    // section's colour (or the neutral accent for a hand-set cue). A column counts as a
+    // mark when most of it is one of those colours, which is what tells it apart from a
+    // beat line or the playhead. The playhead is sent to the end before the snapshot,
+    // so the one colour the marks share with it cannot be confused with it.
     const juce::Colour cueColour (0xff1b8e99);
+    std::vector<juce::Colour> cuePalette { cueColour };
+
+    for (const auto& name : { "Intro", "Build", "Groove", "Drop", "Break", "Outro" })
+        cuePalette.push_back (tokens::sectionColour (name));
+
+    // Which palette colour a pixel is, or -1 when it is none of them. A one pixel mark
+    // at a fractional position is drawn across two columns at partial alpha, so the
+    // match is by distance rather than by equality; the well is near-black and the beat
+    // grid is grey, so neither lands near any of these.
+    const auto paletteIndex = [&cuePalette] (juce::Colour pixel)
+    {
+        for (size_t i = 0; i < cuePalette.size(); ++i)
+        {
+            const auto& c = cuePalette[i];
+
+            if (std::abs (pixel.getRed() - c.getRed()) <= 60
+                && std::abs (pixel.getGreen() - c.getGreen()) <= 60
+                && std::abs (pixel.getBlue() - c.getBlue()) <= 60)
+                return static_cast<int> (i);
+        }
+
+        return -1;
+    };
     std::vector<int> columns;
 
     const int columnHeight = juce::jmax (1, scanBottom - scanTop);
 
+    // The palette colour each column is, for the columns that are a mark.
+    std::vector<int> columnPalette;
+    std::vector<int> markPalette;
+
     for (int x = scanLeft; x < scanRight && x < image.getWidth(); ++x)
     {
         int hits = 0;
+        int lastIndex = -1;
 
         for (int y = scanTop; y < scanBottom && y < image.getHeight(); ++y)
         {
-            const auto pixel = image.getPixelAt (x, y);
+            const int index = paletteIndex (image.getPixelAt (x, y));
 
-            // A one pixel mark at a fractional position is drawn across two columns at
-            // partial alpha, so an exact colour match finds nothing. What is distinctive
-            // about the cue colour is that its green and blue are far above its red; the
-            // beat grid is grey and the well is near-black, so neither passes.
-            if (pixel.getGreen() > pixel.getRed() + 25 && pixel.getBlue() > pixel.getRed() + 25
-                && pixel.getGreen() > 60)
+            if (index >= 0)
+            {
                 ++hits;
+                lastIndex = index;
+            }
         }
 
         // The marks span the window, so most of the scanned column is mark. The peaks
         // take the rest.
         if (hits * 5 > columnHeight * 3)
+        {
             columns.push_back (x);
+            columnPalette.push_back (lastIndex);
+        }
     }
 
     // One x per mark: a mark two pixels wide is still one mark.
     std::vector<int> marks;
 
-    for (int x : columns)
-        if (marks.empty() || x - marks.back() > 2)
-            marks.push_back (x);
+    for (size_t i = 0; i < columns.size(); ++i)
+        if (marks.empty() || columns[i] - marks.back() > 2)
+        {
+            marks.push_back (columns[i]);
+            markPalette.push_back (i < columnPalette.size() ? columnPalette[i] : -1);
+        }
 
     const auto cues = cuesFor (track->info.filePath);
     const double span = window.second - window.first;
@@ -4336,6 +4379,7 @@ juce::String MainComponent::proofCueMarkPixels()
     juce::String measured;
     double worstPx = 0.0;
     int paired = 0;
+    std::vector<int> colourMismatches;
 
     for (size_t pad = 0; pad < cues.size(); ++pad)
     {
@@ -4366,11 +4410,34 @@ juce::String MainComponent::proofCueMarkPixels()
         if (nearest < 0.0)
             continue;
 
+        // Which palette colour the mark nearest this cue is, against the colour the
+        // cue's section asks for. A cue drawn in the wrong section's colour is a mark
+        // that reads as a different part of the track than it is.
+        int markIndex = -1;
+
+        for (size_t m = 0; m < marks.size(); ++m)
+            if (marks[m] == static_cast<int> (nearest))
+                markIndex = m < markPalette.size() ? markPalette[m] : -1;
+
+        const auto section = pad < track->info.autoCueSections.size()
+                                 ? track->info.autoCueSections[pad]
+                                 : juce::String();
+        const auto wantedColour = section.isNotEmpty() ? tokens::sectionColour (section) : cueColour;
+        const auto markColour = markIndex >= 0 ? cuePalette[static_cast<size_t> (markIndex)] : juce::Colour();
+
+        if (markColour != wantedColour)
+            colourMismatches.push_back (static_cast<int> (pad));
+
         expected << (paired > 0 ? ", " : "") << juce::String (wantedX, 2);
         measured << (paired > 0 ? ", " : "") << juce::String (nearest, 2);
         worstPx = juce::jmax (worstPx, nearestDistance);
         ++paired;
     }
+
+    juce::String mismatchText;
+
+    for (size_t i = 0; i < colourMismatches.size(); ++i)
+        mismatchText << (i > 0 ? ", " : "") << colourMismatches[i];
 
     return juce::String ("{\"cueMarks\": {\"windowStart\": ") + juce::String (window.first, 3)
          + ", \"windowEnd\": " + juce::String (window.second, 3)
@@ -4385,7 +4452,8 @@ juce::String MainComponent::proofCueMarkPixels()
          + ", \"cuesPaired\": " + juce::String (paired)
          + ", \"expectedX\": [" + expected + "]"
          + ", \"measuredX\": [" + measured + "]"
-         + ", \"worstErrorPx\": " + juce::String (worstPx, 2) + "}}";
+         + ", \"worstErrorPx\": " + juce::String (worstPx, 2)
+         + ", \"colourMismatches\": [" + mismatchText + "]}}";
 }
 
 void MainComponent::proofClearCues()

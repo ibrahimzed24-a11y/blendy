@@ -5,8 +5,10 @@ Run against the output of `Blendy --cueshot <fixture>`. The deck draws the marks
 reads the pixels and compares each one with the position its cue time and the window
 give, so the drawing is measured rather than assumed.
 
-Pass: every cue inside the window has a mark within 2 px of where it belongs, and there
-are as many marks as cues in the window (a mark per cue, no strays).
+Pass: every cue inside the window has a mark within 2 px of where it belongs, there are
+as many marks as cues in the window (a mark per cue, no strays), and each mark is drawn
+in the colour its cue's section asks for, so the waveform's marks read as the track's
+structure rather than as one flat colour.
 """
 
 import json
@@ -57,6 +59,12 @@ def main(path):
 
     if len(expected) != len(measured):
         failures.append("%d expected positions against %d measured" % (len(expected), len(measured)))
+
+    mismatched = state.get("colourMismatches", [])
+
+    if mismatched:
+        failures.append("cue pads %s are drawn in another section's colour"
+                        % ", ".join(str(pad + 1) for pad in mismatched))
 
     for index, (want, got) in enumerate(zip(expected, measured)):
         error = abs(want - got)

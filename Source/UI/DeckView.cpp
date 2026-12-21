@@ -66,6 +66,11 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     stateLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (stateLabel);
 
+    sectionLabel.setFont (type::label());
+    sectionLabel.setColour (juce::Label::textColourId, colour::textTertiary);
+    sectionLabel.setJustificationType (juce::Justification::centredLeft);
+    addAndMakeVisible (sectionLabel);
+
     for (auto* label : { &mixInLabel, &mixOutLabel })
     {
         label->setFont (type::label());
@@ -515,6 +520,17 @@ void DeckView::setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::v
     // the window around the playhead.
     for (auto* view : { &overview, &detail })
         view->setPeaks (peaksMin, peaksMax, bandLow, bandMid, bandHigh);
+    trackSections = std::make_shared<const std::vector<SectionMark>> (info.sections);
+    trackFirstDownbeat = info.bpm > 0.0
+                             ? info.firstBeatSeconds + info.barPhaseBeats * 60.0 / info.bpm
+                             : info.firstBeatSeconds;
+    trackDurationSeconds = info.durationSeconds;
+    sectionIndex = -1;
+    sectionBarCount = 0;
+    sectionBarsDone = 0;
+    sectionFraction = 0.0;
+    sectionLabel.setText ({}, juce::dontSendNotification);
+
     for (auto* view : { &overview, &detail })
     {
         view->setTiming (info.bpm, info.firstBeatSeconds, info.durationSeconds);
@@ -599,7 +615,8 @@ void DeckView::refreshTempoReadout()
     bpmLabel.setText (juce::String (trackBpm * shownRate, 1), juce::dontSendNotification);
 }
 
-void DeckView::setCueState (const std::array<double, Deck::numCuePoints>& cues)
+void DeckView::setCueState (const std::array<double, Deck::numCuePoints>& cues,
+                            const std::vector<juce::String>& cueSections)
 {
     // A proof can ask for the whole sequence of cue arrays this deck was given, which is
     // how a pad that quietly loses its cue gets found: the log shows the call that drops
@@ -616,8 +633,22 @@ void DeckView::setCueState (const std::array<double, Deck::numCuePoints>& cues)
         std::fflush (stdout);
     }
 
-    updateCueButtons (cues);
+    updateCueButtons (cues, cueSections);
     detail.setCues (cues);
+    overview.setCues (cues);
+
+    // A cue that marks a section is drawn in that section's colour, so the waveform
+    // reads as the track's own structure; a cue he set by hand stays the neutral
+    // accent, because it belongs to no section.
+    std::array<juce::Colour, Deck::numCuePoints> colours;
+    colours.fill (colour::accentDim);
+
+    for (size_t pad = 0; pad < cueSections.size() && pad < colours.size(); ++pad)
+        if (cues[pad] >= 0.0 && cueSections[pad].isNotEmpty())
+            colours[pad] = sectionColour (cueSections[pad]);
+
+    detail.setCueColours (colours);
+    overview.setCueColours (colours);
 }
 
 void DeckView::setMixOut (bool active, double seconds)
@@ -651,23 +682,37 @@ juce::String DeckView::cuePadState() const
             << ", \"set\": " << (button.findColour (juce::TextButton::buttonColourId)
                                        == juce::Colour (0xff2f6f7f) ? "true" : "false")
             << ", \"colour\": \"" << button.findColour (juce::TextButton::buttonColourId).toDisplayString (true)
+            << "\", \"text\": \"" << button.getButtonText()
             << "\", \"on\": " << (button.getToggleState() ? "true" : "false") << "}";
     }
 
     return "[" + out + "]";
 }
 
-void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& cues)
+void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& cues,
+                                 const std::vector<juce::String>& cueSections)
 {
     for (int pad = 0; pad < Deck::numCuePoints; ++pad)
     {
         auto& button = cuePads[static_cast<size_t> (pad)];
         const bool isSet = cues[static_cast<size_t> (pad)] >= 0.0;
+        const auto section = pad < static_cast<int> (cueSections.size())
+                                 ? cueSections[static_cast<size_t> (pad)]
+                                 : juce::String();
         // The bank keeps its own tint whether or not a pad is set, so the eight pads
-        // read as one bank; a set pad is brighter rather than a different grey.
-        button.setColour (juce::TextButton::buttonColourId,
-                          isSet ? juce::Colour (0xff2f6f7f) : juce::Colour (0xff1b3a44));
-        button.setColour (juce::TextButton::textColourOffId, isSet ? colour::accentSignal : colour::textTertiary);
+        // read as one bank; a set pad is brighter rather than a different grey. A pad
+        // that marks a section is tinted that section's colour and says its name, so
+        // the pad and the band on the waveform are the same thing in two places.
+        const auto tint = isSet && section.isNotEmpty()
+                              ? sectionColour (section).withAlpha (0.85f)
+                              : (isSet ? juce::Colour (0xff2f6f7f) : juce::Colour (0xff1b3a44));
+
+        button.setColour (juce::TextButton::buttonColourId, tint);
+        button.setColour (juce::TextButton::textColourOffId,
+                          isSet ? colour::accentSignal : colour::textTertiary);
+        button.setButtonText (isSet && section.isNotEmpty()
+                                  ? juce::String (pad + 1) + " " + section.toUpperCase()
+                                  : juce::String (pad + 1));
     }
 }
 
@@ -898,8 +943,101 @@ void DeckView::refreshFromDeck()
         jog.setTempo (deck->getBpm() * rate, (rate - 1.0) * 100.0);
     }
 
+    refreshSectionMeter();
+
     detail.repaint();
     overview.repaint();
+}
+
+void DeckView::refreshSectionMeter()
+{
+    if (trackSections == nullptr || trackSections->empty() || trackBpm <= 0.0
+        || trackDurationSeconds <= 0.0)
+    {
+        if (sectionLabel.getText().isNotEmpty())
+        {
+            sectionLabel.setText ({}, juce::dontSendNotification);
+            sectionIndex = -1;
+            repaint (sectionMeterArea);
+        }
+
+        return;
+    }
+
+    const double position = deck != nullptr ? deck->getPositionSeconds() : 0.0;
+    const double barSeconds = 4.0 * 60.0 / trackBpm;
+    const double barsIn = (position - trackFirstDownbeat) / barSeconds;
+
+    int found = -1;
+
+    for (size_t i = 0; i < trackSections->size(); ++i)
+    {
+        const auto& section = (*trackSections)[i];
+        const double from = static_cast<double> (section.startBar);
+        const double to = from + juce::jmax (1, section.barCount);
+
+        if (barsIn >= from && barsIn < to)
+        {
+            found = static_cast<int> (i);
+            break;
+        }
+    }
+
+    if (found < 0)
+    {
+        if (sectionIndex != -1 || sectionLabel.getText().isNotEmpty())
+        {
+            sectionLabel.setText ({}, juce::dontSendNotification);
+            sectionIndex = -1;
+            sectionBarCount = 0;
+            sectionBarsDone = 0;
+            sectionFraction = 0.0;
+            repaint (sectionMeterArea);
+        }
+
+        return;
+    }
+
+    const auto& section = (*trackSections)[static_cast<size_t> (found)];
+    const double from = static_cast<double> (section.startBar);
+    const double span = juce::jmax (1.0, static_cast<double> (section.barCount));
+    const int barsDone = juce::jlimit (0, section.barCount,
+                                       static_cast<int> (std::floor (barsIn - from)));
+    const double fraction = juce::jlimit (0.0, 1.0, (barsIn - from) / span);
+
+    const int remaining = section.barCount - barsDone;
+    const auto text = section.name.toUpperCase() + "   "
+                      + (remaining <= 1 ? juce::String ("NOW") : juce::String (remaining) + " BARS");
+
+    if (sectionLabel.getText() != text)
+        sectionLabel.setText (text, juce::dontSendNotification);
+
+    if (sectionLabel.findColour (juce::Label::textColourId) != sectionColour (section.name))
+        sectionLabel.setColour (juce::Label::textColourId, sectionColour (section.name));
+
+    if (found != sectionIndex || barsDone != sectionBarsDone || std::abs (fraction - sectionFraction) > 0.001)
+    {
+        sectionIndex = found;
+        sectionBarCount = section.barCount;
+        sectionBarsDone = barsDone;
+        sectionFraction = fraction;
+        repaint (sectionMeterArea);
+    }
+}
+
+juce::String DeckView::sectionMeterState() const
+{
+    if (trackSections == nullptr || sectionIndex < 0 || sectionIndex >= static_cast<int> (trackSections->size()))
+        return "{\"section\": \"\", \"bars\": 0, \"barsDone\": 0, \"fraction\": 0.0}";
+
+    const auto& section = (*trackSections)[static_cast<size_t> (sectionIndex)];
+
+    return juce::String ("{\"section\": \"") + section.name
+           + "\", \"colour\": \"" + sectionColour (section.name).toDisplayString (true)
+           + "\", \"bars\": " + juce::String (sectionBarCount)
+           + ", \"barsDone\": " + juce::String (sectionBarsDone)
+           + ", \"fraction\": " + juce::String (sectionFraction, 3)
+           + ", \"text\": \"" + sectionLabel.getText() + "\"}";
 }
 
 void DeckView::paint (juce::Graphics& g)
@@ -920,6 +1058,37 @@ void DeckView::paint (juce::Graphics& g)
     g.drawText (name, getLocalBounds().reduced (metrics::space3).removeFromTop (metrics::deckHeader)
                           .removeFromLeft (48),
                 juce::Justification::centredLeft, false);
+
+    // The section meter: one bar per section, filled to where the playhead is, in the
+    // section's own colour. No animation: it is redrawn from the beat clock.
+    if (sectionMeterArea.getWidth() > 4 && trackSections != nullptr && sectionIndex >= 0
+        && sectionIndex < static_cast<int> (trackSections->size()))
+    {
+        const auto colourOfSection = sectionColour ((*trackSections)[static_cast<size_t> (sectionIndex)].name);
+        const auto area = sectionMeterArea.toFloat();
+        const int bars = juce::jmax (1, sectionBarCount);
+
+        g.setColour (colour::surfaceWell);
+        g.fillRect (area);
+
+        const float segment = area.getWidth() / static_cast<float> (bars);
+
+        for (int bar = 0; bar < bars; ++bar)
+        {
+            const float filled = bar < sectionBarsDone
+                                     ? 1.0f
+                                     : (bar == sectionBarsDone
+                                            ? static_cast<float> (sectionFraction * bars - sectionBarsDone)
+                                            : 0.0f);
+
+            if (filled <= 0.0f)
+                continue;
+
+            g.setColour (colourOfSection.withAlpha (0.85f));
+            g.fillRect (juce::Rectangle<float> (area.getX() + bar * segment, area.getY(),
+                                                segment * filled - 1.0f, area.getHeight()));
+        }
+    }
 
     if (dragHighlight)
     {
@@ -959,6 +1128,14 @@ void DeckView::resized()
 
     titleLabel.setBounds (header);
     stateLabel.setBounds (bounds.removeFromTop (stateHeight));
+
+    // The section meter sits directly under the deck's state line: the section name and
+    // its bar count, then a thin bar that fills as the bars go by. Absent, not empty,
+    // when the track has no sections.
+    auto sectionRow = bounds.removeFromTop (stateHeight);
+    sectionMeterArea = compact ? juce::Rectangle<int>() : sectionRow.removeFromBottom (3);
+    sectionRow.removeFromBottom (2);
+    sectionLabel.setBounds (sectionRow);
     bounds.removeFromTop (metrics::space1);
 
     // The whole-track band across the top of the deck, the way the reference lays it

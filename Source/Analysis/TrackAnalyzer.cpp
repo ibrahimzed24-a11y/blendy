@@ -923,6 +923,88 @@ std::vector<double> TrackAnalyzer::autoCuePoints (const Result& result, double d
     return cues;
 }
 
+std::vector<TrackAnalyzer::AutoCue> TrackAnalyzer::autoCuePointsForSections (const Result& result,
+                                                                             double durationSeconds,
+                                                                             int maxCues)
+{
+    std::vector<AutoCue> cues;
+
+    if (maxCues <= 0 || result.bpm <= 0.0 || result.firstBeatSeconds < 0.0 || durationSeconds <= 0.0)
+        return cues;
+
+    const double beatSeconds = 60.0 / result.bpm;
+    const double firstDownbeat = result.firstBeatSeconds + result.barPhaseBeats * beatSeconds;
+
+    struct Candidate
+    {
+        double seconds = 0.0;
+        juce::String name;
+        int barCount = 0;
+        int order = 0;
+    };
+
+    std::vector<Candidate> candidates;
+
+    for (size_t i = 0; i < result.sections.size(); ++i)
+    {
+        const auto& section = result.sections[i];
+        const double seconds = firstDownbeat + static_cast<double> (section.startBar) * 4.0 * beatSeconds;
+
+        if (seconds < 0.0 || seconds >= durationSeconds - 1.0e-6)
+            continue;
+
+        candidates.push_back ({ seconds, section.name, section.barCount, static_cast<int> (i) });
+    }
+
+    // More sections than pads: the longest sections keep theirs, because those are the
+    // parts a DJ jumps to. Ties keep the earlier one, so the choice is the same on
+    // every run of the same track.
+    if (static_cast<int> (candidates.size()) > maxCues)
+    {
+        std::stable_sort (candidates.begin(), candidates.end(),
+                          [] (const Candidate& a, const Candidate& b)
+                          {
+                              if (a.barCount != b.barCount)
+                                  return a.barCount > b.barCount;
+
+                              return a.order < b.order;
+                          });
+        candidates.resize (static_cast<size_t> (maxCues));
+    }
+
+    std::stable_sort (candidates.begin(), candidates.end(),
+                      [] (const Candidate& a, const Candidate& b) { return a.seconds < b.seconds; });
+
+    for (const auto& candidate : candidates)
+        cues.push_back ({ candidate.seconds, candidate.name });
+
+    // Pads no section start claimed come from the sixteen-beat grid, so a track with two
+    // sections still fills its bank. A fill within two beats of a section cue is
+    // dropped: two pads that jump to the same place are one pad.
+    for (int i = 0; static_cast<int> (cues.size()) < maxCues && i < 512; ++i)
+    {
+        const double seconds = result.firstBeatSeconds
+                               + static_cast<double> (i * autoCueEveryBeats) * beatSeconds;
+
+        if (seconds >= durationSeconds - 1.0e-6)
+            break;
+
+        bool tooClose = false;
+
+        for (const auto& cue : cues)
+            if (std::abs (cue.seconds - seconds) < 2.0 * beatSeconds)
+                tooClose = true;
+
+        if (! tooClose)
+            cues.push_back ({ seconds, {} });
+    }
+
+    std::stable_sort (cues.begin(), cues.end(),
+                      [] (const AutoCue& a, const AutoCue& b) { return a.seconds < b.seconds; });
+
+    return cues;
+}
+
 std::vector<TrackAnalyzer::CueOnset> TrackAnalyzer::cueOnsets (const juce::AudioBuffer<float>& audio,
                                                                double sampleRate,
                                                                const std::vector<double>& cues)

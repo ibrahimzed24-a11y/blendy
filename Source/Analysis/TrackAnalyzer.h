@@ -71,6 +71,21 @@ public:
         a cue at zero. */
     static std::vector<double> autoCuePoints (const Result& result, double durationSeconds, int maxCues);
 
+    /** A generated hot cue: where it is, and the section it marks. The section name is
+        empty for a cue that fills a pad no section start claimed. */
+    struct AutoCue
+    {
+        double seconds = -1.0;
+        juce::String section;
+    };
+
+    /** Section starts first, in track order, one pad each; the longest sections win
+        when there are more sections than pads. Pads left over are filled from the
+        sixteen-beat grid, skipping any that would land within two beats of a section
+        cue. Every cue sits on the track's own grid. */
+    static std::vector<AutoCue> autoCuePointsForSections (const Result& result, double durationSeconds,
+                                                          int maxCues);
+
     /** What the audio is doing at a cue, measured rather than assumed. */
     struct CueOnset
     {

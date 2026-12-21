@@ -23,6 +23,7 @@ WaveformView::WaveformView()
 {
     setOpaque (true);
     cues.fill (-1.0);
+    cueColours.fill (tokens::colour::accentDim);
 }
 
 void WaveformView::setPeaks (std::shared_ptr<const std::vector<float>> minValues,
@@ -62,6 +63,12 @@ void WaveformView::setSections (std::shared_ptr<const std::vector<SectionMark>> 
 void WaveformView::setPositionProvider (std::function<double()> provider)
 {
     positionProvider = std::move (provider);
+}
+
+void WaveformView::setCueColours (const std::array<juce::Colour, numCueMarkers>& newColours)
+{
+    cueColours = newColours;
+    repaint();
 }
 
 void WaveformView::setCues (const std::array<double, numCueMarkers>& cueSeconds)
@@ -439,7 +446,7 @@ void WaveformView::paint (juce::Graphics& g)
             if (cue < start || cue > end)
                 continue;
 
-            g.setColour (colour::accentDim);
+            g.setColour (cueColours[static_cast<size_t> (pad)]);
             g.fillRect (juce::Rectangle<float> (window.getX(), timeToY (cue), window.getWidth(), 1.0f));
         }
 
@@ -552,7 +559,7 @@ void WaveformView::paint (juce::Graphics& g)
                 continue;
 
             const float x = window.getX() + window.getWidth() * static_cast<float> ((cue - start) / (end - start));
-            g.setColour (colour::accentDim);
+            g.setColour (cueColours[static_cast<size_t> (pad)]);
             g.fillRect (juce::Rectangle<float> (x, window.getY(), 1.0f, window.getHeight()));
         }
 
@@ -595,12 +602,7 @@ void WaveformView::paint (juce::Graphics& g)
 
                 juce::Colour band (0xff3a6ea5);
 
-                if (section.name == "Intro")       band = juce::Colour (0xff2f6f9f);
-                else if (section.name == "Build")  band = juce::Colour (0xffb06a2c);
-                else if (section.name == "Groove") band = juce::Colour (0xff2f8f7a);
-                else if (section.name == "Drop")   band = juce::Colour (0xff8a4fb0);
-                else if (section.name == "Break")  band = juce::Colour (0xff4a5568);
-                else if (section.name == "Outro")  band = juce::Colour (0xff3f5f7f);
+                band = tokens::sectionColour (section.name);
 
                 g.setColour (band.withAlpha (0.55f));
                 g.fillRect (juce::Rectangle<float> (x1, strip.getY(), width, 4.0f));
@@ -632,7 +634,7 @@ void WaveformView::paint (juce::Graphics& g)
                 continue;
 
             const float x = strip.getX() + strip.getWidth() * static_cast<float> (cue / duration);
-            g.setColour (colour::accentDim);
+            g.setColour (cueColours[static_cast<size_t> (pad)]);
             g.fillRect (juce::Rectangle<float> (x, strip.getY(), 1.0f, 5.0f));
         }
 

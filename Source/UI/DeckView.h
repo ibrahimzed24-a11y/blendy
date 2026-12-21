@@ -134,7 +134,13 @@ public:
 
     /** What the tempo readout says, which is the number a DJ compares across decks. */
     juce::String tempoReadoutText() const { return bpmLabel.getText(); }
-    void setCueState (const std::array<double, Deck::numCuePoints>& cues);
+    void setCueState (const std::array<double, Deck::numCuePoints>& cues,
+                      const std::vector<juce::String>& cueSections = {});
+
+    /** The section the playhead is in, as it reads on screen, so a proof can check the
+        meter against the analysis instead of looking at a picture. */
+    juce::String sectionText() const { return sectionLabel.getText(); }
+    juce::String sectionMeterState() const;
 
     /** What the eight cue pads actually show, as data rather than as pixels: each pad's
         colour and whether it reads as set. A screenshot cannot be counted by eye. */
@@ -195,11 +201,24 @@ private:
     void refreshTempoReadout();
 
     double trackBpm = 0.0;
+    // The section meter: which section the playhead is in, how many bars it has, and
+    // how far through them the playhead is.
+    juce::Label sectionLabel;
+    juce::Rectangle<int> sectionMeterArea;
+    std::shared_ptr<const std::vector<SectionMark>> trackSections;
+    double trackFirstDownbeat = 0.0;
+    double trackDurationSeconds = 0.0;
+    int sectionIndex = -1;
+    int sectionBarCount = 0;
+    int sectionBarsDone = 0;
+    double sectionFraction = 0.0;
     double shownRate = 1.0;
 
     void timerCallback() override;
     void applyBend (double amount);
-    void updateCueButtons (const std::array<double, Deck::numCuePoints>& cues);
+    void updateCueButtons (const std::array<double, Deck::numCuePoints>& cues,
+                           const std::vector<juce::String>& cueSections);
+    void refreshSectionMeter();
     void updateLoopButtons (bool active, int beats);
 
     int index = 0;

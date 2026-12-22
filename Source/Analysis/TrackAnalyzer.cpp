@@ -1183,7 +1183,7 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
             int strongBoundaries = 0;
 
             for (auto boundary : boundaries)
-                if (strongestPeak > 0.0 && novelty[boundary] >= strongestPeak * 0.35)
+                if (strongestPeak > 0.0 && novelty[boundary] >= strongestPeak * 0.20)
                     ++strongBoundaries;
 
             // One segment per run between boundaries, labelled by its own level and where
@@ -1255,7 +1255,10 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
 
             // Fewer than two boundaries that stand out means the analyser did not read a
             // structure, whatever the peak picker found. One band, no name, no claim.
-            const bool confident = strongBoundaries >= 2 && segments.size() >= 3;
+            // One boundary that stands out is a track with two parts, and two parts can be
+            // named: a quiet opening and a body is an intro and a drop. No boundary at all
+            // is a track the analyser did not read, and that gets one neutral band.
+            const bool confident = strongBoundaries >= 1 && segments.size() >= 2;
 
             result.blockRms = energy;
             result.sectionConfident = confident;
@@ -1341,6 +1344,13 @@ std::vector<TrackAnalyzer::AutoCue> TrackAnalyzer::autoCuePointsForSections (con
     for (size_t i = 0; i < result.sections.size(); ++i)
     {
         const auto& section = result.sections[i];
+
+        // A band with no name is the analyser saying it did not read a structure. There is
+        // nothing to call the cue, so there is no cue: a pad labelled with nothing is worse
+        // than a pad that stays free for a hand.
+        if (section.name.isEmpty())
+            continue;
+
         const double seconds = firstDownbeat + static_cast<double> (section.startBar) * 4.0 * beatSeconds;
 
         if (seconds < 0.0 || seconds >= durationSeconds - 1.0e-6)

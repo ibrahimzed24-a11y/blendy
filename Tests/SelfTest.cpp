@@ -1716,8 +1716,13 @@ int main (int argc, char** argv)
         }
 
         std::printf ("{\"structure\": {\"case\": \"labels\", \"sections\": \"%s\", "
+                     "\"confident\": %s, \"strongBoundaries\": %d, \"strongestNovelty\": %.4f, "
                      "\"hasDrop\": %s, \"hasIntro\": %s, \"passed\": %s}}\n",
-                     names.toRawUTF8(), hasDrop ? "true" : "false", hasIntro ? "true" : "false",
+                     names.toRawUTF8(),
+                     shapedAnalysis.sectionConfident ? "true" : "false",
+                     shapedAnalysis.strongBoundaries,
+                     shapedAnalysis.strongestNovelty,
+                     hasDrop ? "true" : "false", hasIntro ? "true" : "false",
                      (hasDrop && hasIntro) ? "true" : "false");
 
         passed = passed && hasDrop && hasIntro;

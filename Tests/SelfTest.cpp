@@ -3442,6 +3442,81 @@ int main (int argc, char** argv)
             }
         }
 
+        // Does the grid stay on the kicks from the first bar to the last? For each
+        // quarter, every predicted beat is checked against the strongest onset within
+        // fifty milliseconds of it, and the mean offset is reported. A grid that holds
+        // keeps its offset near zero; a grid whose tempo is slightly wrong shows the
+        // offset growing from the first quarter to the last, and that growth in
+        // milliseconds across the whole track is the number that matters for a six minute
+        // track, more than a tenth of a BPM on a label.
+        std::vector<double> quarterOffsetMs;
+
+        if (beatSeconds > 0.0 && lengthSamples > 0)
+        {
+            const int hop = juce::jmax (1, static_cast<int> (rate * 0.01));
+            const int hops = lengthSamples / hop;
+            std::vector<double> flux (static_cast<size_t> (juce::jmax (0, hops)), 0.0);
+            const double alpha = 1.0 - std::exp (-2.0 * juce::MathConstants<double>::pi * 150.0 / rate);
+            double state = 0.0;
+            double previousEnergy = 0.0;
+
+            for (int h = 0; h < hops; ++h)
+            {
+                const int start = h * hop;
+                double energy = 0.0;
+
+                for (int i = 0; i < hop; ++i)
+                {
+                    const float v = audio.getSample (0, start + i);
+                    state += alpha * (static_cast<double> (v) - state);
+                    energy += state * state;
+                }
+
+                flux[static_cast<size_t> (h)] = juce::jmax (0.0, energy - previousEnergy);
+                previousEnergy = energy;
+            }
+
+            for (int quarter = 0; quarter < 4; ++quarter)
+            {
+                const double fromSeconds = durationSeconds * 0.25 * quarter;
+                const double toSeconds = durationSeconds * 0.25 * (quarter + 1);
+
+                double sumOffset = 0.0;
+                int count = 0;
+
+                for (double t = firstBeat; t < toSeconds; t += beatSeconds)
+                {
+                    if (t < fromSeconds)
+                        continue;
+
+                    const int centre = static_cast<int> (t / 0.01);
+                    const int radius = 5;   // fifty milliseconds
+                    int bestIndex = -1;
+                    double bestValue = 0.0;
+
+                    for (int h = centre - radius; h <= centre + radius; ++h)
+                    {
+                        if (h < 0 || h >= hops)
+                            continue;
+
+                        if (flux[static_cast<size_t> (h)] > bestValue)
+                        {
+                            bestValue = flux[static_cast<size_t> (h)];
+                            bestIndex = h;
+                        }
+                    }
+
+                    if (bestIndex >= 0 && bestValue > 0.0)
+                    {
+                        sumOffset += (bestIndex - centre) * 10.0;
+                        ++count;
+                    }
+                }
+
+                quarterOffsetMs.push_back (count > 0 ? sumOffset / count : 0.0);
+            }
+        }
+
         juce::String json;
         json << "{\"analyse\": {\n";
         json << "  \"file\": \"" << jsonEscape (file.getFileName()) << "\",\n";
@@ -3454,6 +3529,12 @@ int main (int argc, char** argv)
         json << "  \"key\": \"" << result.key.name() << "\",\n";
         json << "  \"camelot\": \"" << result.key.camelot() << "\",\n";
         json << "  \"beatEnergyRatio\": " << juce::String (beatRatio, 3) << ",\n";
+        json << "  \"quarterOffsetMs\": [";
+
+        for (size_t i = 0; i < quarterOffsetMs.size(); ++i)
+            json << (i == 0 ? "" : ", ") << juce::String (quarterOffsetMs[i], 1);
+
+        json << "],\n";
         json << "  \"medianOnsetGapSeconds\": " << juce::String (medianGapSeconds, 4) << ",\n";
         json << "  \"medianOnsetBpm\": " << juce::String (medianGapSeconds > 0.0 ? 60.0 / medianGapSeconds : 0.0, 1) << ",\n";
         json << "  \"beatEnergyRatioFirstHalf\": " << juce::String (beatRatioFirstHalf, 3) << ",\n";

@@ -1031,7 +1031,7 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
                 else if (quiet && tail)
                     labels[i] = "Outro";
                 else if (quiet)
-                    labels[i] = "Break";
+                    labels[i] = "Breakdown";   // his word for the quiet block in the middle
                 else
                     labels[i] = "Groove";
             }

@@ -180,6 +180,21 @@ jobs:
           Copy-Item (Join-Path $env:APPDATA 'Blendy\trail.log') trail-cueshot.log -ErrorAction SilentlyContinue
           if (Test-Path trail-cueshot.log) { Get-Content trail-cueshot.log -Tail 30 }
 
+      - name: The audio path, measured
+        shell: pwsh
+        run: |
+          # Play, sync and the transition modes, driven through the real engine. A runner
+          # has no output device, so this measures the engine's own numbers rather than
+          # anything heard: armed timing, the rate it latches, and each transition mode's
+          # result. Recorded whether it passes or not.
+          $bin = (Get-ChildItem -Recurse -File build -Include Blendy.exe | Select-Object -First 1).FullName
+          & $bin --proof 30 2>&1 | Tee-Object -FilePath audio-proof.out
+          Write-Output "PROOF EXIT=$LASTEXITCODE"
+          & $bin --modeproof 26 2>&1 | Tee-Object -FilePath audio-modes.out
+          Write-Output "MODES EXIT=$LASTEXITCODE"
+          Get-Content audio-proof.out -Tail 12
+          Get-Content audio-modes.out -Tail 12
+
       - name: Build the installer
         shell: pwsh
         run: |
@@ -210,3 +225,5 @@ jobs:
             soak-launch.out
             trail-cueshot.log
             cueshot-launch.out
+            audio-proof.out
+            audio-modes.out

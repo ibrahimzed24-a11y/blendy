@@ -4600,6 +4600,12 @@ juce::String MainComponent::proofCueMarkPixels()
     const auto drawn = strip.waveformArea();
     const auto area = drawn;
 
+    // The lane draws inside the child's bounds, inset by one pixel, and a cue at zero is
+    // kept one pixel inside the well so the border cannot eat it. Measuring from the
+    // child's edge rather than the lane's put every expected position three pixels left
+    // of its mark at the left edge, which read as a defect in the deck.
+    const auto lane = drawn.reduced (1);
+
     // The playhead is the same teal as a cue mark, so the deck is sent to the end: it
     // then sits at the right edge, out of the way of the cues being measured.
     engine.deck (0).seekSeconds (track->info.durationSeconds);
@@ -4738,7 +4744,7 @@ juce::String MainComponent::proofCueMarkPixels()
             continue;
 
         const double fraction = (cue - window.first) / span;
-        const double wantedX = (drawn.getX() + fraction * drawn.getWidth()) * scale;
+        const double wantedX = (lane.getX() + fraction * lane.getWidth()) * scale;
 
         // The nearest mark to where that cue belongs, so a missing mark reads as a large
         // error rather than shifting every later pair.

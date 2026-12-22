@@ -2537,6 +2537,13 @@ public:
             {
                 menuShotTaken = true;
 
+                // The tick timer stops here. It kept running, and because the popup needs
+                // a moment to be placed and painted, the next tick arrived first, took
+                // another faceplate shot over the same file and quit the app: the menu
+                // picture was never written and the windows count was never printed, so
+                // the capture step failed on a missing line rather than a missing window.
+                stopTimer();
+
                 // The design size, taken before any window exists: a headless CI Mac
                 // reports a display smaller than the window, and putting the faceplate in a
                 // window resizes it to fit that display. The size is put back afterwards, so

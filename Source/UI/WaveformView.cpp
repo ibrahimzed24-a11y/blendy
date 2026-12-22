@@ -306,10 +306,10 @@ void WaveformView::paint (juce::Graphics& g)
                 continue;
             }
 
-            if ((x % 3) != 0)
+            if ((x % 4) != 0)
                 continue;
 
-            const float barWidth = 2.0f;
+            const float barWidth = 3.0f;
 
             if (bands == nullptr)
             {
@@ -341,9 +341,12 @@ void WaveformView::paint (juce::Graphics& g)
                     highPeak = juce::jmax (highPeak, (*bandHigh.get())[static_cast<size_t> (b)]);
                 }
 
+                // Shares, not raw band heights: the core keeps the inner 40% of the bar,
+                // the mids own the band above it, the highs own the outer 38%. A bass-heavy
+                // track cannot fill the bar with coral and hide the other two.
                 const float bodyH = hi * halfHeight;
-                const float coreH = juce::jmin (bassPeak, hi * 0.5f) * halfHeight;
-                const float tipH = juce::jlimit (hi * 0.7f, hi, juce::jmax (highPeak, hi * 0.7f))
+                const float coreH = juce::jmin (bassPeak, hi * 0.40f) * halfHeight;
+                const float tipH = juce::jlimit (hi * 0.62f, hi, juce::jmax (highPeak, hi * 0.62f))
                                    * halfHeight;
 
                 g.setColour (scheme.mid.withAlpha (alpha));

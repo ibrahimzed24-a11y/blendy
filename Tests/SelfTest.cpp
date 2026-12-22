@@ -58,6 +58,7 @@ struct Options
     bool keys = false;
     bool autoCue = false;
     int makeLongSeconds = 0;   // write a fixture long enough that analysis takes a while
+    juce::String analyseFile;  // measure one real file: tempo, key, sections, cues
 };
 
 Options parseOptions (int argc, char** argv)
@@ -108,6 +109,8 @@ Options parseOptions (int argc, char** argv)
             options.keys = true;
         else if (arg == "--autocue")
             options.autoCue = true;
+        else if (arg == "--analyse" && i + 1 < argc)
+            options.analyseFile = juce::String (argv[++i]);
         else if (arg == "--makelong" && i + 1 < argc)
             options.makeLongSeconds = juce::String (argv[++i]).getIntValue();
         else if (arg == "--out" && i + 1 < argc)
@@ -3250,6 +3253,88 @@ int main (int argc, char** argv)
                      (loopPass && scrubPass && periodicPass) ? "true" : "false");
 
         return (loopPass && scrubPass && periodicPass) ? 0 : 1;
+    }
+
+    // ---- One real file, measured ---------------------------------------------
+    //
+    // The analysis is only worth anything against music a person knows. This reads a
+    // file, runs the same analyser the decks run, and prints what it decided: tempo to a
+    // tenth with its confidence, the key and its Camelot code, every section boundary
+    // with the bar and the second it starts at, and the cue points the analyser's own
+    // rule generates, with the beat each one came from. Nothing here is estimated from
+    // the filename; the filename is only echoed so the table can be checked against what
+    // the person who made the track already knows.
+    if (options.analyseFile.isNotEmpty())
+    {
+        const juce::File file (options.analyseFile);
+
+        if (! file.existsAsFile())
+        {
+            std::printf ("{\"analyseError\": \"no such file\"}\n");
+            return 2;
+        }
+
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+
+        std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+
+        if (reader == nullptr)
+        {
+            std::printf ("{\"analyseError\": \"cannot decode\"}\n");
+            return 2;
+        }
+
+        const double rate = reader->sampleRate;
+        const auto lengthSamples = static_cast<int> (juce::jmin<juce::int64> (reader->lengthInSamples,
+                                                                             static_cast<juce::int64> (rate) * 60 * 12));
+        juce::AudioBuffer<float> audio (juce::jmax (1, static_cast<int> (reader->numChannels)), lengthSamples);
+        reader->read (&audio, 0, lengthSamples, 0, true, true);
+
+        const double durationSeconds = static_cast<double> (reader->lengthInSamples) / rate;
+        const auto result = TrackAnalyzer::analyse (audio, rate);
+        const auto cues = TrackAnalyzer::autoCuePoints (result, durationSeconds, 8);
+        const double beatSeconds = result.bpm > 0.0 ? 60.0 / result.bpm : 0.0;
+        const double firstBeat = result.firstBeatSeconds + result.barPhaseBeats * beatSeconds;
+
+        juce::String json;
+        json << "{\"analyse\": {\n";
+        json << "  \"file\": \"" << jsonEscape (file.getFileName()) << "\",\n";
+        json << "  \"durationSeconds\": " << juce::String (durationSeconds, 3) << ",\n";
+        json << "  \"bpm\": " << juce::String (result.bpm, 1) << ",\n";
+        json << "  \"bpmConfidence\": " << juce::String (result.bpmConfidence, 3) << ",\n";
+        json << "  \"firstBeatSeconds\": " << juce::String (result.firstBeatSeconds, 3) << ",\n";
+        json << "  \"barPhaseBeats\": " << result.barPhaseBeats << ",\n";
+        json << "  \"firstBarSeconds\": " << juce::String (firstBeat, 3) << ",\n";
+        json << "  \"key\": \"" << result.key.name() << "\",\n";
+        json << "  \"camelot\": \"" << result.key.camelot() << "\",\n";
+        json << "  \"sections\": [";
+
+        for (size_t i = 0; i < result.sections.size(); ++i)
+        {
+            const auto& section = result.sections[i];
+            const double startSeconds = firstBeat + section.startBar * 4.0 * beatSeconds;
+            json << (i == 0 ? "\n" : ",\n");
+            json << "    {\"name\": \"" << section.name << "\", \"startBar\": " << section.startBar
+                 << ", \"barCount\": " << section.barCount
+                 << ", \"startSeconds\": " << juce::String (startSeconds, 3) << "}";
+        }
+
+        json << "\n  ],\n";
+        json << "  \"cues\": [";
+
+        for (size_t i = 0; i < cues.size(); ++i)
+        {
+            const int beat = juce::roundToInt ((cues[i] - firstBeat) / juce::jmax (0.001, beatSeconds));
+            json << (i == 0 ? "\n" : ",\n");
+            json << "    {\"seconds\": " << juce::String (cues[i], 3) << ", \"beat\": " << beat << "}";
+        }
+
+        json << "\n  ]\n";
+        json << "}}\n";
+
+        std::printf ("%s", json.toRawUTF8());
+        return 0;
     }
 
     if (options.synthetic)

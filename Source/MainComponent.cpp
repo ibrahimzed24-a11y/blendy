@@ -5363,13 +5363,14 @@ void MainComponent::paint (juce::Graphics& g)
         g.fillRect (juce::Rectangle<float> (2.0f, handle.getHeight() * 0.5f)
                         .withCentre (handle.getCentre()));
 
-        // A and B at the two ends, so the direction of the fader is never in doubt.
+        // A and B sit outside the track, not at its ends inside it: a handle parked at
+        // either extreme covered its own label.
         g.setColour (colour::textTertiary);
         g.setFont (type::label());
-        g.drawText ("A", block.withTrimmedRight (block.getWidth() - 12),
-                    juce::Justification::centredLeft, false);
-        g.drawText ("B", block.withTrimmedLeft (block.getWidth() - 12),
+        g.drawText ("A", juce::Rectangle<int> (block.getX() - 14, block.getY(), 12, block.getHeight()),
                     juce::Justification::centredRight, false);
+        g.drawText ("B", juce::Rectangle<int> (block.getRight() + 2, block.getY(), 12, block.getHeight()),
+                    juce::Justification::centredLeft, false);
     }
 
     if (! pluginChipBounds.isEmpty())

@@ -2118,11 +2118,26 @@ public:
                 return;
             }
 
-            // A few ticks after the load, so the deck has painted with its cues on it.
-            if (++afterLoad < 4)
+            // A few ticks after the load, so the deck has painted, and then as long as it
+            // takes for the analysis to put cues on the deck. Measuring before the cues
+            // exist reported zero marks, which reads as a pass and proves nothing.
+            if (++afterLoad < 4 || afterLoad % 4 != 0)
                 return;
 
-            std::printf ("%s\n", component.proofCueMarkPixels().toRawUTF8());
+            const auto pixels = component.proofCueMarkPixels();
+
+            if (pixels.contains ("\"cuesPaired\": 0") && tick < 300)
+            {
+                if (afterLoad == 4)
+                {
+                    std::printf ("{\"cueMarksWaiting\": \"no cues yet, waiting for the analysis\"}\n");
+                    std::fflush (stdout);
+                }
+
+                return;
+            }
+
+            std::printf ("%s\n", pixels.toRawUTF8());
             std::printf ("{\"cueMarksDone\": {\"ticks\": %d}}\n", tick);
             finish();
         }

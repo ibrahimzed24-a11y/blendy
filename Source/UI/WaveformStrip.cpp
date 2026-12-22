@@ -84,7 +84,7 @@ void WaveformStrip::resized()
 
         const auto id = child->getName();
 
-        if (id == "title")            child->setBounds (headerArea.withTrimmedLeft (52));
+        if (id == "title")            child->setBounds (headerArea.withTrimmedLeft (158));
         else if (id == "tempo")       child->setBounds (tempoArea);
         else if (id == "key")         child->setBounds (keyArea);
         else if (id == "state")       child->setBounds (stateArea);

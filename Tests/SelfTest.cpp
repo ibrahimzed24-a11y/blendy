@@ -67,7 +67,7 @@ Options parseOptions (int argc, char** argv)
 
     for (int i = 1; i < argc; ++i)
     {
-        const juce::String arg (argv[i]);
+        const juce::String arg = juce::String::fromUTF8 (argv[i]);
 
         if (arg == "--synthetic")
             options.synthetic = true;
@@ -110,11 +110,11 @@ Options parseOptions (int argc, char** argv)
         else if (arg == "--autocue")
             options.autoCue = true;
         else if (arg == "--analyse" && i + 1 < argc)
-            options.analyseFile = juce::String (argv[++i]);
+            options.analyseFile = juce::String::fromUTF8 (argv[++i]);
         else if (arg == "--makelong" && i + 1 < argc)
             options.makeLongSeconds = juce::String (argv[++i]).getIntValue();
         else if (arg == "--out" && i + 1 < argc)
-            options.outDir = juce::String (argv[++i]);
+            options.outDir = juce::String::fromUTF8 (argv[++i]);
         else if (arg == "--beats" && i + 1 < argc)
             options.beats = juce::String (argv[++i]).getIntValue();
         else if (! arg.startsWith ("--"))
@@ -3270,7 +3270,16 @@ int main (int argc, char** argv)
 
         if (! file.existsAsFile())
         {
-            std::printf ("{\"analyseError\": \"no such file\"}\n");
+            // The bytes, not the characters: a path that exists on disk but not for this
+            // process is an encoding fault, and the only way to see it is to print them.
+            const auto asUtf8 = file.getFullPathName().toRawUTF8();
+            juce::String bytes;
+
+            for (const auto* p = asUtf8; *p != 0; ++p)
+                bytes << juce::String::toHexString (static_cast<int> (static_cast<unsigned char> (*p))).paddedLeft ('0', 2);
+
+            std::printf ("{\"analyseError\": \"no such file\", \"pathUtf8Hex\": \"%s\"}\n",
+                         bytes.toRawUTF8());
             return 2;
         }
 

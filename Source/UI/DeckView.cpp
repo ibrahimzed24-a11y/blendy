@@ -221,6 +221,15 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     };
     addAndMakeVisible (barPhaseButton);
 
+    // The grid row is a stepper: a minus pill, where the playhead is in bars and beats,
+    // a plus pill. The shift readout stays on the grid label beside it.
+    gridValue.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                                      11.0f, juce::Font::plain)));
+    gridValue.setColour (juce::Label::textColourId, colour::textPrimary);
+    gridValue.setJustificationType (juce::Justification::centred);
+    gridValue.setText ("BAR 1 \xc2\xb7 BEAT 1", juce::dontSendNotification);
+    addAndMakeVisible (gridValue);
+
     gridLabel.setFont (type::label());
     gridLabel.setColour (juce::Label::textColourId, colour::textTertiary);
     gridLabel.setJustificationType (juce::Justification::centredRight);
@@ -956,6 +965,20 @@ void DeckView::applyLoopToggle()
 
 void DeckView::refreshFromDeck()
 {
+    // Where the playhead is, counted the way a DJ counts: bar and beat from the first
+    // downbeat the grid was set on.
+    if (deck != nullptr && trackBpm > 0.0)
+    {
+        const double beatSeconds = 60.0 / trackBpm;
+        const double beatsIn = (deck->getPositionSeconds() - deck->getFirstBeatSeconds()) / beatSeconds;
+        const int bar = static_cast<int> (std::floor (beatsIn / 4.0)) + 1;
+        const int beat = (static_cast<int> (std::floor (beatsIn)) % 4 + 4) % 4 + 1;
+
+        gridValue.setText ("BAR " + juce::String (juce::jmax (1, bar)) + " \xc2\xb7 BEAT "
+                               + juce::String (beat),
+                           juce::dontSendNotification);
+    }
+
     if (analysing)
         stateLabel.setText (analyseProgress > 0.0f
                                 ? "ANALYSING  " + juce::String (juce::roundToInt (analyseProgress * 100.0f)) + "%"
@@ -1134,9 +1157,11 @@ void DeckView::resized()
                                                       juce::jmax (18, loopHeight - 2)));
 
     {
-        auto gridArea = loopRow.removeFromRight (juce::jmin (120, loopRow.getWidth()));
+        auto gridArea = loopRow.removeFromRight (juce::jmin (206, loopRow.getWidth()));
         gridLabel.setBounds (gridArea.removeFromLeft (juce::jmin (38, gridArea.getWidth())));
         gridBack.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
+        gridArea.removeFromLeft (metrics::space1);
+        gridValue.setBounds (gridArea.removeFromLeft (juce::jmin (112, gridArea.getWidth())));
         gridArea.removeFromLeft (metrics::space1);
         gridForward.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
         gridArea.removeFromLeft (metrics::space1);

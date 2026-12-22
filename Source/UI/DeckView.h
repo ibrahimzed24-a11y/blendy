@@ -275,6 +275,7 @@ private:
     juce::TextButton gridForward { ">" };
     juce::TextButton barPhaseButton { "1" };
     juce::Label gridLabel;
+    juce::Label gridValue;
     juce::TextButton ejectButton { "EJECT" };
     juce::TextButton playButton { "PLAY" };
     juce::TextButton syncButton { "SYNC" };

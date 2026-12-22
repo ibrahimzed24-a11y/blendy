@@ -8,6 +8,14 @@ using namespace tokens;
 BlendyLookAndFeel::BlendyLookAndFeel()
 {
     setColour (juce::ResizableWindow::backgroundColourId, colour::surfaceBase);
+
+    // An open dropdown is the same pill language: a panel in --bg2, the row under the
+    // pointer a step lighter, and the selected row ticked in the accent.
+    setColour (juce::PopupMenu::backgroundColourId, colour::surfacePanel);
+    setColour (juce::PopupMenu::textColourId, colour::textPrimary);
+    setColour (juce::PopupMenu::headerTextColourId, colour::textSecondary);
+    setColour (juce::PopupMenu::highlightedBackgroundColourId, colour::surfaceRaised);
+    setColour (juce::PopupMenu::highlightedTextColourId, colour::accentSignal);
     setColour (juce::Label::textColourId, colour::textPrimary);
     setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     setColour (juce::TextButton::textColourOffId, colour::textSecondary);

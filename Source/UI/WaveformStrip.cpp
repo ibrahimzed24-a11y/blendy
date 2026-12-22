@@ -84,7 +84,7 @@ void WaveformStrip::resized()
 
         const auto id = child->getName();
 
-        if (id == "title")            child->setBounds (headerArea.withTrimmedLeft (158));
+        if (id == "title")            child->setBounds (headerArea.withTrimmedLeft (80));
         else if (id == "tempo")       child->setBounds (tempoArea);
         else if (id == "key")         child->setBounds (keyArea);
         else if (id == "state")       child->setBounds (stateArea);
@@ -102,14 +102,11 @@ void WaveformStrip::paint (juce::Graphics& g)
     if (getWidth() > 4 && getHeight() > 4)
     {
         tokens::surfaces::panel (g, getLocalBounds(), metrics::radiusPanel);
-        tokens::surfaces::stripes (g, getLocalBounds(), metrics::radiusPanel, 7,
-                                   colour::stripe.withAlpha (0.45f));
     }
 
     g.setColour (colour::textTertiary);
     g.setFont (type::label());
-    g.drawText (name + " \xc2\xb7 WAVEFORM", headerArea.removeFromLeft (150),
-                juce::Justification::centredLeft, false);
+    g.drawText (name, headerArea.removeFromLeft (72), juce::Justification::centredLeft, false);
 
     if (sectionText.isNotEmpty() && ! sectionTextArea.isEmpty())
     {

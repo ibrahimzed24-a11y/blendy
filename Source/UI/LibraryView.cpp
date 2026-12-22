@@ -1196,8 +1196,14 @@ void LibraryView::paint (juce::Graphics& g)
     auto bounds = getLocalBounds();
 
     tokens::surfaces::panel (g, getLocalBounds(), metrics::radiusMedium);
-    tokens::surfaces::stripes (g, getLocalBounds(), metrics::radiusMedium, 7,
-                               colour::stripe.withAlpha (0.5f));
+
+    // The list sits in a recessed striped lane inside the panel, not on the panel itself.
+    if (! listLaneBounds.isEmpty())
+    {
+        g.setColour (colour::surfaceInset);
+        g.fillRoundedRectangle (listLaneBounds.toFloat(), metrics::radiusSmall);
+        tokens::surfaces::stripes (g, listLaneBounds, metrics::radiusSmall, 6, colour::surfaceWell);
+    }
 
     if (! railBounds.isEmpty())
     {
@@ -1289,7 +1295,7 @@ void LibraryView::resized()
     railBounds = {};
     const int railNeeded = metrics::libraryRailCaption + 2 * (metrics::libraryRailRow + 2)
                            + controlHeight + metrics::space2;
-    const bool verticalRail = bounds.getHeight() >= railNeeded;
+    const bool verticalRail = ! compact && bounds.getHeight() >= railNeeded;
 
     if (verticalRail)
     {
@@ -1384,6 +1390,7 @@ void LibraryView::resized()
     // the panel's edge, which reads as a clipped list rather than a short one.
     const int rowsThatFit = juce::jmax (0, bounds.getHeight() / rowHeight);
     viewport.setBounds (bounds.withHeight (rowsThatFit * rowHeight));
+    listLaneBounds = viewport.getBounds().expanded (metrics::space1, metrics::space1);
     emptyLabel.setBounds (bounds.withSizeKeepingCentre (bounds.getWidth(), 20));
 
     content.setSize (juce::jmax (0, viewport.getWidth() - viewport.getScrollBarThickness()),

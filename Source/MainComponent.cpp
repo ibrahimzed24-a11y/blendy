@@ -5511,9 +5511,10 @@ void MainComponent::resized()
         // The crossfade is the X-curve block from the reference: two curves crossing in a
         // recessed lane, with the fader running across it.
         auto crossArea = mixer.removeFromLeft (juce::jmax (200, mixer.getWidth() / 2));
-        crossBlockBounds = crossArea;
         crossfaderLabel.setBounds (crossArea.removeFromTop (12).reduced (metrics::space3, 0));
-        crossfader.setBounds (crossArea.reduced (metrics::space3, 2));
+        // The lane starts under the label, so the handle can never ride over the word.
+        crossBlockBounds = crossArea;
+        crossfader.setBounds (crossArea.reduced (metrics::space3, 4));
 
         mixer.removeFromLeft (metrics::space3);
 

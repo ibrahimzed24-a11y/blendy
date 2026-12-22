@@ -173,10 +173,12 @@ void WaveformView::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
 
-    g.setColour (colour::surfaceWell);
+    // The lane is a step darker than the panel around it, so it reads as recessed, and
+    // the stripes sit in --sh against that base.
+    g.setColour (colour::surfaceInset);
     g.fillRoundedRectangle (bounds, metrics::radiusMedium);
-    tokens::surfaces::stripes (g, getLocalBounds(), metrics::radiusMedium);
-    g.setColour (colour::lineHairline);
+    tokens::surfaces::stripes (g, getLocalBounds(), metrics::radiusMedium, 6, colour::surfaceWell);
+    g.setColour (colour::lineStrong);
     g.drawRoundedRectangle (bounds.reduced (0.5f), metrics::radiusMedium, 1.0f);
 
     const auto inner = bounds.reduced (1.0f);

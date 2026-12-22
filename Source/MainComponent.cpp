@@ -1040,7 +1040,7 @@ MainComponent::MenuShot MainComponent::captureOpenMenu()
         // from the component at its design size instead, which is the thing being shown.
         juce::Image image;
 
-        if (auto* content = window->getContentComponent(); content == this)
+        if (window->isParentOf (this))
             image = createComponentSnapshot (getLocalBounds(), true);
         else
             image = window->createComponentSnapshot (window->getLocalBounds(), true);

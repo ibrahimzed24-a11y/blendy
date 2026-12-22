@@ -205,8 +205,6 @@ juce::Font BlendyLookAndFeel::getComboBoxFont (juce::ComboBox&)
     return type::label();
 }
 
-} // namespace blendy
-
 void BlendyLookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, int height)
 {
     const auto bounds = juce::Rectangle<int> (0, 0, width, height).toFloat();
@@ -281,3 +279,5 @@ void BlendyLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectan
 
     juce::ignoreUnused (icon);
 }
+
+} // namespace blendy

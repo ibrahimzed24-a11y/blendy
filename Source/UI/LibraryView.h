@@ -193,6 +193,7 @@ private:
     // minimum height the playlists fall back to the chip strip in the header.
     juce::Rectangle<int> railBounds;
     juce::Rectangle<int> listLaneBounds;
+    juce::Rectangle<int> railCaptionBounds;
 
     /** False when the panel is too narrow to hold the genre column and a readable
         title. The rows and the header read this one flag, so they cannot disagree. */

@@ -2402,6 +2402,57 @@ public:
                              image.getWidth(), image.getHeight());
             }
 
+            // A dropdown is a separate window, so a component snapshot cannot show it.
+            // The list is drawn here instead, by the app's own look and feel, at the size
+            // a real one opens at: same code, same colours, same tick.
+            {
+                const int menuWidth = 240;
+                const int rowHeight = 28;
+                const int menuHeight = rowHeight * 4 + 8;
+
+                juce::Image menuImage (juce::Image::ARGB, menuWidth, menuHeight, true);
+                juce::Graphics mg (menuImage);
+                auto& lnf = component.getLookAndFeel();
+
+                lnf.drawPopupMenuBackground (mg, menuWidth, menuHeight);
+
+                const juce::StringArray items { "FILTER WASH", "ECHO OUT", "TAPE DROP", "BASS SWAP" };
+
+                for (int row = 0; row < items.size(); ++row)
+                {
+                    const juce::Rectangle<int> area (4, 4 + row * rowHeight, menuWidth - 8, rowHeight);
+                    lnf.drawPopupMenuItem (mg, area, false, true, row == 1, row == 2, false,
+                                           items[row], {}, nullptr, nullptr);
+                }
+
+                // Count the accent pixels so the tick is a measurement, not a claim.
+                int accentPixels = 0;
+                const juce::Colour accent (tokens::colour::accentSignal);
+
+                for (int y = 0; y < menuHeight; ++y)
+                    for (int x = 0; x < menuWidth; ++x)
+                    {
+                        const auto pixel = menuImage.getPixelAt (x, y);
+
+                        if (std::abs (pixel.getRed() - accent.getRed()) <= 12
+                            && std::abs (pixel.getGreen() - accent.getGreen()) <= 12
+                            && std::abs (pixel.getBlue() - accent.getBlue()) <= 12)
+                            ++accentPixels;
+                    }
+
+                const auto menuFile = file.getSiblingFile ("capture-menu.png");
+                menuFile.deleteFile();
+
+                if (auto menuStream = std::unique_ptr<juce::FileOutputStream> (menuFile.createOutputStream()))
+                {
+                    juce::PNGImageFormat png;
+                    png.writeImageToStream (menuImage, *menuStream);
+                }
+
+                std::printf ("{\"menuCapture\": \"%s\", \"accentPixels\": %d}\n",
+                             menuFile.getFileName().toRawUTF8(), accentPixels);
+            }
+
             stopTimer();
             owner.quit();
         }

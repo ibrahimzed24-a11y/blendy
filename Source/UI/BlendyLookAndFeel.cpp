@@ -206,3 +206,78 @@ juce::Font BlendyLookAndFeel::getComboBoxFont (juce::ComboBox&)
 }
 
 } // namespace blendy
+
+void BlendyLookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, int height)
+{
+    const auto bounds = juce::Rectangle<int> (0, 0, width, height).toFloat();
+
+    juce::DropShadow (colour::surfaceWell.withAlpha (0.6f), 18, { 0, 8 })
+        .drawForRectangle (g, { 0, 0, width, height });
+
+    g.setColour (colour::surfacePanel);
+    g.fillRoundedRectangle (bounds, metrics::radiusMedium);
+    g.setColour (colour::lineHighlight);
+    g.drawRoundedRectangle (bounds.reduced (0.5f), metrics::radiusMedium, 1.0f);
+}
+
+void BlendyLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectangle<int>& area,
+                                           bool isSeparator, bool isActive, bool isHighlighted,
+                                           bool isTicked, bool hasSubMenu, const juce::String& text,
+                                           const juce::String& shortcutKeyText,
+                                           const juce::Drawable* icon, const juce::Colour* textColour)
+{
+    if (isSeparator)
+    {
+        g.setColour (colour::lineHairline);
+        g.fillRect (area.reduced (8, 0).withHeight (1).withY (area.getCentreY()));
+        return;
+    }
+
+    auto row = area.reduced (6, 2);
+
+    if (isHighlighted)
+    {
+        g.setColour (colour::surfaceRaised);
+        g.fillRoundedRectangle (row.toFloat(), metrics::radiusTiny);
+    }
+
+    auto textArea = row.reduced (10, 0);
+
+    if (isTicked)
+    {
+        // The tick: a small path in the accent at the left of the row.
+        const auto tick = textArea.removeFromLeft (16).toFloat();
+        juce::Path path;
+        path.startNewSubPath (tick.getX() + 2.0f, tick.getCentreY());
+        path.lineTo (tick.getCentreX() - 1.0f, tick.getBottom() - 4.0f);
+        path.lineTo (tick.getRight() - 2.0f, tick.getY() + 4.0f);
+        g.setColour (colour::accentSignal);
+        g.strokePath (path, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
+                                                  juce::PathStrokeType::rounded));
+    }
+
+    if (hasSubMenu)
+        textArea.removeFromRight (14);
+
+    juce::Colour ink = colour::textPrimary;
+
+    if (textColour != nullptr)
+        ink = *textColour;
+    else if (! isActive)
+        ink = colour::textTertiary;
+    else if (isHighlighted)
+        ink = colour::accentSignal;
+
+    g.setColour (ink);
+    g.setFont (type::body());
+    g.drawText (text, textArea, juce::Justification::centredLeft, true);
+
+    if (shortcutKeyText.isNotEmpty())
+    {
+        g.setColour (colour::textTertiary);
+        g.setFont (type::label());
+        g.drawText (shortcutKeyText, row.reduced (10, 0), juce::Justification::centredRight, true);
+    }
+
+    juce::ignoreUnused (icon);
+}

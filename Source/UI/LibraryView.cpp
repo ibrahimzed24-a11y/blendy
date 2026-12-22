@@ -1207,18 +1207,22 @@ void LibraryView::paint (juce::Graphics& g)
 
     if (! railBounds.isEmpty())
     {
-        auto rail = railBounds;
         g.setColour (colour::surfaceWell);
-        g.fillRoundedRectangle (rail.toFloat(), metrics::radiusSmall);
-
-        g.setColour (colour::textTertiary);
-        g.setFont (type::label());
-        g.drawText ("PLAYLISTS", rail.removeFromTop (metrics::libraryRailCaption).reduced (metrics::space2, 0),
-                    juce::Justification::centredLeft, false);
+        g.fillRoundedRectangle (railBounds.toFloat(), metrics::radiusSmall);
 
         g.setColour (colour::lineHairline);
-        g.fillRect (railBounds.getX() + metrics::space2, railBounds.getY() + metrics::libraryRailCaption - 1,
+        g.fillRect (railBounds.getX() + metrics::space2,
+                    railBounds.getY() + metrics::libraryRailCaption - 1,
                     railBounds.getWidth() - metrics::space4, 1);
+    }
+
+    // The caption belongs to the crates wherever they are: down the rail when the panel
+    // is tall enough, in the header strip when it is not.
+    if (! railCaptionBounds.isEmpty())
+    {
+        g.setColour (colour::textTertiary);
+        g.setFont (type::label());
+        g.drawText ("PLAYLISTS", railCaptionBounds, juce::Justification::centredLeft, false);
     }
 }
 
@@ -1297,9 +1301,12 @@ void LibraryView::resized()
                            + controlHeight + metrics::space2;
     const bool verticalRail = ! compact && bounds.getHeight() >= railNeeded;
 
+    railCaptionBounds = {};
+
     if (verticalRail)
     {
         railBounds = bounds.removeFromLeft (metrics::libraryRail);
+        railCaptionBounds = railBounds.withHeight (metrics::libraryRailCaption).reduced (metrics::space2, 0);
         bounds.removeFromLeft (metrics::space3);
         auto rail = railBounds;
         rail.removeFromRight (metrics::space2);
@@ -1332,6 +1339,9 @@ void LibraryView::resized()
     {
         auto chipArea = strip.removeFromLeft (right.getWidth());
         chipArea.removeFromRight (metrics::space3);
+
+        // The caption the rail would have carried, sat in front of the chips.
+        railCaptionBounds = chipArea.removeFromLeft (juce::jmin (70, chipArea.getWidth()));
 
         auto newArea = chipArea.removeFromRight (metrics::libraryNewCrate);
         newCrateButton.setBounds (newArea.withSizeKeepingCentre (metrics::libraryNewCrate, controlHeight));

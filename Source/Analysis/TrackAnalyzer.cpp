@@ -540,6 +540,7 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
     double bestScore = -1.0e30;
     double bestLag = 0.0;
     double bestAcf = 0.0;
+    double runnerUpScore = -1.0e30;
     const double zeroLag = std::max (1.0e-9, autocorrelation (envelope, 0));
 
     for (int lag = static_cast<int> (std::floor (lagMin));
@@ -557,9 +558,14 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
 
         if (score > bestScore)
         {
+            runnerUpScore = bestScore;
             bestScore = score;
             bestLag = static_cast<double> (lag);
             bestAcf = acf;
+        }
+        else if (std::abs (static_cast<double> (lag) - bestLag) > 3.0 && score > runnerUpScore)
+        {
+            runnerUpScore = score;
         }
     }
 
@@ -604,7 +610,14 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
     }
 
     result.bpm = refinedBpm;
-    result.bpmConfidence = juce::jlimit (0.0, 1.0, bestAcf);
+    // Confidence is the margin over the best rival tempo, not the height of the winning
+    // peak. A perfectly periodic track scores near 1.0 on the winner whatever the tempo
+    // is, which is how a wrong 118 on a 117 track came back as certainty.
+    {
+        const double margin = runnerUpScore > -1.0e29 ? (bestScore - runnerUpScore) : bestScore;
+
+        result.bpmConfidence = juce::jlimit (0.0, 1.0, margin / juce::jmax (1.0e-9, std::abs (bestScore)));
+    }
 
     // The comb search settles the period and a phase, but with a steady pattern every
     // phase scores the same, so the winner can sit a whole beat into the track. The
@@ -754,6 +767,43 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
                 }
             }
         }
+    }
+
+    // Half-beat check. A grid can be perfectly self-consistent and still sit between the
+    // kicks: on the two real tracks this was measured on, the energy on the grid was 0.76
+    // and 0.96 of the energy between it, which is a grid on the off-beats. The low band
+    // decides, because the kick is what a DJ counts.
+    if (env.low.size() > static_cast<size_t> (period * 8.0))
+    {
+        const auto meanLowOnGrid = [&] (double offsetFrames)
+        {
+            double sum = 0.0;
+            int count = 0;
+
+            for (double centre = anchorFrames + offsetFrames; centre + 2.0 < static_cast<double> (env.low.size());
+                 centre += period)
+            {
+                float best = 0.0f;
+
+                for (double frame = centre - 0.2 * period; frame <= centre + 0.2 * period; frame += 1.0)
+                {
+                    const int index = juce::jlimit (0, static_cast<int> (env.low.size()) - 1,
+                                                    static_cast<int> (std::llround (frame)));
+                    best = juce::jmax (best, env.low[static_cast<size_t> (index)]);
+                }
+
+                sum += best;
+                ++count;
+            }
+
+            return count > 0 ? sum / count : 0.0;
+        };
+
+        const double onGrid = meanLowOnGrid (0.0);
+        const double halfOff = meanLowOnGrid (0.5 * period);
+
+        if (halfOff > onGrid * 1.10)
+            anchorFrames += 0.5 * period;
     }
 
     result.firstBeatSeconds = (anchorFrames * hopSize) / sampleRate;

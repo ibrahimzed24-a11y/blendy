@@ -3301,6 +3301,47 @@ int main (int argc, char** argv)
         const double beatSeconds = result.bpm > 0.0 ? 60.0 / result.bpm : 0.0;
         const double firstBeat = result.firstBeatSeconds + result.barPhaseBeats * beatSeconds;
 
+        // Does the grid sit on the music? Mean short-time energy on the beats against
+        // the midpoints between them. A grid that landed on transients scores well above
+        // 1.0; a grid that is merely self-consistent scores near 1.0, which is how a wrong
+        // tempo can look certain.
+        double beatRatio = 0.0;
+        {
+            const int hop = juce::jmax (1, static_cast<int> (rate * 0.01));
+            const int hops = lengthSamples / hop;
+            std::vector<double> energy (static_cast<size_t> (juce::jmax (0, hops)), 0.0);
+
+            for (int h = 0; h < hops; ++h)
+            {
+                const int start = h * hop;
+                double sum = 0.0;
+                for (int c = 0; c < audio.getNumChannels(); ++c)
+                    for (int i = 0; i < hop; ++i)
+                    {
+                        const float v = audio.getSample (c, start + i);
+                        sum += static_cast<double> (v) * v;
+                    }
+                energy[static_cast<size_t> (h)] = sum / juce::jmax (1, hop * audio.getNumChannels());
+            }
+
+            double onBeat = 0.0, offBeat = 0.0;
+            int onCount = 0, offCount = 0;
+
+            if (beatSeconds > 0.0)
+            {
+                for (double t = firstBeat; t < durationSeconds - 0.05; t += beatSeconds)
+                {
+                    const int h = static_cast<int> (t / 0.01);
+                    if (h >= 0 && h < hops) { onBeat += energy[static_cast<size_t> (h)]; ++onCount; }
+                    const int ho = static_cast<int> ((t + beatSeconds * 0.5) / 0.01);
+                    if (ho >= 0 && ho < hops) { offBeat += energy[static_cast<size_t> (ho)]; ++offCount; }
+                }
+            }
+
+            if (onCount > 0 && offCount > 0 && offBeat > 0.0)
+                beatRatio = (onBeat / onCount) / (offBeat / offCount);
+        }
+
         juce::String json;
         json << "{\"analyse\": {\n";
         json << "  \"file\": \"" << jsonEscape (file.getFileName()) << "\",\n";
@@ -3312,6 +3353,7 @@ int main (int argc, char** argv)
         json << "  \"firstBarSeconds\": " << juce::String (firstBeat, 3) << ",\n";
         json << "  \"key\": \"" << result.key.name() << "\",\n";
         json << "  \"camelot\": \"" << result.key.camelot() << "\",\n";
+        json << "  \"beatEnergyRatio\": " << juce::String (beatRatio, 3) << ",\n";
         json << "  \"sections\": [";
 
         for (size_t i = 0; i < result.sections.size(); ++i)

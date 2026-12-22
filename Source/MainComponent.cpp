@@ -1031,7 +1031,14 @@ MainComponent::MenuShot MainComponent::captureOpenMenu()
         if (window == nullptr || ! window->isVisible() || window->getPeer() == nullptr)
             continue;
 
-        const auto position = window->getScreenPosition() - origin;
+        auto position = window->getScreenPosition() - origin;
+
+        // On a headless runner every window reports the same screen origin, so the popup
+        // was drawn in the corner over the wordmark instead of under the control it opens
+        // from. When the positions carry no information, the popup hangs from the box that
+        // owns it, which is where a person sees it.
+        if (! window->isParentOf (this) && position.isOrigin())
+            position = modeBox.getBounds().getBottomLeft();
 
         // The faceplate's window is clamped to whatever display the machine reports, and
         // on a headless runner that display is smaller than the design size: snapshotting

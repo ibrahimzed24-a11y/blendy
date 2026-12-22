@@ -1199,9 +1199,17 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
             {
                 juce::String name;
 
-                if (s == 0 && segmentEnergy[s] < median)
+                // Position decides the ends of a track before loudness does. A track's
+                // first stretch is its intro unless it is the loudest part of the whole
+                // track, and its last is the outro on the same terms: a short track whose
+                // middle is all drop pulls the median up, and the intro then read as a
+                // drop because it sat above that median.
+                const bool isFirst = s == 0;
+                const bool isLast = s + 1 == segments.size();
+
+                if (isFirst && s != loudestSegment)
                     name = "Intro";
-                else if (s + 1 == segments.size() && segmentEnergy[s] < median)
+                else if (isLast && s != loudestSegment)
                     name = "Outro";
                 else if (s == loudestSegment)
                     name = "Drop";

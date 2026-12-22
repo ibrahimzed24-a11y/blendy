@@ -288,6 +288,11 @@ public:
         to hold. Settings calls these, so the engine follows whatever it shows. */
     void applyTransitionMode (int mode);
 
+    /** The plugin chip's colour and title: colour means "which plugin" here and nowhere
+        else on the screen. */
+    juce::Colour transitionPluginColour() const;
+    juce::String transitionPluginName() const;
+
     /** The messages the app would send to light the controller: what a player looks
         at instead of the screen. Built from the app's own state, so a proof can read
         them without a controller plugged in, and sent to every open output when one
@@ -477,6 +482,8 @@ private:
     juce::Rectangle<int> progressBarBounds;
     juce::Rectangle<int> displayBounds;
     juce::Rectangle<int> mixerBounds;
+    juce::Rectangle<int> crossBlockBounds;
+    juce::Rectangle<int> pluginChipBounds;
     int currentTransitionMode = 0;
     // A lost audio device is retried on the timer with a backoff, never in a spin.
     int deviceRetryTicks = 0;

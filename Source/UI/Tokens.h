@@ -12,46 +12,52 @@ namespace blendy::tokens
 
 namespace colour
 {
-// The dark theme of Gate 31, taken from its own stylesheet
-// (gate-31-up.vercel.app/_next/static/css/6e329bc8d5e2b340.css, the
-// :root[data-theme="dark"] block that wins). Its values:
-//   --bg #0E1013  --panel #16191E  --raise #1F242B  --recess #0B0E12
-//   --well #12161B --inset #101317  --hi #1F242B  --sh #070809
-//   --ink #F2F5FA --ink2 #8A93A3  --accent #4FC8F0  --onacc #0B1016
-//   --wave #DCE6FA  --line rgba(255,255,255,.07)  --line2 rgba(255,255,255,.14)
-//   --warn #E8A13A  --bad #E2557B  --ok #35C08A  --r 10px  --shadow none
-// The theme has no drop shadows: depth is a surface step and a hairline border.
-inline const juce::Colour surfaceBase      { 0xff0e1013 };   // --bg
-inline const juce::Colour surfacePanel     { 0xff16191e };   // --panel / --bg2
-inline const juce::Colour surfaceRaised    { 0xff1f242b };   // --raise / --hi
-inline const juce::Colour surfaceWell      { 0xff12161b };   // --well
-inline const juce::Colour surfaceRecess    { 0xff0b0e12 };   // --recess
-inline const juce::Colour surfaceInset     { 0xff101317 };   // --inset
-inline const juce::Colour surfaceOverlay   { 0xf20b0e12 };   // the drop veil
-inline const juce::Colour surfaceControl   { 0xff1f242b };   // a control's own face
+// Gate 31's periwinkle theme: the one he actually runs. Values taken from its own
+// stylesheet, :root[data-theme="system"] / the dark block he sees.
+//   --bg #5F6F94  --bg2 #6A7AA0  --hi #7585AB  --sh #46547A  --inset #55648A
+//   --ink #F2F5FA --ink2 #C3CDE3 --accent #4FC8F0 --wave #DCE6FA --onacc #14213D
+inline const juce::Colour surfaceBase      { 0xff5f6f94 };   // --bg
+inline const juce::Colour surfacePanel     { 0xff6a7aa0 };   // --bg2, a pill or a card
+inline const juce::Colour surfaceRaised    { 0xff7585ab };   // --hi, the active pill
+inline const juce::Colour surfaceWell      { 0xff46547a };   // --sh, a recessed well
+inline const juce::Colour surfaceInset     { 0xff55648a };   // --inset, inside a card
+inline const juce::Colour surfaceRecess    { 0xff4a5878 };   // one step under --sh
+inline const juce::Colour surfaceOverlay   { 0xe655648a };
+inline const juce::Colour surfaceControl   { 0xff5c6b8f };   // a lane's own fill
 
-inline const juce::Colour lineHairline     { 0x12ffffff };   // --line, white at 7%
-inline const juce::Colour lineStrong       { 0x24ffffff };   // --line2, white at 14%
-inline const juce::Colour lineHighlight    { 0xff1f242b };   // --hi
+// A raised pill is lit along its top edge and shadowed along its bottom one.
+inline const juce::Colour lineHighlight    { 0xff8b9ac0 };   // the light edge
+inline const juce::Colour lineHairline     { 0x33ffffff };   // white at 20%, dividers
+inline const juce::Colour lineStrong       { 0xff46547a };   // --sh, the dark edge
+inline const juce::Colour stripe           { 0x2e3d4c6b };   // the lane stripes
 
 inline const juce::Colour textPrimary      { 0xfff2f5fa };   // --ink
-inline const juce::Colour textSecondary    { 0xff8a93a3 };   // --ink2
-inline const juce::Colour textTertiary     { 0xff5f6874 };   // one step under --ink2
-inline const juce::Colour textInverse      { 0xff0b1016 };   // --onacc
+inline const juce::Colour textSecondary    { 0xffc3cde3 };   // --ink2
+inline const juce::Colour textTertiary     { 0xff9fafcb };   // --ink2, one step down
+inline const juce::Colour textInverse      { 0xff14213d };   // --onacc
 
-// The accent is spent on active state only: PLAY, SYNC, the live pad, the playhead.
+// The accent marks state, never fills a block: active labels, the playhead, the tick on
+// a knob, the handle on a fader.
 inline const juce::Colour accentSignal     { 0xff4fc8f0 };   // --accent
-inline const juce::Colour accentDim        { 0xff2b7e97 };   // --accent, sunk into the ground
+inline const juce::Colour accentDim        { 0xff2b8fae };
 
+// The plugin family. Colour here means "which plugin", and nothing else uses it.
+inline const juce::Colour pluginFilter     { 0xff4fc8f0 };   // cyan, Filter Sweep
+inline const juce::Colour pluginBass       { 0xff8b7bf0 };   // violet, Bass Swap
+inline const juce::Colour pluginEcho       { 0xfff2795b };   // coral, Echo Out
+inline const juce::Colour pluginReverb     { 0xffe8c34a };   // yellow, Reverb Wash
 
-inline const juce::Colour stateWarn        { 0xffe8a13a };   // --warn
-inline const juce::Colour stateError       { 0xffe2557b };   // --bad
-inline const juce::Colour stateOk          { 0xff35c08a };   // --ok
+inline const juce::Colour stateWarn        { 0xffe8c34a };
+inline const juce::Colour stateError       { 0xfff2795b };
+inline const juce::Colour stateOk          { 0xff4fc8f0 };
 
-inline const juce::Colour waveUnplayed     { 0xff2c3440 };   // peaks not yet played, on --well
+inline const juce::Colour waveUnplayed     { 0xff5d6c92 };
 inline const juce::Colour wavePlayed       { 0xffdce6fa };   // --wave
-inline const juce::Colour waveGrid         { 0x1affffff };
-inline const juce::Colour waveGridDownbeat { 0x33ffffff };
+inline const juce::Colour waveBody         { 0xff4fc8f0 };   // the bar body, cyan
+inline const juce::Colour wavePeakCoral    { 0xfff2795b };
+inline const juce::Colour wavePeakBlue     { 0xff5b8cf2 };
+inline const juce::Colour waveGrid         { 0x33ffffff };
+inline const juce::Colour waveGridDownbeat { 0x66ffffff };
 inline const juce::Colour focusRing        { accentSignal };
 }
 
@@ -102,11 +108,11 @@ inline constexpr int space6 = 32;
 
 // Gate 31's radii: --r is 10 for a panel, 8 for a button, 16 for a pad. Curves are the
 // interface's shape language, not a decoration on it.
-inline constexpr float radiusTiny = 6.0f;
-inline constexpr float radiusSmall = 8.0f;
-inline constexpr float radiusMedium = 10.0f;
-inline constexpr float radiusPanel = 10.0f;
-inline constexpr float radiusWell = 8.0f;
+inline constexpr float radiusTiny = 8.0f;
+inline constexpr float radiusSmall = 14.0f;    // a chip
+inline constexpr float radiusMedium = 18.0f;   // a card
+inline constexpr float radiusPanel = 22.0f;    // a panel
+inline constexpr float radiusWell = 14.0f;
 inline constexpr float radiusPad = 16.0f;
 inline constexpr float radiusPill = 999.0f;
 }
@@ -125,9 +131,9 @@ inline juce::Font numericLg() { return juce::Font (juce::FontOptions (juce::Font
 inline juce::Font numericSm() { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 14.0f, juce::Font::plain)); }
 }
 
-// Gate 31's dark theme has no shadows at all: a surface is told apart by the step it
-// sits on and by a hairline border. Anything drawn with a shadow reads as a second
-// outline, which is exactly what a doubled control looks like.
+// The component language of the photos: soft pills on a striped ground, panels that are
+// one step lighter than the ground with a lit top edge and a shadow under them, and
+// lanes that carry fine vertical stripes.
 namespace surfaces
 {
 inline void panel (juce::Graphics& g, juce::Rectangle<int> bounds, float radius,
@@ -135,10 +141,32 @@ inline void panel (juce::Graphics& g, juce::Rectangle<int> bounds, float radius,
 {
     const auto r = bounds.toFloat();
 
+    juce::DropShadow (colour::surfaceWell.withAlpha (0.45f), 16, { 0, 6 })
+        .drawForRectangle (g, bounds);
+
     g.setColour (fill);
     g.fillRoundedRectangle (r, radius);
-    g.setColour (colour::lineHairline);
+    g.setColour (colour::lineHighlight.withAlpha (0.55f));
     g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
+}
+
+/** The lane texture: 1 px vertical stripes over whatever the lane already holds. */
+inline void stripes (juce::Graphics& g, juce::Rectangle<int> bounds, float radius,
+                     int spacing = 7, juce::Colour ink = colour::stripe)
+{
+    if (bounds.getWidth() < 8 || bounds.getHeight() < 4)
+        return;
+
+    juce::Path clip;
+    clip.addRoundedRectangle (bounds.toFloat(), radius);
+
+    juce::Graphics::ScopedSaveState state (g);
+    g.reduceClipRegion (clip);
+
+    g.setColour (ink);
+
+    for (int x = bounds.getX() + spacing; x < bounds.getRight(); x += spacing)
+        g.fillRect (juce::Rectangle<int> (x, bounds.getY(), 1, bounds.getHeight()));
 }
 
 inline void well (juce::Graphics& g, juce::Rectangle<int> bounds, float radius)
@@ -149,6 +177,35 @@ inline void well (juce::Graphics& g, juce::Rectangle<int> bounds, float radius)
     g.fillRoundedRectangle (r, radius);
     g.setColour (colour::lineStrong);
     g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
+}
+
+/** A plugin chip: a pill with a 3 px edge in the plugin's own colour. */
+inline void pluginChip (juce::Graphics& g, juce::Rectangle<int> bounds, juce::Colour tint,
+                        const juce::String& title, const juce::String& detail)
+{
+    const auto r = bounds.toFloat();
+    const float radius = juce::jmin (r.getHeight() * 0.5f, 18.0f);
+
+    g.setColour (colour::surfacePanel);
+    g.fillRoundedRectangle (r, radius);
+
+    juce::Path clip;
+    clip.addRoundedRectangle (r, radius);
+
+    {
+        juce::Graphics::ScopedSaveState state (g);
+        g.reduceClipRegion (clip);
+        g.setColour (tint);
+        g.fillRect (juce::Rectangle<float> (r.getX(), r.getY(), 3.0f, r.getHeight()));
+    }
+
+    auto text = bounds.reduced (12, 4);
+    g.setColour (colour::textPrimary);
+    g.setFont (type::body());
+    g.drawText (title, text.removeFromTop (text.getHeight() / 2), juce::Justification::centredLeft, true);
+    g.setColour (colour::textSecondary);
+    g.setFont (type::label());
+    g.drawText (detail, text, juce::Justification::centredLeft, true);
 }
 } // namespace surfaces
 

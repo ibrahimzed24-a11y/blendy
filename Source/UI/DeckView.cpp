@@ -158,10 +158,16 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     syncButton.setColour (juce::TextButton::buttonOnColourId, colour::accentSignal);
     syncButton.setColour (juce::TextButton::textColourOnId, colour::textInverse);
 
+    // Group captions carry the family letter, the way the reference labels its groups:
+    // "A · TIME", "A · CUES". Small, upper case, wide, in the muted ink.
+    loopLabel.setText (juce::String (index == 0 ? "A" : "B") + " \xc2\xb7 TIME", juce::dontSendNotification);
+    cueLabel.setText (juce::String (index == 0 ? "A" : "B") + " \xc2\xb7 CUES", juce::dontSendNotification);
+
     for (auto* label : { &loopLabel, &cueLabel })
     {
         label->setFont (type::label());
         label->setColour (juce::Label::textColourId, colour::textSecondary);
+        label->setJustificationType (juce::Justification::centredLeft);
         addAndMakeVisible (*label);
     }
 
@@ -1114,15 +1120,14 @@ void DeckView::resized()
     bounds.removeFromTop (metrics::space2);
 
     auto loopRow = bounds.removeFromTop (loopHeight);
-    loopLabel.setBounds (loopRow.removeFromLeft (36));
+    loopLabel.setBounds (loopRow.removeFromLeft (64));
     const int loopButtonWidth = juce::jlimit (22, 34, loopRow.getWidth() / 12);
 
+    // Segmented: the four length pills sit against each other with no gap, the way a
+    // segmented control does, and the active one is the only one a step lighter.
     for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
-    {
         button->setBounds (loopRow.removeFromLeft (loopButtonWidth)
                                .withSizeKeepingCentre (loopButtonWidth, juce::jmax (18, loopHeight - 2)));
-        loopRow.removeFromLeft (metrics::space1);
-    }
 
     loopToggle.setBounds (loopRow.removeFromLeft (juce::jmin (56, loopRow.getWidth() / 3))
                               .withSizeKeepingCentre (juce::jmin (56, loopRow.getWidth() / 3),
@@ -1171,7 +1176,7 @@ void DeckView::resized()
     // Sixteen pads in two banks: the hot cues on top, the eight loop lengths under them,
     // which is the pair of note ranges the REV1 sends from its pad section.
     auto padArea = bounds;
-    cueLabel.setBounds (padArea.removeFromLeft (36));
+    cueLabel.setBounds (padArea.removeFromLeft (64));
 
     const int padColumns = 8;
     const int padRows = 2;

@@ -1005,6 +1005,30 @@ MainComponent::MainComponent()
     startTimerHz (30);
 }
 
+juce::Colour MainComponent::transitionPluginColour() const
+{
+    switch (currentTransitionMode)
+    {
+        case 0: return colour::pluginFilter;   // FILTER WASH
+        case 1: return colour::pluginEcho;     // ECHO OUT
+        case 2: return colour::pluginReverb;   // TAPE DROP
+        case 3: return colour::pluginBass;     // BASS SWAP
+        default: return colour::pluginFilter;  // CLUB TENSION
+    }
+}
+
+juce::String MainComponent::transitionPluginName() const
+{
+    switch (currentTransitionMode)
+    {
+        case 0: return "Filter Sweep";
+        case 1: return "Echo Out";
+        case 2: return "Tape Drop";
+        case 3: return "Bass Swap";
+        default: return "Club Tension";
+    }
+}
+
 void MainComponent::applyTransitionMode (int mode)
 {
     currentTransitionMode = juce::jlimit (0, 4, mode);
@@ -5255,6 +5279,53 @@ void MainComponent::paint (juce::Graphics& g)
     if (! mixer.isEmpty())
         tokens::surfaces::panel (g, mixer, metrics::radiusPanel);
 
+    if (! crossBlockBounds.isEmpty())
+    {
+        auto block = crossBlockBounds.reduced (metrics::space2, metrics::space1);
+
+        g.setColour (colour::surfaceWell);
+        g.fillRoundedRectangle (block.toFloat(), metrics::radiusMedium);
+        tokens::surfaces::stripes (g, block, metrics::radiusMedium, 6,
+                                   colour::stripe.withAlpha (0.7f));
+
+        // Two curves crossing: A to B in coral, B to A in cyan, with the handles on the
+        // curves at the crossfader's position.
+        const auto lane = block.reduced (metrics::space3, 6).toFloat();
+        const float t = crossfader.getRange().getLength() > 0.0
+                            ? static_cast<float> ((crossfader.getValue() - crossfader.getMinimum())
+                                                  / (crossfader.getMaximum() - crossfader.getMinimum()))
+                            : 0.5f;
+
+        juce::Path down, up;
+        down.startNewSubPath (lane.getX(), lane.getY());
+        down.cubicTo (lane.getCentreX(), lane.getY(), lane.getCentreX(), lane.getBottom(),
+                      lane.getRight(), lane.getBottom());
+        up.startNewSubPath (lane.getX(), lane.getBottom());
+        up.cubicTo (lane.getCentreX(), lane.getBottom(), lane.getCentreX(), lane.getY(),
+                    lane.getRight(), lane.getY());
+
+        g.setColour (colour::pluginEcho.withAlpha (0.85f));
+        g.strokePath (down, juce::PathStrokeType (2.0f));
+        g.setColour (colour::accentSignal.withAlpha (0.85f));
+        g.strokePath (up, juce::PathStrokeType (2.0f));
+
+        for (int deck = 0; deck < 2; ++deck)
+        {
+            const float x = lane.getX() + lane.getWidth() * t;
+            const float y = deck == 0 ? lane.getBottom() - (lane.getBottom() - lane.getY()) * t
+                                      : lane.getY() + (lane.getBottom() - lane.getY()) * t;
+
+            g.setColour (colour::surfacePanel);
+            g.fillEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre ({ x, y }));
+            g.setColour (deck == 0 ? colour::pluginEcho : colour::accentSignal);
+            g.drawEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre ({ x, y }), 2.0f);
+        }
+    }
+
+    if (! pluginChipBounds.isEmpty())
+        tokens::surfaces::pluginChip (g, pluginChipBounds, transitionPluginColour(),
+                                      transitionPluginName(), "MANUAL \xc2\xb7 FROM SETTINGS");
+
     // Status bar hairline.
     g.setColour (colour::lineHairline);
     g.fillRect (getLocalBounds().removeFromBottom (metrics::statusBar).removeFromTop (1));
@@ -5437,10 +5508,18 @@ void MainComponent::resized()
             if (component != nullptr)
                 component->setVisible (false);
 
-        auto crossArea = mixer.removeFromLeft (juce::jmax (160, mixer.getWidth() / 2));
-        crossfaderLabel.setBounds (crossArea.removeFromTop (12));
-        crossfader.setBounds (crossArea);
+        // The crossfade is the X-curve block from the reference: two curves crossing in a
+        // recessed lane, with the fader running across it.
+        auto crossArea = mixer.removeFromLeft (juce::jmax (200, mixer.getWidth() / 2));
+        crossBlockBounds = crossArea;
+        crossfaderLabel.setBounds (crossArea.removeFromTop (12).reduced (metrics::space3, 0));
+        crossfader.setBounds (crossArea.reduced (metrics::space3, 2));
 
+        mixer.removeFromLeft (metrics::space3);
+
+        // The transition plugin, as a chip in its own colour: the only place colour
+        // means "which plugin" and nothing else.
+        pluginChipBounds = mixer.removeFromLeft (juce::jmin (208, mixer.getWidth() / 3)).reduced (0, 4);
         mixer.removeFromLeft (metrics::space3);
 
         auto placeKnob = [&mixer] (juce::Slider& slider, juce::Label& label, int width)

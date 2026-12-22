@@ -1193,6 +1193,8 @@ void LibraryView::paint (juce::Graphics& g)
     auto bounds = getLocalBounds();
 
     tokens::surfaces::panel (g, getLocalBounds(), metrics::radiusMedium);
+    tokens::surfaces::stripes (g, getLocalBounds(), metrics::radiusMedium, 7,
+                               colour::stripe.withAlpha (0.5f));
 
     if (! railBounds.isEmpty())
     {

@@ -175,6 +175,7 @@ void WaveformView::paint (juce::Graphics& g)
 
     g.setColour (colour::surfaceWell);
     g.fillRoundedRectangle (bounds, metrics::radiusMedium);
+    tokens::surfaces::stripes (g, getLocalBounds(), metrics::radiusMedium);
     g.setColour (colour::lineHairline);
     g.drawRoundedRectangle (bounds.reduced (0.5f), metrics::radiusMedium, 1.0f);
 
@@ -283,15 +284,43 @@ void WaveformView::paint (juce::Graphics& g)
             const bool played = t0 <= position;
             const float x0 = area.getX() + static_cast<float> (x);
 
-            g.setColour (played ? colour::wavePlayed.withAlpha (0.55f) : colour::waveUnplayed);
-
             const float top = midY - hi * halfHeight;
             const float bottom = midY - lo * halfHeight;
-            g.fillRect (juce::Rectangle<float> (x0, top, 1.0f, juce::jmax (1.0f, bottom - top)));
+            const float height = juce::jmax (1.0f, bottom - top);
+
+            // Gate 31 draws its waveform as vertical bars, not a filled shape: a cyan
+            // body with coral above it and blue below. The third style is the old filled
+            // envelope, kept because it is a setting a person can choose.
+            if (waveformStyle == 2)
+            {
+                g.setColour (played ? colour::wavePlayed.withAlpha (0.55f) : colour::waveUnplayed);
+                g.fillRect (juce::Rectangle<float> (x0, top, 1.0f, height));
+            }
+            else if ((x % 3) == 0)
+            {
+                const float alpha = played ? 1.0f : 0.55f;
+                const float cap = juce::jmin (height * 0.3f, 4.0f);
+
+                if (waveformStyle == 1)
+                {
+                    g.setColour (colour::waveBody.withAlpha (alpha));
+                    g.fillRect (juce::Rectangle<float> (x0, top, 2.0f, height));
+                }
+                else
+                {
+                    g.setColour (colour::wavePeakCoral.withAlpha (alpha));
+                    g.fillRect (juce::Rectangle<float> (x0, top, 2.0f, cap));
+                    g.setColour (colour::wavePeakBlue.withAlpha (alpha));
+                    g.fillRect (juce::Rectangle<float> (x0, bottom - cap, 2.0f, cap));
+                    g.setColour (colour::waveBody.withAlpha (alpha));
+                    g.fillRect (juce::Rectangle<float> (x0, top + cap, 2.0f,
+                                                        juce::jmax (1.0f, height - 2.0f * cap)));
+                }
+            }
 
             // The bands are drawn on top of the envelope, widest first, so the shape
             // reads as a frequency stack: bass at the centre, highs at the edge.
-            if (bands != nullptr)
+            if (bands != nullptr && waveformStyle == 2)
             {
                 const float alpha = played ? 1.0f : 0.35f;
 
@@ -542,11 +571,16 @@ void WaveformView::paint (juce::Graphics& g)
                     // small enough not to fight the waveform.
                     if (window.getWidth() > 120.0f)
                     {
-                        g.setColour (colour::textSecondary.withAlpha (0.85f));
-                        g.setFont (juce::Font (juce::FontOptions (9.0f)));
-                        g.drawText (juce::String (bar + 1),
-                                    juce::Rectangle<float> (x + 2.0f, window.getY() + 1.0f, 26.0f, 11.0f),
-                                    juce::Justification::centredLeft, false);
+                        // A small white box with the bar number in it, sat on the floor of
+                        // the lane: a ruler mark, not a label.
+                        const auto box = juce::Rectangle<float> (x + 1.0f, window.getBottom() - 12.0f, 14.0f, 10.0f);
+
+                        g.setColour (colour::textPrimary.withAlpha (0.92f));
+                        g.fillRoundedRectangle (box, 2.0f);
+                        g.setColour (colour::textInverse);
+                        g.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                                                  8.0f, juce::Font::plain)));
+                        g.drawText (juce::String (bar + 1), box, juce::Justification::centred, false);
                     }
                 }
                 else

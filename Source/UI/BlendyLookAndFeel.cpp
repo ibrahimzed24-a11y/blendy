@@ -40,27 +40,21 @@ void BlendyLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
     const float radius = diameter * 0.5f;
     const float angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
 
-    g.setColour (colour::surfaceRaised);
+    // A recessed well, a lit rim, and a 2 px accent tick from the centre out.
+    g.setColour (colour::surfaceWell);
     g.fillEllipse (circle);
     g.setColour (colour::lineStrong);
     g.drawEllipse (circle, 1.0f);
+    g.setColour (colour::lineHighlight.withAlpha (0.45f));
+    g.drawEllipse (circle.reduced (1.5f), 1.0f);
 
-    // Value arc from 12 o'clock.
-    juce::Path arc;
-    const float midAngle = (rotaryStartAngle + rotaryEndAngle) * 0.5f;
-    arc.addCentredArc (circle.getCentreX(), circle.getCentreY(), radius - 3.0f, radius - 3.0f,
-                       0.0f, midAngle, angle, true);
-    g.setColour (slider.isEnabled() ? colour::accentSignal : colour::textTertiary);
-    g.strokePath (arc, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
-                                             juce::PathStrokeType::rounded));
-
-    // Pointer.
     const auto centre = circle.getCentre();
+
     juce::Path pointer;
-    pointer.startNewSubPath (centre.x, centre.y - radius * 0.35f);
-    pointer.lineTo (centre.x, centre.y - radius * 0.88f);
+    pointer.startNewSubPath (centre.x, centre.y - radius * 0.15f);
+    pointer.lineTo (centre.x, centre.y - radius * 0.92f);
     pointer.applyTransform (juce::AffineTransform::rotation (angle, centre.x, centre.y));
-    g.setColour (colour::textPrimary);
+    g.setColour (slider.isEnabled() ? colour::accentSignal : colour::textTertiary);
     g.strokePath (pointer, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
                                                  juce::PathStrokeType::rounded));
 }
@@ -119,39 +113,31 @@ void BlendyLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
                                               bool shouldDrawButtonAsDown)
 {
     const auto bounds = button.getLocalBounds().toFloat();
-    const auto radius = metrics::radiusSmall;
+
+    // Every control is a pill: radius half its height, --bg2 fill, a lit edge along the
+    // top, a --sh edge along the bottom, and a soft shadow under it.
+    const float radius = juce::jmin (bounds.getHeight() * 0.5f, 18.0f);
 
     juce::Colour fill = backgroundColour;
-    const auto onColour = button.findColour (juce::TextButton::buttonOnColourId);
-
-    // Colour is spent on almost nothing, the way Gate 31 spends it: only a control that
-    // is actually running something (PLAY while the deck plays, RECORD while it records)
-    // fills with the accent. Everything else is a dark chip with a hairline border, and
-    // an active one is marked with a 2 px accent underline.
-    const bool loudWhenOn = onColour == colour::accentSignal
-                            && static_cast<bool> (button.getProperties().getWithDefault ("loud", false));
 
     if (button.getToggleState())
-        fill = loudWhenOn ? onColour : colour::surfaceRaised;
+        fill = colour::surfaceRaised;
     else if (shouldDrawButtonAsDown)
-        fill = backgroundColour.darker (0.25f);
+        fill = backgroundColour.darker (0.12f);
     else if (shouldDrawButtonAsHighlighted)
-        fill = backgroundColour.brighter (0.08f);
+        fill = backgroundColour.brighter (0.06f);
+
+    juce::DropShadow (colour::surfaceWell.withAlpha (0.55f), 8, { 0, 3 })
+        .drawForRectangle (g, button.getLocalBounds());
 
     g.setColour (fill);
     g.fillRoundedRectangle (bounds, radius);
 
-    // One border, and no straight highlight across the top: on a rounded button that
-    // line sticks out past the curve and reads as a second, ghosted control.
-    g.setColour (colour::lineStrong);
+    // A lit edge above, a shadowed edge below: the pill reads as pressed out of the panel.
+    g.setColour (colour::lineHighlight);
     g.drawRoundedRectangle (bounds.reduced (0.5f), radius, 1.0f);
-
-    if (button.getToggleState() && ! loudWhenOn)
-    {
-        g.setColour (colour::accentSignal);
-        g.fillRect (bounds.withTrimmedLeft (3.0f).withTrimmedRight (3.0f)
-                          .removeFromBottom (2.0f));
-    }
+    g.setColour (colour::lineStrong.withAlpha (0.85f));
+    g.drawRoundedRectangle (bounds.reduced (1.5f), radius - 1.0f, 1.0f);
 
     if (button.hasKeyboardFocus (true))
     {
@@ -169,14 +155,9 @@ void BlendyLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& but
 
     if (button.getToggleState())
     {
-        const auto onColour = button.findColour (juce::TextButton::buttonOnColourId);
-        const bool loudWhenOn = onColour == colour::accentSignal
-                                && static_cast<bool> (button.getProperties().getWithDefault ("loud", false));
-
-        // A filled toggle is filled in the accent, so its label has to be the dark
-        // inverse or the word disappears into the fill. A quiet toggle keeps light text
-        // on its dark chip.
-        textColour = loudWhenOn ? colour::textInverse : colour::textPrimary;
+        // An active pill is one step lighter and says so in the accent, the way A OUT and
+        // HIGH-PASS do. It is never a saturated block.
+        textColour = colour::accentSignal;
     }
 
     g.setColour (textColour);
@@ -195,10 +176,14 @@ void BlendyLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, 
                                       int, int, int, int, juce::ComboBox& box)
 {
     const auto bounds = juce::Rectangle<int> (0, 0, width, height).toFloat();
-    g.setColour (colour::surfaceRaised);
-    g.fillRoundedRectangle (bounds, metrics::radiusSmall);
-    g.setColour (colour::lineStrong);
-    g.drawRoundedRectangle (bounds.reduced (0.5f), metrics::radiusSmall, 1.0f);
+    const float radius = juce::jmin (bounds.getHeight() * 0.5f, 18.0f);
+
+    g.setColour (colour::surfacePanel);
+    g.fillRoundedRectangle (bounds, radius);
+    g.setColour (colour::lineHighlight);
+    g.drawRoundedRectangle (bounds.reduced (0.5f), radius, 1.0f);
+    g.setColour (colour::lineStrong.withAlpha (0.85f));
+    g.drawRoundedRectangle (bounds.reduced (1.5f), radius - 1.0f, 1.0f);
 
     if (box.hasKeyboardFocus (true))
     {

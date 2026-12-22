@@ -100,11 +100,16 @@ void WaveformStrip::paint (juce::Graphics& g)
     const auto bounds = getLocalBounds().toFloat();
 
     if (getWidth() > 4 && getHeight() > 4)
+    {
         tokens::surfaces::panel (g, getLocalBounds(), metrics::radiusPanel);
+        tokens::surfaces::stripes (g, getLocalBounds(), metrics::radiusPanel, 7,
+                                   colour::stripe.withAlpha (0.45f));
+    }
 
     g.setColour (colour::textTertiary);
     g.setFont (type::label());
-    g.drawText (name, headerArea.removeFromLeft (48), juce::Justification::centredLeft, false);
+    g.drawText (name + " \xc2\xb7 WAVEFORM", headerArea.removeFromLeft (150),
+                juce::Justification::centredLeft, false);
 
     if (sectionText.isNotEmpty() && ! sectionTextArea.isEmpty())
     {

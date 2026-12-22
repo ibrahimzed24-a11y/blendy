@@ -5446,12 +5446,12 @@ void MainComponent::resized()
     // and the mixer row take what they need, and the library gets everything that is
     // left. A tall window therefore gives its surplus to the library in whole rows.
     const int gap = metrics::space3;
-    const int stripMin = 96;
+    const int stripMin = 88;
     const int stripCap = 140;
     // The card has to hold a transport row, a loop row, two pad rows and an EQ row with
     // knobs a person can aim at. At 176 the knobs drew at fourteen pixels, which is a
     // tick, not a control. The height comes from the waveform strips, which have room.
-    const int cardMin = 212;
+    const int cardMin = 200;
     const int mixerMin = 44;
 
     // The tabs and the panel's own two control rows are fixed; the list is what grows.

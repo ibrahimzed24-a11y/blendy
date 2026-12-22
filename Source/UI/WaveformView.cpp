@@ -327,26 +327,39 @@ void WaveformView::paint (juce::Graphics& g)
             // Colour by frequency band, widest first: the highs sit at the tips, the bass
             // at the core, so a bass drop or a hat break is legible as colour, not shape.
             {
+                // The djay reading of a waveform: the whole envelope is the mid band's
+                // cyan, the bass is a coral core inside it, and the highs are a violet tip
+                // over the last third. Nesting the raw band heights let a strong bass fill
+                // the bar and hide the mids, which read as orange on grey.
                 const float alpha = played ? 1.0f : 0.45f;
-                float inner = 0.0f;
 
-                for (const auto& band : *bands)
+                float bassPeak = 0.0f, highPeak = 0.0f;
+
+                for (int b = b0; b <= b1; ++b)
                 {
-                    float bandPeak = 0.0f;
+                    bassPeak = juce::jmax (bassPeak, (*bandLow.get())[static_cast<size_t> (b)]);
+                    highPeak = juce::jmax (highPeak, (*bandHigh.get())[static_cast<size_t> (b)]);
+                }
 
-                    for (int b = b0; b <= b1; ++b)
-                        bandPeak = juce::jmax (bandPeak, (*band.values)[static_cast<size_t> (b)]);
+                const float bodyH = hi * halfHeight;
+                const float coreH = juce::jmin (bassPeak, hi * 0.5f) * halfHeight;
+                const float tipH = juce::jlimit (hi * 0.7f, hi, juce::jmax (highPeak, hi * 0.7f))
+                                   * halfHeight;
 
-                    const float h = juce::jmin (hi, bandPeak) * halfHeight;
+                g.setColour (scheme.mid.withAlpha (alpha));
+                g.fillRect (juce::Rectangle<float> (x0, midY - bodyH, barWidth, bodyH * 2.0f));
 
-                    if (h > inner + 0.5f)
-                    {
-                        g.setColour (band.colour.withAlpha (alpha));
-                        g.fillRect (juce::Rectangle<float> (x0, midY - h, barWidth,
-                                                            (h - inner) * 2.0f));
-                    }
+                if (coreH > 0.5f)
+                {
+                    g.setColour (scheme.low.withAlpha (alpha));
+                    g.fillRect (juce::Rectangle<float> (x0, midY - coreH, barWidth, coreH * 2.0f));
+                }
 
-                    inner = juce::jmax (inner, h);
+                if (bodyH - tipH > 0.5f)
+                {
+                    g.setColour (scheme.high.withAlpha (alpha));
+                    g.fillRect (juce::Rectangle<float> (x0, midY - bodyH, barWidth,
+                                                        (bodyH - tipH) * 2.0f));
                 }
             }
         }

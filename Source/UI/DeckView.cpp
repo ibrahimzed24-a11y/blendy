@@ -1152,9 +1152,12 @@ void DeckView::resized()
 
     // The transport row was generous and the EQ row was starved. The height moves from
     // the buttons, which only need to be hit, to the knobs, which need to be read.
-    const int transportHeight = juce::jlimit (26, 34, bounds.getHeight() / 8);
-    const int loopHeight = juce::jlimit (20, 26, bounds.getHeight() / 10);
-    const int eqHeight = juce::jlimit (60, 88, (bounds.getHeight() * 2) / 5);
+    // The gaps inside the card are 4 rather than 8: the space between two rows is worth
+    // less than the height of a knob or a library row.
+    const int rowGap = metrics::space1;
+    const int transportHeight = juce::jlimit (24, 34, bounds.getHeight() / 8);
+    const int loopHeight = juce::jlimit (18, 26, bounds.getHeight() / 10);
+    const int eqHeight = juce::jlimit (60, 88, (bounds.getHeight() * 21) / 50);
 
     auto transportRow = bounds.removeFromTop (transportHeight);
     const int buttonWidth = juce::jmin (96, (transportRow.getWidth() - metrics::space3 * 4) / 5);
@@ -1166,7 +1169,7 @@ void DeckView::resized()
         transportRow.removeFromLeft (metrics::space3);
     }
 
-    bounds.removeFromTop (metrics::space2);
+    bounds.removeFromTop (rowGap);
 
     auto loopRow = bounds.removeFromTop (loopHeight);
     loopLabel.setBounds (loopRow.removeFromLeft (64));
@@ -1194,10 +1197,10 @@ void DeckView::resized()
         barPhaseButton.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
     }
 
-    bounds.removeFromTop (metrics::space2);
+    bounds.removeFromTop (rowGap);
 
     auto eqRow = bounds.removeFromBottom (eqHeight);
-    bounds.removeFromBottom (metrics::space2);
+    bounds.removeFromBottom (rowGap);
 
     // Sixteen pads in two banks: the hot cues on top, the eight loop lengths under them,
     // which is the pair of note ranges the REV1 sends from its pad section.

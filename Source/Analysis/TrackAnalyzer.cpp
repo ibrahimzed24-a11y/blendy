@@ -33,8 +33,12 @@ inline double lagToBpm (double lag, double sampleRate)
 /** Mild preference for the 90-150 BPM region where most dance music sits. */
 inline double tempoPrior (double bpm)
 {
-    const double octaves = std::log2 (bpm / 122.0);
-    return std::exp (-0.5 * (octaves / 0.65) * (octaves / 0.65));
+    // Centred on 104 with a wide spread, so the prior separates a tempo from its own
+    // half and double without deciding the answer by itself. At 122 with a 0.65 spread it
+    // pushed a track whose raw comb favoured 84 up to 140: the prior was doing the work
+    // the music should do.
+    const double octaves = std::log2 (bpm / 104.0);
+    return std::exp (-0.5 * (octaves / 0.75) * (octaves / 0.75));
 }
 
 struct OnsetEnvelope
@@ -550,12 +554,14 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
     double bestAcf = 0.0;
     double runnerUpScore = -1.0e30;
 
-    const auto scoreTempo = [&] (double bpm, double& bestPhaseOut, double& normalisedOut)
+    /** The best comb over all phases for one tempo, divided by the beats it places, so
+        tempos that place more teeth do not win by arithmetic. */
+    const auto normalisedComb = [&] (double bpm) -> double
     {
         const double candidatePeriod = bpmToLag (bpm, sampleRate);
 
         if (candidatePeriod < 2.0 || candidatePeriod * 4.0 >= static_cast<double> (numFrames))
-            return -1.0e30;
+            return 0.0;
 
         double phaseBest = 0.0;
 
@@ -563,12 +569,29 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
             phaseBest = std::max (phaseBest, combScore (envelope, candidatePeriod, phase));
 
         const double beats = std::floor (static_cast<double> (numFrames) / candidatePeriod);
-        const double normalised = phaseBest / juce::jmax (1.0, beats);
+
+        return phaseBest / juce::jmax (1.0, beats);
+    };
+
+    // A candidate is scored on its own comb and on the combs of its half and its double.
+    // A track at 83 with a strong 166 in it should beat a 70 that happens to fit every
+    // other kick: the level whose subdivisions also line up is the level a person hears.
+    const auto scoreTempo = [&] (double bpm, double& bestPhaseOut, double& normalisedOut)
+    {
+        const double own = normalisedComb (bpm);
+
+        if (own <= 0.0)
+            return -1.0e30;
+
+        const double half = bpm * 0.5 >= 40.0 ? normalisedComb (bpm * 0.5) : 0.0;
+        const double twice = bpm * 2.0 <= 220.0 ? normalisedComb (bpm * 2.0) : 0.0;
 
         bestPhaseOut = 0.0;
-        normalisedOut = normalised;
+        normalisedOut = own;
 
-        return normalised * tempoPrior (bpm);
+        const double combined = own + 0.15 * half + 0.15 * twice;
+
+        return combined * tempoPrior (bpm);
     };
 
     for (double bpm = 70.0; bpm <= 180.0; bpm += 0.25)

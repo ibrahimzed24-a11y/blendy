@@ -769,9 +769,9 @@ void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& c
         button.setColour (juce::TextButton::textColourOffId,
                           isSet ? colour::textPrimary : colour::textTertiary);
         button.setToggleState (isSet, juce::dontSendNotification);
-        button.setButtonText (isSet && section.isNotEmpty()
-                                  ? juce::String (pad + 1) + " " + section.toUpperCase()
-                                  : juce::String (pad + 1));
+        // The pad is a number. A section name in a pad collided with the number and
+        // repeated what the lane already says.
+        button.setButtonText (juce::String (pad + 1));
     }
 }
 

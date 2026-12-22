@@ -3306,6 +3306,8 @@ int main (int argc, char** argv)
         // 1.0; a grid that is merely self-consistent scores near 1.0, which is how a wrong
         // tempo can look certain.
         double beatRatio = 0.0;
+        double beatRatioFirstHalf = 0.0;
+        double beatRatioSecondHalf = 0.0;
         {
             const int hop = juce::jmax (1, static_cast<int> (rate * 0.01));
             const int hops = lengthSamples / hop;
@@ -3340,6 +3342,32 @@ int main (int argc, char** argv)
 
             if (onCount > 0 && offCount > 0 && offBeat > 0.0)
                 beatRatio = (onBeat / onCount) / (offBeat / offCount);
+
+            // The same measure over the first and the second half. A tempo that is right
+            // holds its alignment to the end; a tempo that is wrong drifts, and the two
+            // halves disagree. This is the label-free test of a grid.
+            const auto ratioOver = [&] (double fromSeconds, double toSeconds)
+            {
+                double on = 0.0, off = 0.0;
+                int onN = 0, offN = 0;
+
+                if (beatSeconds <= 0.0)
+                    return 0.0;
+
+                for (double t = firstBeat + std::floor ((fromSeconds - firstBeat) / beatSeconds + 1.0) * beatSeconds;
+                     t < toSeconds; t += beatSeconds)
+                {
+                    const int h = static_cast<int> (t / 0.01);
+                    if (h >= 0 && h < hops) { on += energy[static_cast<size_t> (h)]; ++onN; }
+                    const int ho = static_cast<int> ((t + beatSeconds * 0.5) / 0.01);
+                    if (ho >= 0 && ho < hops) { off += energy[static_cast<size_t> (ho)]; ++offN; }
+                }
+
+                return (onN > 0 && offN > 0 && off > 0.0) ? (on / onN) / (off / offN) : 0.0;
+            };
+
+            beatRatioFirstHalf = ratioOver (0.0, durationSeconds * 0.5);
+            beatRatioSecondHalf = ratioOver (durationSeconds * 0.5, durationSeconds);
         }
 
         juce::String json;
@@ -3354,6 +3382,8 @@ int main (int argc, char** argv)
         json << "  \"key\": \"" << result.key.name() << "\",\n";
         json << "  \"camelot\": \"" << result.key.camelot() << "\",\n";
         json << "  \"beatEnergyRatio\": " << juce::String (beatRatio, 3) << ",\n";
+        json << "  \"beatEnergyRatioFirstHalf\": " << juce::String (beatRatioFirstHalf, 3) << ",\n";
+        json << "  \"beatEnergyRatioSecondHalf\": " << juce::String (beatRatioSecondHalf, 3) << ",\n";
         json << "  \"sections\": [";
 
         for (size_t i = 0; i < result.sections.size(); ++i)

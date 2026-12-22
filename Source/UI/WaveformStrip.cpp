@@ -142,7 +142,7 @@ void WaveformStrip::paint (juce::Graphics& g)
     if (sectionMarks != nullptr && ! sectionMarks->empty()
         && sectionBarSeconds > 0.0 && sectionDuration > 0.0 && ! overviewArea.isEmpty())
     {
-        auto band = overviewArea.removeFromTop (7).toFloat().reduced (1.0f, 0.0f);
+        auto band = overviewArea.removeFromTop (13).toFloat().reduced (1.0f, 0.0f);
 
         for (const auto& section : *sectionMarks)
         {
@@ -158,11 +158,12 @@ void WaveformStrip::paint (juce::Graphics& g)
             g.setColour (colourForSection (section.name));
             g.fillRect (block);
 
-            if (block.getWidth() > 34.0f)
+            // A label only where it fits without colliding: the colours carry the rest.
+            if (block.getWidth() > 56.0f)
             {
                 g.setColour (tokens::colour::textInverse);
-                g.setFont (juce::Font (juce::FontOptions (9.0f, juce::Font::bold)));
-                g.drawText (section.name.toUpperCase(), block.reduced (2.0f, 0.0f).toNearestInt(),
+                g.setFont (juce::Font (juce::FontOptions (11.0f, juce::Font::bold)));
+                g.drawText (section.name.toUpperCase(), block.reduced (3.0f, 0.0f).toNearestInt(),
                             juce::Justification::centredLeft, false);
             }
         }

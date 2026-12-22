@@ -431,15 +431,6 @@ public:
         }
     }
 
-    void mainLoop() override
-    {
-        // The line after the runners are built is followed by this one, so a death between
-        // them is a death in the setup and not in a timer.
-        trail::write ("INIT  entering the message loop");
-        juce::JUCEApplication::mainLoop();
-        trail::write ("INIT  message loop finished");
-    }
-
     void shutdown() override
     {
         proof = nullptr;

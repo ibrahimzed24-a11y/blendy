@@ -1127,7 +1127,7 @@ void DeckView::resized()
     // segmented control does, and the active one is the only one a step lighter.
     for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
         button->setBounds (loopRow.removeFromLeft (loopButtonWidth)
-                               .withSizeKeepingCentre (loopButtonWidth, juce::jmax (18, loopHeight - 2)));
+                               .withTrimmedTop (2).withTrimmedBottom (2));
 
     loopToggle.setBounds (loopRow.removeFromLeft (juce::jmin (56, loopRow.getWidth() / 3))
                               .withSizeKeepingCentre (juce::jmin (56, loopRow.getWidth() / 3),

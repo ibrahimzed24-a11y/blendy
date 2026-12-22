@@ -113,22 +113,25 @@ public:
     {
         auto bounds = getLocalBounds();
 
-        // A selected row is a raised chip with a hairline border and light text; the
-        // accent appears only as a 2 px edge at its left. A solid block of colour was
-        // three per cent of the screen on its own.
+        // Every row is a card sitting on the striped panel, so the stripes never run
+        // through the text. The selected one is a step lighter with a 3 px accent edge;
+        // colour never fills the row.
+        const auto card = bounds.reduced (2, 2).toFloat();
+
+        g.setColour (selected ? colour::surfaceRaised
+                              : (hover ? colour::surfaceInset.brighter (0.05f)
+                                       : colour::surfaceInset));
+        g.fillRoundedRectangle (card, metrics::radiusSmall);
+        g.setColour (colour::lineHighlight.withAlpha (selected ? 0.8f : 0.35f));
+        g.drawRoundedRectangle (card.reduced (0.5f), metrics::radiusSmall, 1.0f);
+
         if (selected)
         {
-            g.setColour (colour::surfaceRaised);
-            g.fillRect (bounds);
-            g.setColour (colour::lineStrong);
-            g.drawRect (bounds, 1);
+            juce::Path edge;
+            edge.addRoundedRectangle (card.getX(), card.getY(), 3.0f, card.getHeight(),
+                                      metrics::radiusSmall);
             g.setColour (colour::accentSignal);
-            g.fillRect (bounds.withWidth (2));
-        }
-        else if (hover)
-        {
-            g.setColour (colour::surfaceRaised.withAlpha (0.55f));
-            g.fillRect (bounds);
+            g.fillPath (edge);
         }
 
         const auto rowSecondary = colour::textSecondary;

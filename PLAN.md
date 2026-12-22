@@ -501,3 +501,27 @@ messages instead of here, which breaks stage 2. The plan lives on disk from now 
 - **Windows startup crash.** An intermittent access violation about half a second
   after `BLENDY FILES LOADING`, on some commits and not others. Shipping blocker. It
   is worked after M4.5, with the dumps and `trail-windows.log` from the failing runs.
+
+---
+
+## Which of the vendored skills are used, and how
+
+Recorded so the folder is a working library rather than an archive. "Opened" means I
+read the file for this work; "irrelevant" means it cannot apply to a native JUCE app.
+
+| Source | Read for this work | What it changed, or why it cannot apply |
+| --- | --- | --- |
+| `jakubkrehel_skills/skills/better-ui` | yes | The concentric radius rule (outer radius = inner radius + padding) and "shadows for elevation, borders for structure". The panel and well edges in `Tokens.h` follow it. |
+| `jakubkrehel_skills/skills/better-typography` | yes | Weight 400 or heavier below 18 px, tabular numerals on changing values, one scale with real steps. M4.4 is judged against these. |
+| `jakubkrehel_skills/skills/better-layout` | yes | Grouping and section spacing for the library rows in M4.5. |
+| `emilkowalski_skills/skills/animate` | yes | Motion vocabulary for the jog and the popup: the enter curve and the durations are tokens, not ad-hoc values. |
+| `pbakaus_impeccable` | yes | Its named failure modes are the language of the self-critique in DESIGN.md section 21. The repository is a Node/Rust toolchain: no code is taken, only the critique method. |
+| `Leonxlnx_taste-skill` | yes | Art direction and restraint: one accent, no gradient, density as a value. |
+| `ibelick_ui-skills` | read | Its own site rules are Tailwind and CSS variables; the applicable part (semantic tokens for text, fills, surfaces and lines) is already how `Tokens.h` works. |
+| `OthmanAdi_planning-with-files` | yes | This file. The plan is on disk because of it. |
+| `obra_superpowers`, `mattpocock_skills`, `garrytan_gstack`, `multica-ai_andrej-karpathy-skills`, `addyosmani_agent-skills` | partly | The six stages in `AGENTS.md` come from these. Their TypeScript, test-harness and release mechanics do not transfer to a C++ audio app; where they conflict with JUCE's model, `AGENTS.md` wins. |
+| `GoogleChrome_modern-web-guidance`, `vercel-labs_*`, `finfin_awesome-frontend-skills`, `alexiseverage_aesthetic-frontend-skills`, `google-labs-code_stitch-skills` (React, shadcn), `full-stack-skills_tauri-skills` | irrelevant | Web platform, React and Tauri. Blendy is JUCE with no web layer, so no rule in them can be applied; they stay vendored because he asked for the corrected list. |
+| `sickn33_agentic-awesome-skills`, `VoltAgent_awesome-agent-skills`, `google_skills`, `HoangNguyen0403_agent-skills-standard`, `agentskills_agentskills`, `affaan-m_ECC`, `vercel-labs_skills`, `anthropics_skills`, `google-labs-code_design.md`, `VoltAgent_awesome-design-md` | catalogues | Index and entry documents only. A skill is pulled out when a step needs it, and the pull is recorded in `skills/INDEX.md`. |
+
+The runtime libraries (Tailwind, shadcn/ui, Radix, TanStack, React Hook Form, Vaul,
+Motion) remain unused and are recorded as such in `ARCHITECTURE.md`.

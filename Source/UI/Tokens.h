@@ -16,12 +16,12 @@ namespace colour
 // stylesheet, :root[data-theme="system"] / the dark block he sees.
 //   --bg #5F6F94  --bg2 #6A7AA0  --hi #7585AB  --sh #46547A  --inset #55648A
 //   --ink #F2F5FA --ink2 #C3CDE3 --accent #4FC8F0 --wave #DCE6FA --onacc #14213D
-inline const juce::Colour surfaceBase      { 0xff5f6f94 };   // --bg
+inline const juce::Colour surfaceBase      { 0xff47536e };   // the ground, a step under --bg
 inline const juce::Colour surfacePanel     { 0xff6a7aa0 };   // --bg2, a pill or a card
 inline const juce::Colour surfaceRaised    { 0xff7585ab };   // --hi, the active pill
-inline const juce::Colour surfaceWell      { 0xff46547a };   // --sh, a recessed well
-inline const juce::Colour surfaceInset     { 0xff55648a };   // --inset, inside a card
-inline const juce::Colour surfaceRecess    { 0xff4a5878 };   // one step under --sh
+inline const juce::Colour surfaceWell      { 0xff36415a };   // a well cut into a panel
+inline const juce::Colour surfaceInset     { 0xff48567a };   // the lane a row card sits on
+inline const juce::Colour surfaceRecess    { 0xff2b3446 };   // the deepest step
 inline const juce::Colour surfaceOverlay   { 0xe655648a };
 inline const juce::Colour surfaceControl   { 0xff5c6b8f };   // a lane's own fill
 
@@ -54,6 +54,9 @@ inline const juce::Colour stateOk          { 0xff4fc8f0 };
 inline const juce::Colour waveUnplayed     { 0xff5d6c92 };
 inline const juce::Colour wavePlayed       { 0xffdce6fa };   // --wave
 inline const juce::Colour waveBody         { 0xff4fc8f0 };   // the bar body, cyan
+inline const juce::Colour bandBass         { 0xfff2795b };   // coral, the low band
+inline const juce::Colour bandMid          { 0xff4fc8f0 };   // cyan, the mid band
+inline const juce::Colour bandHigh         { 0xff8b7bf0 };   // violet, the high band
 inline const juce::Colour wavePeakCoral    { 0xfff2795b };
 inline const juce::Colour wavePeakBlue     { 0xff5b8cf2 };
 inline const juce::Colour waveGrid         { 0x33ffffff };
@@ -141,13 +144,17 @@ inline void panel (juce::Graphics& g, juce::Rectangle<int> bounds, float radius,
 {
     const auto r = bounds.toFloat();
 
-    juce::DropShadow (colour::surfaceWell.withAlpha (0.45f), 16, { 0, 6 })
+    juce::DropShadow (colour::surfaceRecess.withAlpha (0.55f), 18, { 0, 7 })
         .drawForRectangle (g, bounds);
 
     g.setColour (fill);
     g.fillRoundedRectangle (r, radius);
-    g.setColour (colour::lineHighlight.withAlpha (0.55f));
+
+    // A raised slab: lit along the top edge, shadowed along the bottom one.
+    g.setColour (colour::lineHighlight.withAlpha (0.7f));
     g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
+    g.setColour (colour::surfaceRecess.withAlpha (0.45f));
+    g.drawRoundedRectangle (r.reduced (1.5f), radius - 1.0f, 1.0f);
 }
 
 /** The lane texture: 1 px vertical stripes over whatever the lane already holds. */
@@ -175,8 +182,13 @@ inline void well (juce::Graphics& g, juce::Rectangle<int> bounds, float radius)
 
     g.setColour (colour::surfaceWell);
     g.fillRoundedRectangle (r, radius);
-    g.setColour (colour::lineStrong);
+
+    // The inverse of a panel: shadowed along the top, lit along the bottom, so it
+    // reads as cut into the surface rather than laid on it.
+    g.setColour (colour::surfaceRecess.withAlpha (0.9f));
     g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
+    g.setColour (colour::lineHighlight.withAlpha (0.3f));
+    g.drawRoundedRectangle (r.reduced (1.5f), radius - 1.0f, 1.0f);
 }
 
 /** A plugin chip: a pill with a 3 px edge in the plugin's own colour. */

@@ -1005,6 +1005,45 @@ MainComponent::MainComponent()
     startTimerHz (30);
 }
 
+void MainComponent::showMenuForCapture()
+{
+    // The transition mode list: it is on the faceplate at every size, and its selected
+    // item is ticked, which is the thing the picture has to show.
+    modeBox.showPopup();
+}
+
+MainComponent::MenuShot MainComponent::captureOpenMenu()
+{
+    MenuShot shot;
+    shot.image = juce::Image (juce::Image::ARGB, juce::jmax (1, getWidth()), juce::jmax (1, getHeight()), true);
+
+    juce::Graphics g (shot.image);
+    const auto origin = getScreenPosition();
+
+    // Every window this process has on screen, drawn where it is: the faceplate and the
+    // open menu, in the order they are stacked.
+    auto& desktop = juce::Desktop::getInstance();
+
+    for (int i = 0; i < desktop.getNumComponents(); ++i)
+    {
+        auto* window = desktop.getComponent (i);
+
+        if (window == nullptr || ! window->isVisible() || window->getPeer() == nullptr)
+            continue;
+
+        const auto position = window->getScreenPosition() - origin;
+        const auto image = window->createComponentSnapshot (window->getLocalBounds(), true);
+
+        if (image.isValid())
+        {
+            g.drawImageAt (image, position.x, position.y);
+            ++shot.windows;
+        }
+    }
+
+    return shot;
+}
+
 juce::Colour MainComponent::transitionPluginColour() const
 {
     switch (currentTransitionMode)

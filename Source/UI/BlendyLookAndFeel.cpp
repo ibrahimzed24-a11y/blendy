@@ -244,7 +244,8 @@ void BlendyLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rectan
     if (isTicked)
     {
         // The tick: a small path in the accent at the left of the row.
-        const auto tick = textArea.removeFromLeft (16).toFloat();
+        const auto tick = textArea.removeFromLeft (20).toFloat();
+        textArea.removeFromLeft (4);
         juce::Path path;
         path.startNewSubPath (tick.getX() + 2.0f, tick.getCentreY());
         path.lineTo (tick.getCentreX() - 1.0f, tick.getBottom() - 4.0f);

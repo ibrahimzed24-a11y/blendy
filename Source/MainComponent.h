@@ -288,6 +288,12 @@ public:
         to hold. Settings calls these, so the engine follows whatever it shows. */
     void applyTransitionMode (int mode);
 
+    /** Opens a real dropdown for a capture, and draws every window the app owns at the
+        position it sits at, so the picture shows the app with the menu genuinely open. */
+    void showMenuForCapture();
+    struct MenuShot { juce::Image image; int windows = 0; };
+    MenuShot captureOpenMenu();
+
     /** The plugin chip's colour and title: colour means "which plugin" here and nowhere
         else on the screen. */
     juce::Colour transitionPluginColour() const;

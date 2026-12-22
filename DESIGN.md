@@ -477,8 +477,39 @@ The fourteen rules the screen is built to, in the order they show up in a photog
 9. Segmented toggles share their edges; the active one is `--hi` with accent text.
 10. Every value is monospaced: BPM, clock, tempo percent, key, durations, bar numbers.
 11. Track rows are cards on the striped list lane, the selected one a step lighter with a 3 px accent edge.
-12. The waveform is vertical bars: cyan body, coral tip, blue tail, with bar numbers in small white boxes on the floor of the lane.
+12. The waveform is vertical bars coloured by frequency band: coral for the low band at the core, cyan for the mids, violet for the highs at the tips, over a dim body of the whole envelope, with bar numbers in small white boxes on the floor of the lane. Played is solid, unplayed is 45% so the split is visible without a playhead covering it.
 13. Open dropdowns take the panel colours, the accent on the highlighted row, and a tick on the selected one.
 14. The header is the wordmark and its build string on the left and quiet pills on the right.
 
 What the language does not change: the layout. Two full-width waveforms stacked, the decks side by side under them, the mixer row, the library. No middle column, and nothing added to fill empty space.
+
+---
+
+## 22. Depth: the ladder, and the squint test
+
+There are four grounds and every surface belongs to exactly one of them. The values live in
+`Source/UI/Tokens.h` and nowhere else.
+
+| Step | Token | Value | What sits here |
+| --- | --- | --- | --- |
+| The ground | `surfaceBase` | `#47536E` | the window behind everything, and the stripe texture in empty space |
+| A panel | `surfacePanel` | `#6A7AA0` | a raised card: a deck, the mixer, the library |
+| A raised control | `surfaceRaised` | `#7585AB` | an active pill, a row card |
+| A well | `surfaceWell` | `#36415A` | a control cut into a panel: a lane, a knob well, a list |
+| The deepest | `surfaceRecess` | `#2B3446` | the shadow inside a well and under a panel |
+
+The rule that makes the ladder read: **a panel is lit along its top edge and shadowed
+along its bottom one; a well is the reverse.** `surfaces::panel` draws the light edge at
+`lineHighlight` 70% and a `surfaceRecess` line inside it; `surfaces::well` draws the
+`surfaceRecess` line on the outside and a 30% light line inside it. Nothing is flat.
+
+**The squint test.** Blur the window to the point where text is gone. What must remain is
+three bands of value: the ground (darkest), the panels (a clear step up), and the wells
+inside them (a clear step down), with the accent only where state lives. If a panel and
+its ground merge, or a well and its panel merge, the ladder is wrong, not the colour.
+
+**Why the ground moved down.** `--bg` at `#5F6F94` was too close to `--bg2` at `#6A7AA0`:
+one step of eight in each channel is invisible on a photograph of a screen. The ground is
+now `#47536E`, which keeps the periwinkle hue and buys three steps of separation. The
+panel and the raised step are still exactly Gate 31's `--bg2` and `--hi`; only the ground
+and the wells moved, so the palette is still his.

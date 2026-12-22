@@ -237,7 +237,7 @@ void WaveformView::paint (juce::Graphics& g)
     };
 
     static const Scheme schemes[3] = {
-        { juce::Colour (0xffdce6fa), juce::Colour (0xffc9d4e6), juce::Colour (0xff8a93a3) },
+        { tokens::colour::bandBass, tokens::colour::bandMid, tokens::colour::bandHigh },
         { juce::Colour (0xff3f7bff), juce::Colour (0xff41d6c3), juce::Colour (0xffd9f2ff) },
         { juce::Colour (0xffe8ebef), juce::Colour (0xffa9b1bb), juce::Colour (0xff6f7782) }
     };
@@ -297,34 +297,31 @@ void WaveformView::paint (juce::Graphics& g)
             {
                 g.setColour (played ? colour::wavePlayed.withAlpha (0.55f) : colour::waveUnplayed);
                 g.fillRect (juce::Rectangle<float> (x0, top, 1.0f, height));
-            }
-            else if ((x % 3) == 0)
-            {
-                const float alpha = played ? 1.0f : 0.55f;
-                const float cap = juce::jmin (height * 0.3f, 4.0f);
-
-                if (waveformStyle == 1)
-                {
-                    g.setColour (colour::waveBody.withAlpha (alpha));
-                    g.fillRect (juce::Rectangle<float> (x0, top, 2.0f, height));
-                }
-                else
-                {
-                    g.setColour (colour::wavePeakCoral.withAlpha (alpha));
-                    g.fillRect (juce::Rectangle<float> (x0, top, 2.0f, cap));
-                    g.setColour (colour::wavePeakBlue.withAlpha (alpha));
-                    g.fillRect (juce::Rectangle<float> (x0, bottom - cap, 2.0f, cap));
-                    g.setColour (colour::waveBody.withAlpha (alpha));
-                    g.fillRect (juce::Rectangle<float> (x0, top + cap, 2.0f,
-                                                        juce::jmax (1.0f, height - 2.0f * cap)));
-                }
+                continue;
             }
 
-            // The bands are drawn on top of the envelope, widest first, so the shape
-            // reads as a frequency stack: bass at the centre, highs at the edge.
-            if (bands != nullptr && waveformStyle == 2)
+            if ((x % 3) != 0)
+                continue;
+
+            const float barWidth = 2.0f;
+
+            if (bands == nullptr)
             {
-                const float alpha = played ? 1.0f : 0.35f;
+                g.setColour ((waveformStyle == 1 ? colour::waveBody : colour::wavePlayed)
+                                 .withAlpha (played ? 1.0f : 0.5f));
+                g.fillRect (juce::Rectangle<float> (x0, top, barWidth, height));
+                continue;
+            }
+
+            // The body: the whole envelope, dim, so a bar has mass between the bands.
+            g.setColour ((played ? colour::wavePlayed : colour::waveUnplayed)
+                             .withAlpha (played ? 0.32f : 0.22f));
+            g.fillRect (juce::Rectangle<float> (x0, top, barWidth, height));
+
+            // Colour by frequency band, widest first: the highs sit at the tips, the bass
+            // at the core, so a bass drop or a hat break is legible as colour, not shape.
+            {
+                const float alpha = played ? 1.0f : 0.45f;
 
                 for (const auto& band : *bands)
                 {
@@ -339,7 +336,7 @@ void WaveformView::paint (juce::Graphics& g)
                         continue;
 
                     g.setColour (band.colour.withAlpha (alpha));
-                    g.fillRect (juce::Rectangle<float> (x0, midY - h, 1.0f, h * 2.0f));
+                    g.fillRect (juce::Rectangle<float> (x0, midY - h, barWidth, h * 2.0f));
                 }
             }
         }

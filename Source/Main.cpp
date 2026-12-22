@@ -17,6 +17,7 @@ struct LaunchOptions
     juce::StringArray files;
     juce::File libraryFolder;
     juce::File captureFile;
+    bool menuCapture = false;
     juce::File keyCaptureFile;
     int captureWidth = 0;
     int captureHeight = 0;
@@ -59,6 +60,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         {
             options.keyCaptureFile = juce::File::getCurrentWorkingDirectory()
                                         .getChildFile (tokens[++i].unquoted());
+        }
+        else if (token == "--menucapture")
+        {
+            options.menuCapture = true;
         }
         else if (token == "--capture" && i + 1 < tokens.size())
         {
@@ -411,6 +416,7 @@ public:
             else
                 capture = std::make_unique<CaptureRunner> (*this, *captureComponent, options.captureFile,
                                                            options.captureTab);
+                capture->setMenuCapture (options.menuCapture);
         }
         else
         {
@@ -2402,60 +2408,61 @@ public:
                              image.getWidth(), image.getHeight());
             }
 
-            // A dropdown is a separate window, so a component snapshot cannot show it.
-            // The list is drawn here instead, by the app's own look and feel, at the size
-            // a real one opens at: same code, same colours, same tick.
+            // A dropdown opens in its own window, so a snapshot of the faceplate cannot
+            // show it. With --menucapture the app opens the real list, waits for it to be
+            // on screen, and then draws every window it owns, at the position each one
+            // sits at, into one picture: the app as it is on screen with the menu open,
+            // not a second rendering of what a menu would look like.
+            if (menuCapture && ! menuShotTaken)
             {
-                const int menuWidth = 240;
-                const int rowHeight = 28;
-                const int menuHeight = rowHeight * 4 + 8;
+                menuShotTaken = true;
 
-                juce::Image menuImage (juce::Image::ARGB, menuWidth, menuHeight, true);
-                juce::Graphics mg (menuImage);
-                auto& lnf = component.getLookAndFeel();
+                // A popup is a window of its own, and a popup only opens out of a component
+                // that is on screen. The faceplate therefore goes into a real window for this
+                // capture, the real dropdown opens out of it, and the picture is drawn from
+                // the windows themselves, at the position each one sits at.
+                menuWindow = std::make_unique<juce::DocumentWindow> ("Blendy",
+                                                                     tokens::colour::surfaceBase,
+                                                                     juce::DocumentWindow::allButtons);
+                menuWindow->setUsingNativeTitleBar (false);
+                menuWindow->setTitleBarButtonsRequired (0, false);
+                menuWindow->setTitleBarHeight (0);
+                menuWindow->setContentNonOwned (&component, false);
+                menuWindow->setBounds (0, 0, component.getWidth(), component.getHeight());
+                menuWindow->setVisible (true);
 
-                lnf.drawPopupMenuBackground (mg, menuWidth, menuHeight);
+                component.showMenuForCapture();
 
-                const juce::StringArray items { "FILTER WASH", "ECHO OUT", "TAPE DROP", "BASS SWAP" };
-
-                for (int row = 0; row < items.size(); ++row)
+                // Two frames for the popup window to be placed and painted.
+                juce::Timer::callAfterDelay (900, [this]
                 {
-                    const juce::Rectangle<int> area (4, 4 + row * rowHeight, menuWidth - 8, rowHeight);
-                    lnf.drawPopupMenuItem (mg, area, false, true, row == 1, row == 2, false,
-                                           items[row], {}, nullptr, nullptr);
-                }
+                    const auto shot = component.captureOpenMenu();
+                    const auto menuFile = file.getSiblingFile ("capture-menu-live.png");
+                    menuFile.deleteFile();
 
-                // Count the accent pixels so the tick is a measurement, not a claim.
-                int accentPixels = 0;
-                const juce::Colour accent (tokens::colour::accentSignal);
-
-                for (int y = 0; y < menuHeight; ++y)
-                    for (int x = 0; x < menuWidth; ++x)
+                    if (auto menuStream = std::unique_ptr<juce::FileOutputStream> (menuFile.createOutputStream()))
                     {
-                        const auto pixel = menuImage.getPixelAt (x, y);
-
-                        if (std::abs (pixel.getRed() - accent.getRed()) <= 12
-                            && std::abs (pixel.getGreen() - accent.getGreen()) <= 12
-                            && std::abs (pixel.getBlue() - accent.getBlue()) <= 12)
-                            ++accentPixels;
+                        juce::PNGImageFormat png;
+                        png.writeImageToStream (shot.image, *menuStream);
                     }
 
-                const auto menuFile = file.getSiblingFile ("capture-menu.png");
-                menuFile.deleteFile();
+                    std::printf ("{\"menuLive\": \"%s\", \"windows\": %d, \"width\": %d, \"height\": %d}\n",
+                                 menuFile.getFileName().toRawUTF8(), shot.windows,
+                                 shot.image.getWidth(), shot.image.getHeight());
+                    std::fflush (stdout);
 
-                if (auto menuStream = std::unique_ptr<juce::FileOutputStream> (menuFile.createOutputStream()))
-                {
-                    juce::PNGImageFormat png;
-                    png.writeImageToStream (menuImage, *menuStream);
-                }
+                    stopTimer();
+                    owner.quit();
+                });
 
-                std::printf ("{\"menuCapture\": \"%s\", \"accentPixels\": %d}\n",
-                             menuFile.getFileName().toRawUTF8(), accentPixels);
+                return;
             }
 
             stopTimer();
             owner.quit();
         }
+
+        void setMenuCapture (bool shouldCaptureMenu) { menuCapture = shouldCaptureMenu; }
 
         BlendyApplication& owner;
         juce::String tab;
@@ -2463,6 +2470,9 @@ public:
         juce::File file;
         int attempts = 0;
         bool staged = false;
+        bool menuCapture = false;
+        bool menuShotTaken = false;
+        std::unique_ptr<juce::DocumentWindow> menuWindow;
     };
 
     class MainWindow final : public juce::DocumentWindow

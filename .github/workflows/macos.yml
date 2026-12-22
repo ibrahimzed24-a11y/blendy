@@ -116,8 +116,13 @@ jobs:
           # The two sizes the reference is compared at: a laptop window and a phone.
           "$APP/Contents/MacOS/Blendy" --capture capture-1280x800.png --size 1280x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           "$APP/Contents/MacOS/Blendy" --capture capture-390x844.png --size 390x844 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
+          # The dropdown, genuinely open: the app puts the faceplate in a real window, opens
+          # the real list, and draws every window it owns into one picture. The runner's own
+          # screencapture is not used, because a headless runner has no screen to capture.
+          "$APP/Contents/MacOS/Blendy" --capture capture-menu-live.png --menucapture --size 1440x900 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav | tee capture-menu-live.out
+          grep -q '"windows": 2' capture-menu-live.out
           ls -la capture-*.png
-          sips -g pixelWidth -g pixelHeight capture-1440x900.png capture-1180x800.png
+          sips -g pixelWidth -g pixelHeight capture-1440x900.png capture-1180x800.png capture-menu-live.png
 
       - name: Upload the captures
         if: always()

@@ -45,6 +45,9 @@ jobs:
           # Three minutes of music, so the analyser has something to find structure in.
           # A twenty-four second loop has none, and bands drawn on it would be decoration.
           "$SELFTEST" --makelong 180 --out selftest-out | tail -3
+          # Two tracks of comparable length, so the capture looks like what a DJ sees
+          # rather than a three-minute track next to a twenty-four second loop.
+          cp selftest-out/long.wav selftest-out/long-b.wav
           ls -la selftest-out
 
       - name: Captures at both design sizes
@@ -53,7 +56,7 @@ jobs:
           BIN=$(find build -type f -name Blendy -perm -u+x | head -1)
           echo "BIN=$BIN"
           test -x "$BIN"
-          xvfb-run -a "$BIN" --capture capture-1440x900.png --size 1440x900 --library selftest-out selftest-out/long.wav selftest-out/synthetic-b.wav
+          xvfb-run -a "$BIN" --capture capture-1440x900.png --size 1440x900 --library selftest-out selftest-out/long.wav selftest-out/long-b.wav
           xvfb-run -a "$BIN" --capture capture-1180x800.png --size 1180x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           # The dropdown, genuinely open: the faceplate goes into a real window, the real
           # transition list opens out of it, and every window the app owns is drawn into

@@ -438,3 +438,66 @@ Out of scope for M3, and not claimed: renaming a crate from anywhere but its chi
 dragging a row into a crate; crate order and colour; smart crates (filters saved
 as a crate); multi-folder watching; analysis on a background thread per folder;
 and any change to the queue, the rack, the effects, MIDI or the recorder.
+
+---
+
+## M4. The design round (22 December 2026)
+
+Everything below was done against `DESIGN.md` and the fourteen-point component
+contract in section 21, from the reference photographs and Ibrahim's own brief. This
+section exists because stages 2 to 6 were being carried in `DESIGN.md` and in commit
+messages instead of here, which breaks stage 2. The plan lives on disk from now on.
+
+### M4.1 Periwinkle, the component language, the layout (done, shipped)
+
+- The palette is Gate 31's own: `--bg`, `--bg2`, `--hi`, `--sh`, `--inset`, `--ink`,
+  `--ink2`, `--accent`, `--wave`. The near-black block in the same stylesheet is a
+  different theme and is not used.
+- Two full-width waveforms stacked, the decks side by side under them, the mixer row,
+  the library under that. The middle column is gone; every function it held is in
+  SETTINGS or on the mixer row.
+- Pills, panels, striped lanes, family-letter captions, plugin chips with a 3 px edge,
+  knob wells with an accent tick, segmented toggles, monospaced values, row cards.
+- **Done looks like:** a 1440x900 and a 1180x800 capture with two tracks loaded, no
+  caption colliding with a control, nothing clipped, and the fourteen points each
+  either visible or named as not built.
+
+### M4.2 Depth ladder and the waveform's colour (done, commit `1648802`)
+
+- Four grounds: `surfaceBase #47536E`, `surfacePanel #6A7AA0`, `surfaceWell #36415A`,
+  `surfaceRecess #2B3446`. A panel is lit on its top edge and shadowed on its bottom
+  edge; a well is the reverse. The waveform lane is a well, not a panel.
+- The waveform's bars are coloured by frequency band: coral low at the core, cyan mid,
+  violet high at the tips, over a dim body of the whole envelope. Played is solid,
+  unplayed is 45%.
+- **Done looks like:** the squint test passes (ground, panels and wells separate into
+  three values), and a bass-heavy and a hat-heavy stretch of the same track read as
+  different colours, not just different heights.
+
+### M4.3 A jog wheel that is a jog wheel (next)
+
+- There is a `JogWheel` component and the deck lays it out at 48 px, which reads as a
+  knob. Scratching is v1 MVP, so it becomes a platter: 110-150 px, a ring, a centre
+  cap, the position mark, and the deck card grows to hold it.
+- **Done looks like:** the platter visible in a 1440x900 capture at a size a hand
+  would use, and `--jogproof` still passing its scratch and bend measurements.
+
+### M4.4 Type scale and contrast (after M4.3)
+
+- One scale with real steps (30 / 20 / 14 / 11) applied everywhere, no value smaller
+  than 11 px, and the contrast of every label measured against the surface it sits on.
+- **Done looks like:** no label under 11 px, and every secondary label at 4.5:1 or
+  better against its own ground.
+
+### M4.5 Library rows as records (after M4.4)
+
+- Each row carries artwork, a mini waveform, the key chip and real columns, instead of
+  a title and a folder name.
+- **Done looks like:** a row that can be read as a record at 1440x900 without opening
+  anything, with the columns aligned across rows.
+
+### Open defect carried through M4
+
+- **Windows startup crash.** An intermittent access violation about half a second
+  after `BLENDY FILES LOADING`, on some commits and not others. Shipping blocker. It
+  is worked after M4.5, with the dumps and `trail-windows.log` from the failing runs.

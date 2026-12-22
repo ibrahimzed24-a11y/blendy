@@ -5234,7 +5234,7 @@ void MainComponent::paint (juce::Graphics& g)
     const auto mixer = mixerBounds;
 
     if (! mixer.isEmpty())
-        tokens::surfaces::shadowedPanel (g, mixer, metrics::radiusPanel);
+        tokens::surfaces::panel (g, mixer, metrics::radiusPanel);
 
     // Status bar hairline.
     g.setColour (colour::lineHairline);

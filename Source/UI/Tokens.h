@@ -13,41 +13,48 @@ namespace blendy::tokens
 namespace colour
 {
 // The dark theme of Gate 31, taken from its own stylesheet
-// (Gate-31-Up/src/app/globals.css, :root[data-theme="dark"]), so the two products
-// look like one family and a change is made in one place. Gate 31's dark values:
-//   --bg #5F6F94  --bg2 #6A7AA0  --hi #7585AB  --sh #46547A  --inset #55648A
-//   --ink #F2F5FA --ink2 #C3CDE3 --accent #4FC8F0 --onacc #14213D --dctl #232B3E
-//   --wave #DCE6FA
-inline const juce::Colour surfaceBase      { 0xff5f6f94 };   // --bg
-inline const juce::Colour surfacePanel     { 0xff6a7aa0 };   // --bg2
-inline const juce::Colour surfaceRaised    { 0xff7585ab };   // --hi
-inline const juce::Colour surfaceWell      { 0xff46547a };   // --sh, the inset wells
-inline const juce::Colour surfaceOverlay   { 0xe655648a };   // --inset, for overlays
-inline const juce::Colour surfaceControl   { 0xff232b3e };   // --dctl, dark controls
+// (gate-31-up.vercel.app/_next/static/css/6e329bc8d5e2b340.css, the
+// :root[data-theme="dark"] block that wins). Its values:
+//   --bg #0E1013  --panel #16191E  --raise #1F242B  --recess #0B0E12
+//   --well #12161B --inset #101317  --hi #1F242B  --sh #070809
+//   --ink #F2F5FA --ink2 #8A93A3  --accent #4FC8F0  --onacc #0B1016
+//   --wave #DCE6FA  --line rgba(255,255,255,.07)  --line2 rgba(255,255,255,.14)
+//   --warn #E8A13A  --bad #E2557B  --ok #35C08A  --r 10px  --shadow none
+// The theme has no drop shadows: depth is a surface step and a hairline border.
+inline const juce::Colour surfaceBase      { 0xff0e1013 };   // --bg
+inline const juce::Colour surfacePanel     { 0xff16191e };   // --panel / --bg2
+inline const juce::Colour surfaceRaised    { 0xff1f242b };   // --raise / --hi
+inline const juce::Colour surfaceWell      { 0xff12161b };   // --well
+inline const juce::Colour surfaceRecess    { 0xff0b0e12 };   // --recess
+inline const juce::Colour surfaceInset     { 0xff101317 };   // --inset
+inline const juce::Colour surfaceOverlay   { 0xf20b0e12 };   // the drop veil
+inline const juce::Colour surfaceControl   { 0xff1f242b };   // a control's own face
 
-inline const juce::Colour lineHairline     { 0xff46547a };   // --sh
-inline const juce::Colour lineStrong       { 0xff3a4767 };
-inline const juce::Colour lineHighlight    { 0xff7585ab };   // --hi, the lit edge
+inline const juce::Colour lineHairline     { 0x12ffffff };   // --line, white at 7%
+inline const juce::Colour lineStrong       { 0x24ffffff };   // --line2, white at 14%
+inline const juce::Colour lineHighlight    { 0xff1f242b };   // --hi
 
 inline const juce::Colour textPrimary      { 0xfff2f5fa };   // --ink
-inline const juce::Colour textSecondary    { 0xffc3cde3 };   // --ink2
-inline const juce::Colour textTertiary     { 0xffa3b2cc };   // --ink2, one step down
-inline const juce::Colour textInverse      { 0xff14213d };   // --onacc
+inline const juce::Colour textSecondary    { 0xff8a93a3 };   // --ink2
+inline const juce::Colour textTertiary     { 0xff5f6874 };   // one step under --ink2
+inline const juce::Colour textInverse      { 0xff0b1016 };   // --onacc
 
 // The accent is spent on active state only: PLAY, SYNC, the live pad, the playhead.
 inline const juce::Colour accentSignal     { 0xff4fc8f0 };   // --accent
-inline const juce::Colour accentDim        { 0xff2b8fae };   // --accent, sunk into the ground
+inline const juce::Colour accentDim        { 0xff2b7e97 };   // --accent, sunk into the ground
 
-// The library's selected row, from Gate 31's own highlight.
-inline const juce::Colour accentSelection  { 0xffffc400 };
+// The library's selected row is the accent filled and printed in the inverse ink,
+// which is how Gate 31 marks the active control.
+inline const juce::Colour accentSelection  { 0xff4fc8f0 };
 
-inline const juce::Colour stateWarn        { 0xffffd479 };   // Gate 31's CHECK amber
-inline const juce::Colour stateError       { 0xffffb4b4 };   // Gate 31's NOT SURE red
+inline const juce::Colour stateWarn        { 0xffe8a13a };   // --warn
+inline const juce::Colour stateError       { 0xffe2557b };   // --bad
+inline const juce::Colour stateOk          { 0xff35c08a };   // --ok
 
-inline const juce::Colour waveUnplayed     { 0xff55648a };   // --inset
+inline const juce::Colour waveUnplayed     { 0xff2c3440 };   // peaks not yet played, on --well
 inline const juce::Colour wavePlayed       { 0xffdce6fa };   // --wave
-inline const juce::Colour waveGrid         { 0x33f2f5fa };
-inline const juce::Colour waveGridDownbeat { 0x66f2f5fa };
+inline const juce::Colour waveGrid         { 0x1affffff };
+inline const juce::Colour waveGridDownbeat { 0x33ffffff };
 inline const juce::Colour focusRing        { accentSignal };
 }
 
@@ -96,13 +103,14 @@ inline constexpr int space4 = 16;
 inline constexpr int space5 = 24;
 inline constexpr int space6 = 32;
 
-// Gate 31's radii: 22 for a panel, 16 for a big control, 14 for a well, 12 for a
-// button. Curves are the interface's shape language, not a decoration on it.
-inline constexpr float radiusTiny = 8.0f;
-inline constexpr float radiusSmall = 12.0f;
-inline constexpr float radiusMedium = 16.0f;
-inline constexpr float radiusPanel = 22.0f;
-inline constexpr float radiusWell = 14.0f;
+// Gate 31's radii: --r is 10 for a panel, 8 for a button, 16 for a pad. Curves are the
+// interface's shape language, not a decoration on it.
+inline constexpr float radiusTiny = 6.0f;
+inline constexpr float radiusSmall = 8.0f;
+inline constexpr float radiusMedium = 10.0f;
+inline constexpr float radiusPanel = 10.0f;
+inline constexpr float radiusWell = 8.0f;
+inline constexpr float radiusPad = 16.0f;
 inline constexpr float radiusPill = 999.0f;
 }
 
@@ -120,32 +128,30 @@ inline juce::Font numericLg() { return juce::Font (juce::FontOptions (juce::Font
 inline juce::Font numericSm() { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::plain)); }
 }
 
-// Gate 31 builds its depth out of two shadows, a dark one down-right and a light one
-// up-left, over a filled surface. Same recipe here so panels read as raised objects.
+// Gate 31's dark theme has no shadows at all: a surface is told apart by the step it
+// sits on and by a hairline border. Anything drawn with a shadow reads as a second
+// outline, which is exactly what a doubled control looks like.
 namespace surfaces
 {
-inline void shadowedPanel (juce::Graphics& g, juce::Rectangle<int> bounds, float radius,
-                           juce::Colour fill = colour::surfacePanel)
+inline void panel (juce::Graphics& g, juce::Rectangle<int> bounds, float radius,
+                   juce::Colour fill = colour::surfacePanel)
 {
     const auto r = bounds.toFloat();
 
-    juce::DropShadow (colour::surfaceBase.withAlpha (0.55f), 18, { 8, 8 })
-        .drawForRectangle (g, bounds);
-    juce::DropShadow (colour::surfaceRaised.withAlpha (0.28f), 14, { -6, -6 })
-        .drawForRectangle (g, bounds);
-
     g.setColour (fill);
     g.fillRoundedRectangle (r, radius);
-    g.setColour (colour::lineHighlight.withAlpha (0.45f));
+    g.setColour (colour::lineHairline);
     g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
 }
 
-inline void insetWell (juce::Graphics& g, juce::Rectangle<int> bounds, float radius)
+inline void well (juce::Graphics& g, juce::Rectangle<int> bounds, float radius)
 {
+    const auto r = bounds.toFloat();
+
     g.setColour (colour::surfaceWell);
-    g.fillRoundedRectangle (bounds.toFloat(), radius);
-    g.setColour (colour::surfaceControl.withAlpha (0.45f));
-    g.drawRoundedRectangle (bounds.toFloat().reduced (0.5f), radius, 1.0f);
+    g.fillRoundedRectangle (r, radius);
+    g.setColour (colour::lineStrong);
+    g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
 }
 } // namespace surfaces
 
@@ -161,12 +167,16 @@ inline constexpr int slowMs = 320;
     colour on the waveform and another on the pad. */
 namespace section
 {
-inline const juce::Colour intro  { 0xff2f6f9f };
-inline const juce::Colour build  { 0xffb06a2c };
-inline const juce::Colour groove { 0xff2f8f7a };
-inline const juce::Colour drop   { 0xff8a4fb0 };
-inline const juce::Colour bridge { 0xff4a5568 };
-inline const juce::Colour outro  { 0xff3f5f7f };
+// Derived from the dark palette rather than introduced: the accent's cyan for the
+// groove, the warning amber for the build, the good green for the drop, and two steps of
+// the same blue for the ends. They sit on the near-black well, so they carry enough
+// light to be read as colour and not as shadow.
+inline const juce::Colour intro  { 0xff3e8fd0 };
+inline const juce::Colour build  { 0xffd08a3c };
+inline const juce::Colour groove { 0xff35c08a };
+inline const juce::Colour drop   { 0xffa468d8 };
+inline const juce::Colour bridge { 0xff5a6a82 };
+inline const juce::Colour outro  { 0xff4e7aa8 };
 }
 
 inline juce::Colour sectionColour (const juce::String& name)

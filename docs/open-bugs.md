@@ -2,7 +2,29 @@
 
 One list, in one place, so nothing is fixed twice and nothing is missed. Every
 entry says what is measured, what the measurement says, and what is still a
-guess. Updated 20 Dec 07:27.
+guess. Updated 22 Dec 04:37.
+
+## 0. The Windows app crashes at startup, some of the time - OPEN
+
+The Windows job's first step launches the app headless to photograph the cue
+marks. On some runs it dies right after `BLENDY COMPONENT BUILT`, with exit code
+-1073741819 (access violation), before it writes any proof output. It is not
+consistent: 622024f, 4522f76 and 3015ee5 passed that step; 51f8f65, ba621ce,
+b724af1 and 3ec30b7 died there.
+
+Two things were fixed while chasing it, both real:
+
+- The cue-mark proof snapshotted a component that might have no size yet; it now
+  lays the window out first and refuses to measure an empty strip.
+- A lost audio device was reopened from the device-change callback, which fired
+  another change, which reopened again: on a runner with no sound card the app
+  hammered the driver in a spin. It now retries from the 30 Hz timer, two seconds
+  apart, doubling to ten, and clears the count on a successful open.
+
+Still open: the crash itself. The launch log now names the step it died after
+(`BLENDY SIZED`, `BLENDY LIBRARY IMPORTED`, `BLENDY FILES LOADING`), and the
+Windows artifact carries a dump. Not claimed as fixed until a run that used to
+die passes and a run after that passes too.
 
 ## 1. The app closed while he was playing (the crash) - FIXED AND MEASURED
 

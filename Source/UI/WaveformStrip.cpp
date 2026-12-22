@@ -100,7 +100,7 @@ void WaveformStrip::paint (juce::Graphics& g)
     const auto bounds = getLocalBounds().toFloat();
 
     if (getWidth() > 4 && getHeight() > 4)
-        tokens::surfaces::shadowedPanel (g, getLocalBounds(), metrics::radiusPanel);
+        tokens::surfaces::panel (g, getLocalBounds(), metrics::radiusPanel);
 
     g.setColour (colour::textTertiary);
     g.setFont (type::label());

@@ -290,14 +290,7 @@ void FxView::paintGroup (juce::Graphics& g, juce::Rectangle<int> area, const juc
 
 void FxView::paint (juce::Graphics& g)
 {
-    auto bounds = getLocalBounds();
-
-    g.setColour (colour::surfacePanel);
-    g.fillRoundedRectangle (bounds.toFloat(), metrics::radiusMedium);
-    g.setColour (colour::lineHighlight);
-    g.fillRect (bounds.toFloat().withHeight (2.0f));
-    g.setColour (colour::lineHairline);
-    g.drawRoundedRectangle (bounds.toFloat().reduced (0.5f), metrics::radiusMedium, 1.0f);
+    tokens::surfaces::panel (g, getLocalBounds(), metrics::radiusMedium);
 
     auto body = getLocalBounds().reduced (metrics::space3);
     const int echoWidth = groupWidth (3, 1) + tapBlockWidth;

@@ -68,6 +68,19 @@ void PreviewWell::paint (juce::Graphics& g)
 
     auto inner = bounds.reduced (metrics::space2);
 
+    // Given one line's height, the well says one line: the caption and the artist used
+    // to be drawn past its own bottom edge and landed on the search field below.
+    const bool oneLine = bounds.getHeight() < 44;
+
+    if (oneLine)
+    {
+        g.setColour (title.isEmpty() ? colour::textTertiary : colour::textPrimary);
+        g.setFont (type::body());
+        g.drawText (title.isEmpty() ? juce::String ("NOTHING PICKED") : title, inner,
+                    juce::Justification::centredLeft, true);
+        return;
+    }
+
     g.setColour (colour::textTertiary);
     g.setFont (type::label());
     g.drawText ("SELECTED", inner.removeFromTop (12), juce::Justification::centredLeft, false);

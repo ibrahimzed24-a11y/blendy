@@ -86,8 +86,6 @@ void BlendyLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w
                              .withCentre ({ area.getCentreX(), sliderPos });
         g.setColour (colour::surfaceRaised);
         g.fillRect (cap);
-        g.setColour (colour::lineHighlight);
-        g.fillRect (cap.withHeight (1.0f));
         g.setColour (colour::lineStrong);
         g.drawRect (cap, 1.0f);
     }
@@ -108,8 +106,6 @@ void BlendyLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w
                              .withCentre ({ sliderPos, area.getCentreY() });
         g.setColour (colour::surfaceRaised);
         g.fillRect (cap);
-        g.setColour (colour::lineHighlight);
-        g.fillRect (cap.withHeight (1.0f));
         g.setColour (colour::lineStrong);
         g.drawRect (cap, 1.0f);
 
@@ -143,8 +139,8 @@ void BlendyLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
 
     if (! button.getToggleState())
     {
-        g.setColour (colour::lineHighlight);
-        g.fillRect (bounds.withHeight (1.0f));
+        // One border, and no straight highlight across the top: on a rounded button that
+        // line sticks out past the curve and reads as a second, ghosted control.
         g.setColour (colour::lineStrong);
         g.drawRoundedRectangle (bounds.reduced (0.5f), radius, 1.0f);
     }

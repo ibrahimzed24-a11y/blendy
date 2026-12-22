@@ -1,6 +1,12 @@
 #include "MainComponent.h"
 #include <initializer_list>
 
+// Set from the CMake project version, so the header cannot claim a build the binary is
+// not. The fallback is for any target compiled without the definition.
+#ifndef BLENDY_BUILD_STRING
+ #define BLENDY_BUILD_STRING "dev"
+#endif
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -575,6 +581,13 @@ MainComponent::MainComponent()
     addAndMakeVisible (deckA->waveform());
     addAndMakeVisible (deckB->waveform());
 
+    buildLabel.setText (juce::String ("build ") + BLENDY_BUILD_STRING,
+                        juce::dontSendNotification);
+    buildLabel.setFont (type::numericSm());
+    buildLabel.setColour (juce::Label::textColourId, colour::textTertiary);
+    buildLabel.setJustificationType (juce::Justification::centredLeft);
+    addAndMakeVisible (buildLabel);
+
     wordmark.setText ("BLENDY", juce::dontSendNotification);
     wordmark.setFont (type::display());
     wordmark.setColour (juce::Label::textColourId, colour::textPrimary);
@@ -623,7 +636,7 @@ MainComponent::MainComponent()
         button->setClickingTogglesState (true);
         button->setRadioGroupId (7001);
         button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-        button->setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+        button->setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
         addAndMakeVisible (*button);
     }
 
@@ -678,7 +691,7 @@ MainComponent::MainComponent()
     splitButton.setClickingTogglesState (true);
     splitButton.setToggleState (true, juce::dontSendNotification);
     splitButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-    splitButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+    splitButton.setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
     splitButton.onClick = [this]
     {
         engine.setSplitOutput (splitButton.getToggleState());
@@ -759,7 +772,8 @@ MainComponent::MainComponent()
 
     recordButton.setClickingTogglesState (true);
     recordButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-    recordButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+    recordButton.setColour (juce::TextButton::buttonOnColourId, colour::accentSignal);
+    recordButton.getProperties().set ("loud", true);
     recordButton.onClick = [this]
     {
         if (recordButton.getToggleState())
@@ -922,7 +936,7 @@ MainComponent::MainComponent()
         tab->setClickingTogglesState (true);
         tab->setRadioGroupId (9300);
         tab->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-        tab->setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+        tab->setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
         addAndMakeVisible (*tab);
     }
 
@@ -5043,7 +5057,7 @@ void MainComponent::updateTransitionUi()
 
     const bool armed = state != MixEngine::TransitionState::idle;
     transitionButton.setColour (juce::TextButton::buttonColourId,
-                                armed ? colour::accentDim : colour::surfaceRaised);
+                                colour::surfaceRaised);
 
     // The strip along the bottom is read as often as the panel, and it was still
     // saying the transition was armed while it was running and while it rang out.
@@ -5258,35 +5272,30 @@ void MainComponent::resized()
     auto bounds = juce::Rectangle<int> (0, 0, layoutWidth, layoutHeight);
 
     auto top = bounds.removeFromTop (metrics::topBar).reduced (metrics::space4, 0);
-    const auto topFull = top;
 
-    // The brand sits in the middle of the bar, with the utility buttons to its left
-    // and the master tempo to its right, the way the reference lays it out.
-    recordButton.setBounds (top.removeFromLeft (88).withSizeKeepingCentre (88, 22));
-    top.removeFromLeft (metrics::space2);
-    revealButton.setBounds (top.removeFromLeft (72).withSizeKeepingCentre (72, 22));
-    top.removeFromLeft (metrics::space2);
-    midiLearnButton.setBounds (top.removeFromLeft (108).withSizeKeepingCentre (108, 22));
-    top.removeFromLeft (metrics::space2);
-    midiTargetBox.setBounds (top.removeFromLeft (juce::jmin (196, top.getWidth())).withSizeKeepingCentre (
-                                 juce::jmin (196, top.getWidth()), 22));
-    top.removeFromLeft (metrics::space2);
-    displayButton.setBounds (top.removeFromLeft (juce::jmin (92, top.getWidth())).withSizeKeepingCentre (
-                                 juce::jmin (92, top.getWidth()), 22));
+    // The header is a product name and its build on the left, quiet outlined controls
+    // on the right, and the tempo last. Five equal-weight pills across the bar read as
+    // a toolbar; this reads as a product.
+    wordmark.setBounds (top.removeFromLeft (132).withSizeKeepingCentre (132, 30));
+    buildLabel.setBounds (top.removeFromLeft (128).withSizeKeepingCentre (128, 14));
+
     masterBpmLabel.setBounds (top.removeFromRight (120).withSizeKeepingCentre (120, 28));
+    top.removeFromRight (metrics::space4);
 
-    // The brand is centred on the bar, but never under the utility buttons: at the
-    // narrow design size the left block reaches past the middle and the wordmark was
-    // drawn through the DISPLAY button.
-    {
-        auto word = topFull.withSizeKeepingCentre (160, 32);
-        const int leftLimit = displayButton.getRight() + metrics::space3;
-
-        if (word.getX() < leftLimit)
-            word.setX (leftLimit);
-
-        wordmark.setBounds (word);
-    }
+    displayButton.setBounds (top.removeFromRight (juce::jmin (92, top.getWidth()))
+                                 .withSizeKeepingCentre (juce::jmin (92, top.getWidth()), 22));
+    top.removeFromRight (metrics::space2);
+    midiTargetBox.setBounds (top.removeFromRight (juce::jmin (196, top.getWidth()))
+                                 .withSizeKeepingCentre (juce::jmin (196, top.getWidth()), 22));
+    top.removeFromRight (metrics::space2);
+    midiLearnButton.setBounds (top.removeFromRight (juce::jmin (108, top.getWidth()))
+                                   .withSizeKeepingCentre (juce::jmin (108, top.getWidth()), 22));
+    top.removeFromRight (metrics::space2);
+    revealButton.setBounds (top.removeFromRight (juce::jmin (72, top.getWidth()))
+                                .withSizeKeepingCentre (juce::jmin (72, top.getWidth()), 22));
+    top.removeFromRight (metrics::space2);
+    recordButton.setBounds (top.removeFromRight (juce::jmin (88, top.getWidth()))
+                                .withSizeKeepingCentre (juce::jmin (88, top.getWidth()), 22));
 
     if (displayPanel != nullptr)
     {

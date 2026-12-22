@@ -43,9 +43,6 @@ inline const juce::Colour textInverse      { 0xff0b1016 };   // --onacc
 inline const juce::Colour accentSignal     { 0xff4fc8f0 };   // --accent
 inline const juce::Colour accentDim        { 0xff2b7e97 };   // --accent, sunk into the ground
 
-// The library's selected row is the accent filled and printed in the inverse ink,
-// which is how Gate 31 marks the active control.
-inline const juce::Colour accentSelection  { 0xff4fc8f0 };
 
 inline const juce::Colour stateWarn        { 0xffe8a13a };   // --warn
 inline const juce::Colour stateError       { 0xffe2557b };   // --bad
@@ -125,7 +122,7 @@ inline juce::Font title()     { return juce::Font (juce::FontOptions (20.0f, juc
 inline juce::Font body()      { return juce::Font (juce::FontOptions (14.0f, juce::Font::plain)); }
 inline juce::Font label()     { return juce::Font (juce::FontOptions (11.0f, juce::Font::bold)); }
 inline juce::Font numericLg() { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 30.0f, juce::Font::plain)); }
-inline juce::Font numericSm() { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::plain)); }
+inline juce::Font numericSm() { return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 14.0f, juce::Font::plain)); }
 }
 
 // Gate 31's dark theme has no shadows at all: a surface is told apart by the step it

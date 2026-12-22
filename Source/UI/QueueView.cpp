@@ -163,7 +163,7 @@ QueueView::QueueView (AutoMixQueue& queueToUse) : queue (queueToUse)
 
     startButton.setClickingTogglesState (true);
     startButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-    startButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+    startButton.setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
     startButton.onClick = [this]
     {
         const bool shouldRun = startButton.getToggleState();
@@ -286,7 +286,7 @@ void QueueView::updateControls()
     startButton.setEnabled (count > 1);
 
     const bool marked = index >= 0 && index < count && queue.planFor (index).usesCueMarker;
-    mixOutButton.setColour (juce::TextButton::buttonColourId, marked ? colour::accentDim : colour::surfaceRaised);
+    mixOutButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
 }
 
 void QueueView::refresh()

@@ -130,7 +130,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
 
     pflButton.setClickingTogglesState (true);
     pflButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-    pflButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+    pflButton.setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
     pflButton.onClick = [this]
     {
         if (onPflToggled != nullptr)
@@ -147,10 +147,12 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     // After the loop, not before it: that loop sets every transport button back to
     // the same raised grey, which is why the first attempt at this fill did nothing.
     // PLAY is the primary action on the deck, so it is filled and its label is dark.
-    playButton.setColour (juce::TextButton::buttonColourId, colour::accentSignal);
+    // A dark chip with a cyan glyph at rest, filled cyan only while the deck is playing.
+    playButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     playButton.setColour (juce::TextButton::buttonOnColourId, colour::accentSignal);
-    playButton.setColour (juce::TextButton::textColourOffId, colour::textInverse);
+    playButton.setColour (juce::TextButton::textColourOffId, colour::accentSignal);
     playButton.setColour (juce::TextButton::textColourOnId, colour::textInverse);
+    playButton.getProperties().set ("loud", true);
 
     // SYNC is the other transport control the reference fills when it is on.
     syncButton.setColour (juce::TextButton::buttonOnColourId, colour::accentSignal);
@@ -171,7 +173,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         button->setClickingTogglesState (true);
         button->setRadioGroupId (8100 + index);
         button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-        button->setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+        button->setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
         button->onClick = [this, thisBeats]
         {
             currentLoopBeats = thisBeats;
@@ -241,7 +243,8 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         button.setButtonText (juce::String (pad + 1));
         // The cue pads read as one bank, in their own colour, not as eight more
         // grey buttons among the rest.
-        button.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff1b3a44));
+        button.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+        button.setColour (juce::TextButton::textColourOffId, colour::textTertiary);
         button.onClick = [this, pad]
         {
             if (onCuePressed != nullptr)
@@ -294,8 +297,10 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         auto& button = loopPads[static_cast<size_t> (i)];
         button.setButtonText (loopNames[i]);
         button.setClickingTogglesState (true);
-        button.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff2a2440));
-        button.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+        button.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+        button.setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
+        button.setColour (juce::TextButton::textColourOffId, colour::textTertiary);
+        button.setColour (juce::TextButton::textColourOnId, colour::textPrimary);
         button.onClick = [this, i]
         {
             if (onLoopSet != nullptr)
@@ -722,13 +727,15 @@ void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& c
         // read as one bank; a set pad is brighter rather than a different grey. A pad
         // that marks a section is tinted that section's colour and says its name, so
         // the pad and the band on the waveform are the same thing in two places.
-        const auto tint = isSet && section.isNotEmpty()
-                              ? sectionColour (section).withAlpha (0.85f)
-                              : (isSet ? juce::Colour (0xff2f6f7f) : juce::Colour (0xff1b3a44));
+        // A pad is a dark chip with light text whether or not it is set; a set pad says
+        // so with a 2 px accent underline and a brighter number. The section tints and
+        // the violet bank are gone: colour is spent on almost nothing.
+        juce::ignoreUnused (section);
 
-        button.setColour (juce::TextButton::buttonColourId, tint);
+        button.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
         button.setColour (juce::TextButton::textColourOffId,
-                          isSet ? colour::accentSignal : colour::textTertiary);
+                          isSet ? colour::textPrimary : colour::textTertiary);
+        button.setToggleState (isSet, juce::dontSendNotification);
         button.setButtonText (isSet && section.isNotEmpty()
                                   ? juce::String (pad + 1) + " " + section.toUpperCase()
                                   : juce::String (pad + 1));
@@ -1085,7 +1092,7 @@ void DeckView::paint (juce::Graphics& g)
 
 void DeckView::resized()
 {
-    auto bounds = getLocalBounds().reduced (metrics::space3);
+    auto bounds = getLocalBounds().reduced (metrics::space4, metrics::space3);
 
     // The waveform has its own strip above this card, so the card is only controls: the
     // transport and the loop above the pads, the pads in the middle, the EQ across the

@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.22)
-project(Blendy VERSION 0.1.2 LANGUAGES C CXX)
+project(Blendy VERSION 0.1.3 LANGUAGES C CXX)
+
+# The build string the header shows, kept in step with the project version.
+add_compile_definitions(BLENDY_BUILD_STRING="${PROJECT_VERSION}")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

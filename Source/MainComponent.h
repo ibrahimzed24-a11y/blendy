@@ -470,6 +470,7 @@ private:
     juce::Label masterLabel { {}, "MASTER" };
 
     juce::Label wordmark;
+    juce::Label buildLabel;
     juce::Label masterBpmLabel;
     juce::Label transitionStateLabel;
     juce::Label transitionValueLabel;

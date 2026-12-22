@@ -54,7 +54,7 @@ void styleChip (juce::Button& chip, const juce::String& id)
 {
     chip.setComponentID (id);
     chip.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-    chip.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+    chip.setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
     chip.setColour (juce::TextButton::textColourOffId, colour::textSecondary);
     chip.setColour (juce::TextButton::textColourOnId, colour::textPrimary);
 }
@@ -79,7 +79,7 @@ public:
         }
 
         crateButton.setComponentID ("row-crate-" + juce::String (entryIndex));
-        crateButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+        crateButton.setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
         crateButton.setColour (juce::TextButton::textColourOnId, colour::textPrimary);
 
         loadA.onClick = [this] { owner.handleRowClicked (entryIndex, 0); };
@@ -113,21 +113,26 @@ public:
     {
         auto bounds = getLocalBounds();
 
-        // The reference lights the whole row amber and prints it in black: it is the
-        // one place the interface is allowed to be loud.
+        // A selected row is a raised chip with a hairline border and light text; the
+        // accent appears only as a 2 px edge at its left. A solid block of colour was
+        // three per cent of the screen on its own.
         if (selected)
-        {
-            g.setColour (colour::accentSelection);
-            g.fillRect (bounds);
-        }
-        else if (hover)
         {
             g.setColour (colour::surfaceRaised);
             g.fillRect (bounds);
+            g.setColour (colour::lineStrong);
+            g.drawRect (bounds, 1);
+            g.setColour (colour::accentSignal);
+            g.fillRect (bounds.withWidth (2));
+        }
+        else if (hover)
+        {
+            g.setColour (colour::surfaceRaised.withAlpha (0.55f));
+            g.fillRect (bounds);
         }
 
-        const auto rowSecondary = selected ? colour::textInverse.withAlpha (0.75f) : colour::textSecondary;
-        const auto rowTertiary = selected ? colour::textInverse.withAlpha (0.6f) : colour::textTertiary;
+        const auto rowSecondary = colour::textSecondary;
+        const auto rowTertiary = selected ? colour::textSecondary : colour::textTertiary;
 
         g.setColour (colour::lineHairline);
         g.fillRect (bounds.removeFromBottom (1));

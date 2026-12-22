@@ -16,7 +16,7 @@ BlendyLookAndFeel::BlendyLookAndFeel()
     // label wears it too. Left at the inherited default the outline and the word were
     // both the same dark grey as the button, so the selected transition length read as
     // an empty box: every length button showed its number except the one in force.
-    setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+    setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
     setColour (juce::ComboBox::backgroundColourId, colour::surfaceRaised);
     setColour (juce::ComboBox::textColourId, colour::textPrimary);
     setColour (juce::ComboBox::outlineColourId, colour::lineStrong);
@@ -123,9 +123,13 @@ void BlendyLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
 
     juce::Colour fill = backgroundColour;
     const auto onColour = button.findColour (juce::TextButton::buttonOnColourId);
-    // Only the transport controls are filled when on. Everything else shows its state
-    // with an outline, so five lime blocks do not compete for the eye at once.
-    const bool loudWhenOn = onColour == colour::accentSignal;
+
+    // Colour is spent on almost nothing, the way Gate 31 spends it: only a control that
+    // is actually running something (PLAY while the deck plays, RECORD while it records)
+    // fills with the accent. Everything else is a dark chip with a hairline border, and
+    // an active one is marked with a 2 px accent underline.
+    const bool loudWhenOn = onColour == colour::accentSignal
+                            && static_cast<bool> (button.getProperties().getWithDefault ("loud", false));
 
     if (button.getToggleState())
         fill = loudWhenOn ? onColour : colour::surfaceRaised;
@@ -137,17 +141,16 @@ void BlendyLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
     g.setColour (fill);
     g.fillRoundedRectangle (bounds, radius);
 
-    if (! button.getToggleState())
+    // One border, and no straight highlight across the top: on a rounded button that
+    // line sticks out past the curve and reads as a second, ghosted control.
+    g.setColour (colour::lineStrong);
+    g.drawRoundedRectangle (bounds.reduced (0.5f), radius, 1.0f);
+
+    if (button.getToggleState() && ! loudWhenOn)
     {
-        // One border, and no straight highlight across the top: on a rounded button that
-        // line sticks out past the curve and reads as a second, ghosted control.
-        g.setColour (colour::lineStrong);
-        g.drawRoundedRectangle (bounds.reduced (0.5f), radius, 1.0f);
-    }
-    else if (! loudWhenOn)
-    {
-        g.setColour (onColour);
-        g.drawRoundedRectangle (bounds.reduced (0.5f), radius, 1.5f);
+        g.setColour (colour::accentSignal);
+        g.fillRect (bounds.withTrimmedLeft (3.0f).withTrimmedRight (3.0f)
+                          .removeFromBottom (2.0f));
     }
 
     if (button.hasKeyboardFocus (true))
@@ -167,11 +170,13 @@ void BlendyLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& but
     if (button.getToggleState())
     {
         const auto onColour = button.findColour (juce::TextButton::buttonOnColourId);
+        const bool loudWhenOn = onColour == colour::accentSignal
+                                && static_cast<bool> (button.getProperties().getWithDefault ("loud", false));
 
         // A filled toggle is filled in the accent, so its label has to be the dark
-        // inverse or the word disappears into the fill. An outlined toggle wears
-        // its own colour instead.
-        textColour = onColour == colour::accentSignal ? colour::textInverse : onColour;
+        // inverse or the word disappears into the fill. A quiet toggle keeps light text
+        // on its dark chip.
+        textColour = loudWhenOn ? colour::textInverse : colour::textPrimary;
     }
 
     g.setColour (textColour);

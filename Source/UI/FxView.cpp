@@ -118,7 +118,7 @@ FxView::FxView()
     // The choice that applies to both effects: whether the headphones get them too.
     cueFxButton.setClickingTogglesState (true);
     cueFxButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-    cueFxButton.setColour (juce::TextButton::buttonOnColourId, colour::accentDim);
+    cueFxButton.setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
     cueFxButton.onClick = [this]
     {
         const bool on = cueFxButton.getToggleState();

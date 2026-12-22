@@ -59,6 +59,7 @@ struct Options
     bool autoCue = false;
     int makeLongSeconds = 0;   // write a fixture long enough that analysis takes a while
     bool audioCheck = false;   // measure the audio path: levels, sync drift, crossfader, pitch
+    bool deckCheck = false;    // one deck, ten seconds, does it run at the rate it claims
     juce::String analyseFile;  // measure one real file: tempo, key, sections, cues
 };
 
@@ -112,6 +113,8 @@ Options parseOptions (int argc, char** argv)
             options.autoCue = true;
         else if (arg == "--analyse" && i + 1 < argc)
             options.analyseFile = juce::String::fromUTF8 (argv[++i]);
+        else if (arg == "--deckcheck")
+            options.deckCheck = true;
         else if (arg == "--audiocheck")
             options.audioCheck = true;
         else if (arg == "--makelong" && i + 1 < argc)
@@ -463,6 +466,51 @@ int main (int argc, char** argv)
     // Every other fixture analyses in well under a second, so a proof that watches the
     // deck while it analyses has nothing to watch. This one is minutes long, which is
     // what a real track is.
+    // ---- One deck on its own, to see whether it runs at the speed it claims ----
+    if (options.deckCheck)
+    {
+        const double dr = engineRate;
+        // 500 divides 48000 exactly, so "ten seconds" is ten seconds. 512 does not, and
+        // the truncation made the deck look like it ran eight tenths of a percent slow.
+        const int db = 500;
+
+        TrackInfo info;
+        info.title = "deck";
+        info.bpm = 124.0;
+        info.bpmConfidence = 1.0;
+        info.durationSeconds = 90.0;
+        info.sampleRate = dr;
+        info.numChannels = 2;
+
+        auto loaded = std::make_shared<Deck::LoadedTrack>();
+        loaded->audio = std::make_shared<juce::AudioBuffer<float>> (makeSyntheticTrack (124.0, 0, false, 90.0, dr));
+        loaded->info = info;
+        loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+        loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+
+        Deck deck;
+        deck.prepare (dr, db);
+        deck.setTrack (loaded);
+        deck.setRate (1.0);
+        deck.setPlaying (true);
+
+        juce::AudioBuffer<float> out (2, db);
+
+        const int blocks = static_cast<int> (dr / db) * 10;   // ten seconds
+
+        for (int i = 0; i < blocks; ++i)
+        {
+            out.clear();
+            deck.render (out, db);
+        }
+
+        std::printf ("{\"deckCheck\": {\"secondsRendered\": 10.0, \"positionSeconds\": %.4f, "
+                     "\"shortfallSeconds\": %.4f}}\n",
+                     deck.getPositionSeconds(), 10.0 - deck.getPositionSeconds());
+        std::fflush (stdout);
+        return 0;
+    }
+
     // ---- The audio path, measured -------------------------------------------
     //
     // What he will judge with his ears, turned into numbers a runner can report with no
@@ -471,7 +519,9 @@ int main (int argc, char** argv)
     if (options.audioCheck)
     {
         const double acRate = engineRate;
-        const int acBlock = 512;
+        // 500 divides the sample rate exactly: with 512 the block count per second was
+        // truncated from 93.75 to 93 and every time in this report was 0.8 percent short.
+        const int acBlock = 500;
 
         auto makeTrack = [] (juce::AudioBuffer<float>&& audio, const TrackInfo& info)
         {
@@ -513,8 +563,16 @@ int main (int argc, char** argv)
         engine.deck (0).setPlaying (true);
         engine.deck (1).setPlaying (true);
 
+        // The beat as it is heard, which is the track's beat divided by the deck's rate:
+        // a deck pulled to 124 from 128 has a shorter beat in source time and the same
+        // beat in output time. Measuring the source beat made the phase walk by design.
+        // Phase is a source position, so it is divided by the deck's rate to become a
+        // position in the time the room hears. Comparing a source phase against an output
+        // beat measures the rate difference, not the sync.
         const double beatA = 60.0 / 124.0;
         const double beatB = 60.0 / 128.0;
+        const double rateA = 1.0;
+        const double rateB = 124.0 / 128.0;
 
         juce::AudioBuffer<float> out (2, acBlock);
         double masterPeak = 0.0;
@@ -554,8 +612,8 @@ int main (int argc, char** argv)
 
             if (i % blocksPerSecond == 0)
             {
-                const double phaseA = std::fmod (engine.deck (0).getPositionSeconds(), beatA);
-                const double phaseB = std::fmod (engine.deck (1).getPositionSeconds(), beatB);
+                const double phaseA = std::fmod (engine.deck (0).getPositionSeconds(), beatA) / rateA;
+                const double phaseB = std::fmod (engine.deck (1).getPositionSeconds(), beatB) / rateB;
                 const double drift = (phaseA - phaseB) * 1000.0;
 
                 if (i == 0)
@@ -702,6 +760,39 @@ int main (int argc, char** argv)
         const double f100 = measureFundamental (1.0);
         const double f106 = measureFundamental (1.06);
         const double cents = (f100 > 0.0 && f106 > 0.0) ? 1200.0 * std::log2 (f106 / f100) : 0.0;
+
+        // A published position can lag the audio thread by up to its publish interval, so
+        // the lag is sampled twice: a lag that stays the same is publication, a lag that
+        // grows is the deck actually running at the wrong speed.
+        double lagA10 = 0.0, lagB10 = 0.0;
+
+        {
+            MixEngine le;
+            le.prepare (acRate, acBlock);
+            le.deck (0).setTrack (makeTrack (makeSyntheticTrack (124.0, 0, false, seconds, acRate), infoA));
+            le.deck (1).setTrack (makeTrack (makeSyntheticTrack (128.0, 2, true, seconds, acRate), infoB));
+            le.deck (0).setPlaying (true);
+            le.deck (1).setRate (124.0 / 128.0);
+            le.deck (1).setPlaying (true);
+
+            juce::AudioBuffer<float> buf (2, acBlock);
+
+            for (int i = 0; i < blocksPerSecond * 10; ++i)
+            {
+                buf.clear();
+                le.render (buf, acBlock);
+            }
+
+            lagA10 = le.deck (0).getPositionSeconds() - 10.0;
+            lagB10 = le.deck (1).getPositionSeconds() - 10.0 * (124.0 / 128.0);
+        }
+
+        const double posAEnd = engine.deck (0).getPositionSeconds();
+        const double posBEnd = engine.deck (1).getPositionSeconds();
+
+        std::printf ("{\"syncPositions\": {\"lagA10\": %.4f, \"lagB10\": %.4f, "
+                     "\"lagA60\": %.4f, \"lagB60\": %.4f}}\n",
+                     lagA10, lagB10, posAEnd - 60.0, posBEnd - 60.0 * (124.0 / 128.0));
 
         std::printf ("{\"audioCheck\": {\"masterPeak\": %.4f, \"deckAPeak\": %.4f, \"deckBPeak\": %.4f, "
                      "\"syncDriftMsFirst\": %.2f, \"syncDriftMsLast\": %.2f, \"syncDriftMsWorst\": %.2f, "

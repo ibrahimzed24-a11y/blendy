@@ -1,5 +1,7 @@
 #include "UI/WaveformStrip.h"
 
+#include "UI/WaveformView.h"
+
 #include "UI/Tokens.h"
 
 namespace blendy
@@ -87,6 +89,14 @@ void WaveformStrip::resized()
         else if (id == "overview")    child->setBounds (overviewArea);
         else if (id == "detail")      child->setBounds (bounds);
     }
+}
+
+void WaveformStrip::setTimelineSeconds (double seconds)
+{
+    for (auto* child : children)
+        if (child != nullptr && child->getName() == "overview")
+            if (auto* view = dynamic_cast<WaveformView*> (child))
+                view->setTimelineSeconds (seconds);
 }
 
 void WaveformStrip::setSections (std::shared_ptr<const std::vector<SectionMark>> sections,

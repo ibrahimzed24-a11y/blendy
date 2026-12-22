@@ -40,6 +40,9 @@ public:
     void setSections (std::shared_ptr<const std::vector<SectionMark>> sections,
                       double firstBarSeconds, double barSeconds, double durationSeconds);
 
+    /** The shared timeline both lanes are drawn on, forwarded to the waveform. */
+    void setTimelineSeconds (double seconds);
+
     /** The section meter's own state, for a proof to read instead of a picture. */
     juce::String sectionMeterState() const;
 

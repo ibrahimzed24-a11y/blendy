@@ -1,0 +1,35 @@
+name: runner-probe
+
+# Which macOS runner labels actually get a machine on this account. A queued job that never
+# starts a step and is cancelled says nothing about why, so this asks each label directly.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-latest:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - run: sw_vers && uname -m
+
+  macos-15:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - run: sw_vers && uname -m
+
+  macos-14:
+    runs-on: macos-14
+    timeout-minutes: 10
+    steps:
+      - run: sw_vers && uname -m
+
+  macos-13:
+    runs-on: macos-13
+    timeout-minutes: 10
+    steps:
+      - run: sw_vers && uname -m

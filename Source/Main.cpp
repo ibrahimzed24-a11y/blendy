@@ -346,10 +346,21 @@ public:
             std::fflush (stdout);
             captureComponent->setSize (options.captureWidth > 0 ? options.captureWidth : 1440,
                                        options.captureHeight > 0 ? options.captureHeight : 900);
+            // Breadcrumbs: a crash between these lines names the step it died in, which
+            // is the only way to read a Windows crash without a debugger.
+            std::printf ("BLENDY SIZED %d x %d\n", captureComponent->getWidth(), captureComponent->getHeight());
+            std::fflush (stdout);
+
             if (options.libraryFolder.isDirectory())
                 captureComponent->importFolder (options.libraryFolder);
 
+            std::printf ("BLENDY LIBRARY IMPORTED\n");
+            std::fflush (stdout);
+
             captureComponent->loadFilesIntoDecks (options.files);
+
+            std::printf ("BLENDY FILES LOADING\n");
+            std::fflush (stdout);
             if (options.proofSeconds > 0)
                 proof = std::make_unique<ProofRunner> (*this, *captureComponent, options.proofSeconds);
             else if (options.deviceProofSeconds > 0)

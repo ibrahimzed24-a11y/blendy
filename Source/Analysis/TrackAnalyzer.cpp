@@ -537,33 +537,55 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
     const double lagMin = bpmToLag (maxBpm, sampleRate);
     const double lagMax = bpmToLag (minBpm, sampleRate);
 
+    // Tempo and phase are chosen together. The old estimator picked the tallest
+    // autocorrelation peak first and only then looked for a phase, so a peak that was
+    // already the wrong metrical level could not be escaped: a track labelled 83 came
+    // back as 140, and a 117 came back as 118, both with a confident score.
+    //
+    // Every candidate tempo is scored by its best comb over all phases, normalised by the
+    // number of beats it puts in the track, so a subdivision cannot win by having more
+    // teeth, and weighted by a prior that favours the 70-180 range a DJ actually plays.
     double bestScore = -1.0e30;
     double bestLag = 0.0;
     double bestAcf = 0.0;
     double runnerUpScore = -1.0e30;
-    const double zeroLag = std::max (1.0e-9, autocorrelation (envelope, 0));
 
-    for (int lag = static_cast<int> (std::floor (lagMin));
-         lag <= static_cast<int> (std::ceil (lagMax)); ++lag)
+    const auto scoreTempo = [&] (double bpm, double& bestPhaseOut, double& normalisedOut)
     {
-        if (lag >= numFrames / 2)
-            break;
+        const double candidatePeriod = bpmToLag (bpm, sampleRate);
 
-        const double acf = autocorrelation (envelope, lag) / zeroLag;
-        if (acf <= 0.0)
-            continue;
+        if (candidatePeriod < 2.0 || candidatePeriod * 4.0 >= static_cast<double> (numFrames))
+            return -1.0e30;
 
-        const double bpm = lagToBpm (static_cast<double> (lag), sampleRate);
-        const double score = acf * tempoPrior (bpm);
+        double phaseBest = 0.0;
+
+        for (double phase = 0.0; phase < candidatePeriod; phase += 1.0)
+            phaseBest = std::max (phaseBest, combScore (envelope, candidatePeriod, phase));
+
+        const double beats = std::floor (static_cast<double> (numFrames) / candidatePeriod);
+        const double normalised = phaseBest / juce::jmax (1.0, beats);
+
+        bestPhaseOut = 0.0;
+        normalisedOut = normalised;
+
+        return normalised * tempoPrior (bpm);
+    };
+
+    for (double bpm = 70.0; bpm <= 180.0; bpm += 0.25)
+    {
+        double phaseAt = 0.0, normalised = 0.0;
+        const double score = scoreTempo (bpm, phaseAt, normalised);
 
         if (score > bestScore)
         {
-            runnerUpScore = bestScore;
+            if (std::abs (bpm - bestLag) > 2.0)
+                runnerUpScore = juce::jmax (runnerUpScore, bestScore);
+
             bestScore = score;
-            bestLag = static_cast<double> (lag);
-            bestAcf = acf;
+            bestLag = bpm;
+            bestAcf = normalised;
         }
-        else if (std::abs (static_cast<double> (lag) - bestLag) > 3.0 && score > runnerUpScore)
+        else if (score > runnerUpScore && std::abs (bpm - bestLag) > 2.0)
         {
             runnerUpScore = score;
         }
@@ -572,36 +594,59 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
     if (bestLag <= 0.0)
         return result;
 
-    // Comb refinement: +/- 2 BPM around the autocorrelation peak, 0.02 BPM steps,
-    // scoring every candidate over its best phase.
-    double refinedBpm = lagToBpm (bestLag, sampleRate);
+    // BLENDY_TEMPO_DEBUG=1 prints the top candidates, so a wrong answer can be argued
+    // about with the scores in hand rather than by guesswork.
+    if (std::getenv ("BLENDY_TEMPO_DEBUG") != nullptr)
+    {
+        std::vector<std::pair<double, double>> top;
+
+        for (double bpm = 60.0; bpm <= 190.0; bpm += 0.5)
+        {
+            double phaseAt = 0.0, normalised = 0.0;
+            const double score = scoreTempo (bpm, phaseAt, normalised);
+            top.emplace_back (score, bpm);
+        }
+
+        std::sort (top.begin(), top.end(), [] (const auto& a, const auto& b) { return a.first > b.first; });
+
+        std::printf ("{\"tempoTop\": [");
+        for (int i = 0; i < 8 && i < static_cast<int> (top.size()); ++i)
+            std::printf ("%s{\"bpm\": %.2f, \"score\": %.4f}", i == 0 ? "" : ", ",
+                         top[static_cast<size_t> (i)].second, top[static_cast<size_t> (i)].first);
+        std::printf ("]}\n");
+        std::fflush (stdout);
+    }
+
+    // Fine pass around the winner: 0.02 BPM steps, so the reported figure is not a
+    // quantisation of the coarse grid.
+    double refinedBpm = bestLag;
     double refinedScore = -1.0e30;
 
-    for (double bpm = refinedBpm - 2.0; bpm <= refinedBpm + 2.0; bpm += 0.02)
+    for (double bpm = bestLag - 0.5; bpm <= bestLag + 0.5; bpm += 0.02)
     {
-        if (bpm < minBpm || bpm > maxBpm)
-            continue;
+        double phaseAt = 0.0, normalised = 0.0;
+        const double score = scoreTempo (bpm, phaseAt, normalised);
 
-        const double period = bpmToLag (bpm, sampleRate);
-        double phaseBest = 0.0;
-        for (double phase = 0.0; phase < period; phase += 0.5)
-            phaseBest = std::max (phaseBest, combScore (envelope, period, phase));
-
-        const double score = phaseBest * tempoPrior (bpm);
         if (score > refinedScore)
         {
             refinedScore = score;
             refinedBpm = bpm;
+            bestAcf = normalised;
         }
     }
 
     const double period = bpmToLag (refinedBpm, sampleRate);
 
+    // The phase is chosen on the kick, not on the full-band flux. A house track's hats
+    // and claps sit between the kicks and give the full band a comb that scores just as
+    // well half a beat out; the low band does not, and the kick is what a DJ counts.
+    const auto& phaseSource = env.low.size() > static_cast<size_t> (period * 4.0) ? env.low : envelope;
+
     double bestPhase = 0.0;
     double bestPhaseScore = -1.0;
-    for (double phase = 0.0; phase < period; phase += 0.25)
+    for (double phase = 0.0; phase < period; phase += 0.5)
     {
-        const double score = combScore (envelope, period, phase);
+        const double score = combScore (phaseSource, period, phase);
         if (score > bestPhaseScore)
         {
             bestPhaseScore = score;

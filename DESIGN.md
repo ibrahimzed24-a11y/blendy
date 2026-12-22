@@ -481,6 +481,12 @@ The fourteen rules the screen is built to, in the order they show up in a photog
 13. Open dropdowns take the panel colours, the accent on the highlighted row, and a tick on the selected one.
 14. The header is the wordmark and its build string on the left and quiet pills on the right.
 
+**The platter.** The jog wheel is not a knob: it takes the outer edge of the deck card
+at full height (72-148 px, the smaller of the card height and a third of the card width),
+with the pitch fader beside it in its own column. Ridges, a hub with the tempo inside,
+and an accent mark on the rim that follows the playhead. Scratching is v1, so this is the
+control with the most room after the waveform.
+
 What the language does not change: the layout. Two full-width waveforms stacked, the decks side by side under them, the mixer row, the library. No middle column, and nothing added to fill empty space.
 
 ---

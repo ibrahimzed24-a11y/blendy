@@ -474,13 +474,16 @@ messages instead of here, which breaks stage 2. The plan lives on disk from now 
   three values), and a bass-heavy and a hat-heavy stretch of the same track read as
   different colours, not just different heights.
 
-### M4.3 A jog wheel that is a jog wheel (next)
+### M4.3 A jog wheel that is a jog wheel (built, capture pending)
 
 - There is a `JogWheel` component and the deck lays it out at 48 px, which reads as a
   knob. Scratching is v1 MVP, so it becomes a platter: 110-150 px, a ring, a centre
   cap, the position mark, and the deck card grows to hold it.
+- Built: the platter now takes the card's outer edge at full height, the tempo column
+  beside it, instead of being sized from the pads block at about fifty pixels.
 - **Done looks like:** the platter visible in a 1440x900 capture at a size a hand
-  would use, and `--jogproof` still passing its scratch and bend measurements.
+  would use, and `--jogproof` still passing its scratch and bend measurements. Neither
+  has been seen yet.
 
 ### M4.4 Type scale and contrast (after M4.3)
 

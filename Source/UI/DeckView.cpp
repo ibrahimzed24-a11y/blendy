@@ -1126,6 +1126,30 @@ void DeckView::resized()
     // The waveform has its own strip above this card, so the card is only controls: the
     // transport and the loop above the pads, the pads in the middle, the EQ across the
     // bottom, and the jog and pitch fader on the outer edge where his hand already is.
+    const bool mirrored = (index == 1);
+
+    auto takeEdge = [&bounds, mirrored] (int width)
+    {
+        return mirrored ? bounds.removeFromRight (width) : bounds.removeFromLeft (width);
+    };
+
+    // The platter takes the outer edge of the whole card at full height, the way a
+    // controller lays it out. It used to be sized from the pads block, which left it at
+    // fifty pixels: a knob, not a jog, and scratching is v1. A hand needs the room.
+    {
+        const int platter = juce::jlimit (72, 148,
+                                          juce::jmin (bounds.getHeight(), bounds.getWidth() / 3));
+        jog.setBounds (takeEdge (platter).reduced (2));
+        takeEdge (metrics::space2);
+
+        const int tempoWidth = juce::jlimit (38, 56, bounds.getWidth() / 10);
+        auto tempoArea = takeEdge (tempoWidth);
+        tempoReadout.setBounds (tempoArea.removeFromBottom (16));
+        tempoFader.setBounds (tempoArea.reduced (0, 2));
+
+        takeEdge (metrics::space2);
+    }
+
     const int transportHeight = juce::jlimit (28, 40, bounds.getHeight() / 6);
     const int loopHeight = juce::jlimit (22, 30, bounds.getHeight() / 8);
     const int eqHeight = juce::jlimit (42, 64, bounds.getHeight() / 4);
@@ -1172,31 +1196,6 @@ void DeckView::resized()
 
     auto eqRow = bounds.removeFromBottom (eqHeight);
     bounds.removeFromBottom (metrics::space2);
-
-    const bool mirrored = (index == 1);
-    const int tempoWidth = juce::jmin (44, bounds.getWidth() / 8);
-    const int jogSize = juce::jlimit (48, juce::jmax (48, bounds.getHeight()),
-                                      juce::jmin (150, bounds.getHeight()));
-
-    auto takeEdge = [&bounds, mirrored] (int width)
-    {
-        return mirrored ? bounds.removeFromRight (width) : bounds.removeFromLeft (width);
-    };
-
-    auto jogArea = takeEdge (jogSize);
-    jog.setBounds (jogArea.withSizeKeepingCentre (jogArea.getWidth(), jogArea.getHeight()).reduced (2));
-
-    if (mirrored) bounds.removeFromRight (metrics::space2);
-    else bounds.removeFromLeft (metrics::space2);
-
-    {
-        auto tempoArea = takeEdge (tempoWidth);
-        tempoReadout.setBounds (tempoArea.removeFromBottom (16));
-        tempoFader.setBounds (tempoArea.withSizeKeepingCentre (tempoArea.getWidth(), tempoArea.getHeight()));
-    }
-
-    if (mirrored) bounds.removeFromRight (metrics::space2);
-    else bounds.removeFromLeft (metrics::space2);
 
     // Sixteen pads in two banks: the hot cues on top, the eight loop lengths under them,
     // which is the pair of note ranges the REV1 sends from its pad section.

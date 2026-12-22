@@ -1375,7 +1375,10 @@ void LibraryView::resized()
         titleHeader.setBounds (headerLine);
     }
 
-    viewport.setBounds (bounds);
+    // Whole rows only: a viewport that ends mid-row draws a row sliced in half against
+    // the panel's edge, which reads as a clipped list rather than a short one.
+    const int rowsThatFit = juce::jmax (0, bounds.getHeight() / rowHeight);
+    viewport.setBounds (bounds.withHeight (rowsThatFit * rowHeight));
     emptyLabel.setBounds (bounds.withSizeKeepingCentre (bounds.getWidth(), 20));
 
     content.setSize (juce::jmax (0, viewport.getWidth() - viewport.getScrollBarThickness()),

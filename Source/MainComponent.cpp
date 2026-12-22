@@ -5351,12 +5351,12 @@ void MainComponent::paint (juce::Graphics& g)
         const float centreX = track.getCentreX();
         g.setColour (colour::lineHighlight.withAlpha (0.55f));
         g.fillRect (juce::Rectangle<float> (1.0f, track.getHeight() + 8.0f)
-                        .withCentre ({ centreX, track.getCentreY() }));
+                        .withCentre ({ centreX, static_cast<float> (track.getCentreY()) }));
 
         const float handleWidth = 22.0f;
         const float handleX = track.getX() + (track.getWidth() - handleWidth) * t;
         const auto handle = juce::Rectangle<float> (handleWidth, block.getHeight() - 8.0f)
-                                .withCentre ({ handleX + handleWidth * 0.5f, block.getCentreY() });
+                                .withCentre ({ handleX + handleWidth * 0.5f, static_cast<float> (block.getCentreY()) });
 
         g.setColour (colour::surfaceRaised);
         g.fillRoundedRectangle (handle, 4.0f);

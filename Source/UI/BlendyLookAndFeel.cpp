@@ -114,7 +114,7 @@ void BlendyLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w
         g.drawRect (slot, 1.0f);
 
         const auto cap = juce::Rectangle<float> (24.0f, 14.0f)
-                             .withCentre ({ area.getCentreX(), sliderPos });
+                             .withCentre ({ static_cast<float> (area.getCentreX()), sliderPos });
         g.setColour (colour::surfaceRaised);
         g.fillRect (cap);
         g.setColour (colour::lineStrong);
@@ -131,10 +131,10 @@ void BlendyLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w
         // Centre detent.
         g.setColour (colour::lineStrong);
         g.fillRect (juce::Rectangle<float> (1.0f, slot.getHeight() + 6.0f)
-                        .withCentre ({ slot.getCentreX(), slot.getCentreY() }));
+                        .withCentre ({ static_cast<float> (slot.getCentreX()), static_cast<float> (slot.getCentreY()) }));
 
         const auto cap = juce::Rectangle<float> (28.0f, 16.0f)
-                             .withCentre ({ sliderPos, area.getCentreY() });
+                             .withCentre ({ sliderPos, static_cast<float> (area.getCentreY()) });
         g.setColour (colour::surfaceRaised);
         g.fillRect (cap);
         g.setColour (colour::lineStrong);

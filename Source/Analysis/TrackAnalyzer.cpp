@@ -1157,6 +1157,21 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
                     && (boundaries.empty() || i - boundaries.back() >= minGap))
                     boundaries.push_back (i);
 
+            // How strong the boundaries were, against the strongest one the track offered.
+            // A track whose peaks are all weak is a track the analyser cannot read, and a
+            // confident wrong label is worse than one honest neutral band: his words, and
+            // the code agrees with them now.
+            double strongestPeak = 0.0;
+
+            for (auto boundary : boundaries)
+                strongestPeak = juce::jmax (strongestPeak, novelty[boundary]);
+
+            int strongBoundaries = 0;
+
+            for (auto boundary : boundaries)
+                if (strongestPeak > 0.0 && novelty[boundary] >= strongestPeak * 0.35)
+                    ++strongBoundaries;
+
             // One segment per run between boundaries, labelled by its own level and where
             // it sits. His words: Intro, Build, Drop, Breakdown, Outro, and Groove for the
             // steady full-energy body his five do not name.
@@ -1224,17 +1239,33 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
                     labels[i] = name;
             }
 
-            for (size_t i = 0; i < labels.size(); )
+            // Fewer than two boundaries that stand out means the analyser did not read a
+            // structure, whatever the peak picker found. One band, no name, no claim.
+            const bool confident = strongBoundaries >= 2 && segments.size() >= 3;
+
+            result.sectionConfident = confident;
+            result.strongestNovelty = strongestPeak;
+            result.strongBoundaries = strongBoundaries;
+
+            if (! confident)
             {
-                size_t j = i;
+                result.sections.clear();
+                result.sections.push_back ({ {}, 0, static_cast<int> (energy.size()) * barsPerBlock });
+            }
+            else
+            {
+                for (size_t i = 0; i < labels.size(); )
+                {
+                    size_t j = i;
 
-                while (j + 1 < labels.size() && labels[j + 1] == labels[i])
-                    ++j;
+                    while (j + 1 < labels.size() && labels[j + 1] == labels[i])
+                        ++j;
 
-                result.sections.push_back ({ labels[i],
-                                             static_cast<int> (i) * barsPerBlock,
-                                             static_cast<int> (j - i + 1) * barsPerBlock });
-                i = j + 1;
+                    result.sections.push_back ({ labels[i],
+                                                 static_cast<int> (i) * barsPerBlock,
+                                                 static_cast<int> (j - i + 1) * barsPerBlock });
+                    i = j + 1;
+                }
             }
         }
     }

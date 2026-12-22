@@ -4022,6 +4022,9 @@ int main (int argc, char** argv)
         json << "  \"medianOnsetBpm\": " << juce::String (medianGapSeconds > 0.0 ? 60.0 / medianGapSeconds : 0.0, 1) << ",\n";
         json << "  \"beatEnergyRatioFirstHalf\": " << juce::String (beatRatioFirstHalf, 3) << ",\n";
         json << "  \"beatEnergyRatioSecondHalf\": " << juce::String (beatRatioSecondHalf, 3) << ",\n";
+        json << "  \"sectionConfident\": " << (result.sectionConfident ? "true" : "false") << ",\n";
+        json << "  \"strongBoundaries\": " << result.strongBoundaries
+             << ", \"strongestNovelty\": " << juce::String (result.strongestNovelty, 4) << ",\n";
         json << "  \"sections\": [";
 
         for (size_t i = 0; i < result.sections.size(); ++i)

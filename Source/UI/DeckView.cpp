@@ -1154,7 +1154,7 @@ void DeckView::resized()
     // the buttons, which only need to be hit, to the knobs, which need to be read.
     const int transportHeight = juce::jlimit (26, 34, bounds.getHeight() / 8);
     const int loopHeight = juce::jlimit (20, 26, bounds.getHeight() / 10);
-    const int eqHeight = juce::jlimit (56, 88, bounds.getHeight() / 3);
+    const int eqHeight = juce::jlimit (60, 88, (bounds.getHeight() * 2) / 5);
 
     auto transportRow = bounds.removeFromTop (transportHeight);
     const int buttonWidth = juce::jmin (96, (transportRow.getWidth() - metrics::space3 * 4) / 5);

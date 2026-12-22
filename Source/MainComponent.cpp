@@ -5297,14 +5297,17 @@ void MainComponent::resized()
     // and the mixer row take what they need, and the library gets everything that is
     // left. A tall window therefore gives its surplus to the library in whole rows.
     const int gap = metrics::space3;
-    const int stripMin = 118;
-    const int stripCap = 150;
+    const int stripMin = 112;
+    const int stripCap = 140;
     const int cardMin = 176;
     const int mixerMin = 44;
 
     // The tabs and the panel's own two control rows are fixed; the list is what grows.
+    // The panel is laid out with the same two control rows whether it is compact or not,
+    // so its floor is padding plus both rows plus two rows of list.
     const int tabChrome = metrics::libraryHeader + metrics::space2 + metrics::space1;
-    const int listFloor = metrics::space2 * 2 + metrics::libraryHeader + 2 * metrics::libraryRow;
+    const int listFloor = metrics::space2 * 2 + metrics::libraryHeader * 2 + metrics::space2
+                          + 2 * metrics::libraryRow;
     const int libraryFloor = tabChrome + listFloor;
 
     const int stripHeight = juce::jlimit (stripMin, stripCap,

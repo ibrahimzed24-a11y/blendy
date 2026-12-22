@@ -21,7 +21,9 @@ permissions:
 
 jobs:
   # The same rule the Linux captures job enforces: the app must compile on the other
-  # platform before this run's picture or installer is worth anything.
+  # platform before this run's picture or installer is worth anything. It reads the macOS
+  # job's compile step rather than the workflow's colour, so a later proof step failing for
+  # its own reason cannot hide a working build.
   preflight:
     if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos_gate) }}
     runs-on: ubuntu-latest
@@ -34,17 +36,27 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -u
-          for attempt in $(seq 1 90); do
-            state=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
-                      "https://api.github.com/repos/$REPO/actions/runs?head_sha=$SHA&per_page=60" \
-                    | jq -r '[.workflow_runs[] | select(.name=="Blendy build")] | if length==0 then "missing" else ((.[0].status) + ":" + (.[0].conclusion // "none")) end')
-            case "$state" in
-              completed:success) echo "macOS compiled"; exit 0 ;;
-              completed:*) echo "::error::the macOS build finished $state for $SHA; no Windows capture or installer from a commit that does not build"; exit 1 ;;
-              *) echo "Blendy build $state"; sleep 20 ;;
-            esac
-          done
-          echo "::error::the macOS build did not finish for $SHA"; exit 1
+          compiled() {
+            workflow="$1"; job="$2"
+            for attempt in $(seq 1 90); do
+              runs=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+                       "https://api.github.com/repos/$REPO/actions/runs?head_sha=$SHA&per_page=60")
+              run=$(echo "$runs" | jq -r --arg n "$workflow" '[.workflow_runs[] | select(.name==$n)] | sort_by(.id) | last | .id // empty')
+              if [ -z "$run" ]; then echo "waiting for $workflow to start"; sleep 20; continue; fi
+              state=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+                        "https://api.github.com/repos/$REPO/actions/runs/$run/jobs" \
+                      | jq -r --arg j "$job" '[.jobs[] | select(.name==$j)][0] | if . == null then "missing" else (.steps[]? | select(.name=="Build app and harness") | .conclusion // "running") end')
+              case "$state" in
+                success) echo "$workflow: $job compiled"; return 0 ;;
+                failure|cancelled|timed_out|skipped)
+                  echo "::error::$workflow: $job did not compile ($state) for $SHA"; return 1 ;;
+                *) echo "$workflow: $job build $state"; sleep 20 ;;
+              esac
+            done
+            echo "::error::$workflow: $job did not report a build for $SHA"; return 1
+          }
+          # Only the other platform: this workflow's own build is what runs after the gate.
+          compiled "Blendy build" "macos"
 
   windows:
     needs: preflight

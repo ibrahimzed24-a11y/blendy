@@ -37,13 +37,18 @@ jobs:
 
       - name: Two tracks to look at
         run: |
+          SELFTEST=$(find build -type f -name blendy_selftest | head -1)
+          echo "SELFTEST=$SELFTEST"
+          echo "SELFTEST=$SELFTEST" >> "$GITHUB_ENV"
           mkdir -p selftest-out
-          ./build/blendy_selftest --synthetic --out selftest-out | tail -3
+          "$SELFTEST" --synthetic --out selftest-out | tail -3
           ls -la selftest-out
 
       - name: Captures at both design sizes
         run: |
-          BIN=./build/Blendy
+          # JUCE puts the app under an artefacts directory, not at the build root.
+          BIN=$(find build -type f -name Blendy -perm -u+x | head -1)
+          echo "BIN=$BIN"
           test -x "$BIN"
           xvfb-run -a "$BIN" --capture capture-1440x900.png --size 1440x900 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           xvfb-run -a "$BIN" --capture capture-1180x800.png --size 1180x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav

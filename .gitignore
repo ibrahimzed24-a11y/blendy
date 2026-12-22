@@ -6,3 +6,6 @@ selftest-out/
 *.wav
 *.o
 __pycache__/
+
+# A local plain-engine build for running the analyser on real files
+build-plain/

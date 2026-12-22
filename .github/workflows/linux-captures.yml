@@ -7,6 +7,11 @@ name: linux-captures
 # audio, devices or packaging stays on macOS and Windows.
 on:
   workflow_dispatch:
+    inputs:
+      skip_macos_gate:
+        description: "Run the Linux captures while the macOS runner is unavailable. The Windows compile is still required, and a capture from this path is a layout reading for the person building, never evidence that the Mac build is good."
+        type: boolean
+        default: false
   push:
     branches: [feat/performance]
 
@@ -21,6 +26,7 @@ jobs:
   # platform's job, not the workflow's colour, because a later proof step can be red for
   # its own reasons without the build being broken either way.
   preflight:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos_gate) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

@@ -8,55 +8,56 @@ The product is judged as a photograph before it is judged as software.
 
 ## 1. Visual theme and atmosphere
 
-Blendy wears the **dark theme of Gate 31**, the other product in this house, so the two look like one family. The ground is a cool slate blue rather than black, panels are raised out of it with a soft dark shadow below-right and a light one above-left, and the ink is near white.
+Blendy wears the **periwinkle theme of Gate 31**, the one he actually runs: a soft blue-slate ground, panels a step lighter, every control a pill that looks pressed out of the panel, and lanes recessed into it with fine vertical stripes.
 
-- **One palette, taken from Gate 31's stylesheet** (`Gate-31-Up/src/app/globals.css`, `:root[data-theme="dark"]`), not invented here. Every value in section 2 cites the variable it came from. When Gate 31 changes its theme, Blendy changes with it in one commit.
-- **The waveform is the loudest thing on screen.** Two of them, full window width, one under the other above the deck cards, and they take every pixel the rest of the window can spare.
-- **Colour is the interface's language.** Each section of a track has a hue (Intro, Build, Groove, Drop, Break, Outro); the section band, the section meter, the cue pads and the cue marks on the waveform all use it, so a glance tells you where in the song you are.
-- **Depth, not flatness.** Panels are objects: a 22 px radius, a dark shadow down-right, a light one up-left, a lit 1 px edge. Wells are pressed into the panel instead of laid on it.
-- **One type scale with a clear order.** 30 / 20 / 14 / 11, with monospaced numerals on their own track. Nothing else.
-- **No dead space, nothing clipped.** Every region earns its height, and the plate is checked as a photograph at 1440x900 and 1280x800 before it is called finished.
-
-What it must never become: a dashboard of equal cards, a settings page, icons standing in for labels, or a flat dark sheet with no depth.
+- **The palette is Gate 31's own**, read from its stylesheet (`:root[data-theme="system"]` and the dark block that follows it). The near-black `#0E1013` block in the same file is a different theme and is not this product.
+- **Everything is a pill.** Radius is half the control's height, the fill is `--bg2`, the top edge is lit, the bottom edge is `--sh`, and a soft shadow sits under it. A flat rectangle is a bug.
+- **Active is one step lighter**, never a saturated block: `--hi` fill with accent text, or accent text on `--bg2`.
+- **Lanes are recessed and striped.** The waveform wells and the library list sit on `--inset` with 1 px `--sh` stripes every 6-7 px. This texture is the most recognisable thing in the reference and every lane carries it.
+- **Colour means one of two things**: the accent marks state (a playing deck, the playhead, the tick on a knob, the active label), and the plugin family marks identity (cyan Filter Sweep, violet Bass Swap, coral Echo Out, yellow Reverb Wash). Nothing else is coloured.
+- **Numbers are monospaced**, one size up from the labels: BPM, clock, tempo percent, key, durations, bar numbers.
+- **Group captions carry the family letter**: `A · TIME`, `A · CUES`, `DECK A · WAVEFORM`.
 
 ---
 
 ## 2. Colour palette
 
-Semantic roles only. Hex values exist once, here, and once in `Source/UI/Tokens.h`. Components reference the role, never the hex.
+Semantic roles only. Hex values exist once, here, and once in `Source/UI/Tokens.h`.
 
 | Token | Value | Gate 31 variable | Role |
 | --- | --- | --- | --- |
-| `color.surface.base` | `#0E1013` | `--bg` | The ground behind everything |
-| `color.surface.panel` | `#16191E` | `--panel` | Deck cards, waveform strips, mixer row |
-| `color.surface.raised` | `#1F242B` | `--raise` | Buttons, chips, raised surfaces |
-| `color.surface.well` | `#12161B` | `--well` | Waveform wells, fader slots, inset readouts |
-| `color.surface.overlay` | `#0B0E12` at 95% | `--recess` | Drop target veil over a deck while dragging a file |
-| `color.surface.control` | `#1F242B` | `--raise` | Control faces, inset borders |
-| `color.line.hairline` | white at 7% | `--line` | Panel edges, dividers |
-| `color.line.strong` | white at 14% | `--line2` | Fader slots, knob rings, control borders |
-| `color.line.highlight` | `#1F242B` | `--hi` | A raised surface's own step |
-| `color.text.primary` | `#F2F5FA` | `--ink` | Track names, values, button labels |
-| `color.text.secondary` | `#8A93A3` | `--ink2` | Labels, units, secondary readouts |
-| `color.text.tertiary` | `#5F6874` | derived from `--ink2` | Disabled text, placeholders, empty-state copy |
-| `color.text.inverse` | `#0B1016` | `--onacc` | Text drawn on the accent fill |
-| `color.accent.signal` | `#4FC8F0` | `--accent` | Active transport, armed transition, focus ring, playhead |
-| `color.accent.dim` | `#2B7E97` | derived from `--accent` | Accent at rest, hand-set cue marks |
-| `color.accent.selection` | `#4FC8F0` | `--accent` | The library's selected row, printed in the inverse ink |
-| `color.state.warn` | `#E8A13A` | `--warn` | Analysis confidence low, device unavailable |
-| `color.state.error` | `#E2557B` | `--bad` | Decode failure, device failure |
-| `color.wave.unplayed` | `#2C3440` | derived from `--panel` | Waveform not yet played |
-| `color.wave.played` | `#DCE6FA` | `--wave` | Waveform behind the playhead |
-| `color.wave.grid` | white at 10% | `--line` | Beat grid lines over the waveform |
-| `color.wave.grid.downbeat` | white at 20% | `--line2` | Bar lines |
-| `color.focus.ring` | = `color.accent.signal` | `--accent` | Keyboard focus |
+| `color.surface.base` | `#5F6F94` | `--bg` | The ground behind everything |
+| `color.surface.panel` | `#6A7AA0` | `--bg2` | Panels, cards, pills at rest |
+| `color.surface.raised` | `#7585AB` | `--hi` | The active pill, the lit edge |
+| `color.surface.well` | `#46547A` | `--sh` | A recessed well, the dark edge, the stripes |
+| `color.surface.inset` | `#55648A` | `--inset` | The base of a lane, a row card |
+| `color.surface.recess` | `#4A5878` | derived from `--sh` | One step under a lane |
+| `color.surface.control` | `#5C6B8F` | derived | A lane's own fill where it is not striped |
+| `color.line.highlight` | `#8B9AC0` | `--hi`, lifted | The lit top edge of a pill |
+| `color.line.strong` | `#46547A` | `--sh` | The dark bottom edge |
+| `color.line.hairline` | white 20% | derived | Dividers |
+| `color.text.primary` | `#F2F5FA` | `--ink` | Titles, values, active labels |
+| `color.text.secondary` | `#C3CDE3` | `--ink2` | Labels, meta lines, captions |
+| `color.text.tertiary` | `#9FAFCB` | derived from `--ink2` | Disabled, placeholders, empty state |
+| `color.text.inverse` | `#14213D` | `--onacc` | Text on the accent fill |
+| `color.accent.signal` | `#4FC8F0` | `--accent` | Active label, playhead, knob tick, focus |
+| `color.accent.dim` | `#2B8FAE` | derived | Accent at rest |
+| `color.plugin.filter` | `#4FC8F0` | plugin family | Filter Sweep |
+| `color.plugin.bass` | `#8B7BF0` | plugin family | Bass Swap |
+| `color.plugin.echo` | `#F2795B` | plugin family | Echo Out |
+| `color.plugin.reverb` | `#E8C34A` | plugin family | Reverb Wash |
+| `color.state.warn` | `#E8C34A` | `--warn` | Analysis unsure, device unavailable |
+| `color.state.error` | `#F2795B` | `--bad` | Decode or device failure |
+| `color.wave.played` | `#DCE6FA` | `--wave` | The played part of a bar |
+| `color.wave.body` | `#4FC8F0` | `--accent` | The body of a waveform bar |
+| `color.wave.peak.coral` | `#F2795B` | plugin coral | The coral tip of a bar |
+| `color.wave.peak.blue` | `#5B8CF2` | derived | The blue tail of a bar |
 
 Rules:
 
-- The accent is never used as a background for more than one control per view at a time.
-- `color.state.warn` and `color.state.error` never appear together with the accent on the same control.
-- No colour carries meaning alone: every state that changes colour also changes text, shape or position (see section 8).
-- Section hues are derived from this palette rather than introduced (section 10).
+- The accent never fills a block larger than a label or a 3 px edge.
+- Plugin colour appears only on a plugin chip's edge and its lane bar.
+- No colour carries meaning alone: every state that changes colour also changes text or shape.
 
 ---
 
@@ -148,18 +149,18 @@ Layout rules:
 
 ## 5. Depth and elevation
 
-Gate 31's dark theme has **no shadows**: a surface is told apart by the step it sits on and by a hairline border. Anything drawn with a shadow reads as a second outline, which is exactly what a doubled control looks like.
+Depth is a surface step, a lit top edge, a shadowed bottom edge and a soft shadow under the object.
 
 | Token | Treatment | Use |
 | --- | --- | --- |
 | `elevation.0` | `color.surface.base`, no border | The ground |
-| `elevation.1` | `color.surface.panel`, `radius.panel`, 1 px `color.line.hairline` border, no shadow | Deck cards, waveform strips, mixer row, library |
-| `elevation.2` | `color.surface.raised`, 1 px `color.line.strong` border | Buttons, chips, readouts |
-| `elevation.well` | `color.surface.well` fill, `radius.well`, 1 px `color.line.strong` border | Waveform wells, fader slots, inset readouts |
+| `elevation.1` | `color.surface.panel`, radius 22, 1 px lit edge, soft shadow | Panels, cards, waveform strips |
+| `elevation.2` | `color.surface.panel`, radius half the height, lit top edge, `--sh` bottom edge, soft shadow | Every control: pills, chips, dropdowns |
+| `elevation.3` | `color.surface.raised`, same edges | An active pill |
+| `elevation.well` | `color.surface.inset` fill, radius 14, 1 px `--sh` border, stripes | Waveform lanes, the library list, the crossfade lane |
 
-- `tokens::surfaces::panel()` is the only place a panel is drawn, and `surfaces::well()` the only place a well is; no file invents its own border.
-- A pressed control loses its lit edge and moves its label 1 px down. It does not change colour.
-- The waveform well is always inset: it never has a lit edge.
+- `tokens::surfaces::panel()`, `well()`, `stripes()` and `pluginChip()` are the only places these are drawn.
+- A pressed control loses its shadow and moves its label 1 px down.
 
 ---
 
@@ -458,3 +459,26 @@ and does not come back. Nothing else was removed with it.
 **Settings.** The panel is titled SETTINGS and holds DISPLAY (waveform style, colours,
 zoom, beat grid) and TRANSITION (length, type). It opens from the top bar and closes
 with its own CLOSE button.
+
+---
+
+## 21. The component language
+
+The fourteen rules the screen is built to, in the order they show up in a photograph.
+
+1. Every control is a pill: radius half its height, `--bg2` fill, a lit 1 px top edge, a 1 px `--sh` bottom edge, a soft shadow. Labels are upper case, 10-11 px.
+2. Active is one step lighter (`--hi`) with accent text. Never a saturated block.
+3. Panels are 22 px cards in `--bg2` with a lit border and a shadow, with their groups nested inside on `--inset`.
+4. Every lane carries the stripe texture: 1 px `--sh` stripes every 6-7 px over `--inset`.
+5. Group captions carry the family letter: `A · TIME`, `A · CUES`, `DECK A`.
+6. Plugin chips carry a 3 px edge in the plugin's colour, a title and a muted second line. Colour here means identity, and nowhere else.
+7. Knobs are recessed wells with a lit rim and a 2 px accent tick.
+8. Structured values are steppers. NOT YET BUILT: the beat grid row is still two arrow pills around a number.
+9. Segmented toggles share their edges; the active one is `--hi` with accent text.
+10. Every value is monospaced: BPM, clock, tempo percent, key, durations, bar numbers.
+11. Track rows are cards on the striped list lane, the selected one a step lighter with a 3 px accent edge.
+12. The waveform is vertical bars: cyan body, coral tip, blue tail, with bar numbers in small white boxes on the floor of the lane.
+13. Open dropdowns take the panel colours, the accent on the highlighted row, and a tick on the selected one.
+14. The header is the wordmark and its build string on the left and quiet pills on the right.
+
+What the language does not change: the layout. Two full-width waveforms stacked, the decks side by side under them, the mixer row, the library. No middle column, and nothing added to fill empty space.

@@ -1,0 +1,66 @@
+name: linux-captures
+
+# A picture of the faceplate without waiting for a macOS runner. The layout is
+# resolution-driven, not platform-driven: the same sources, the same tokens and the same
+# component tree draw the same pixels, so a 1440x900 capture from Linux is the same
+# evidence for layout, depth, colour and type as one from macOS. Everything that measures
+# audio, devices or packaging stays on macOS and Windows.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/performance]
+
+permissions:
+  contents: read
+
+jobs:
+  captures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ninja-build pkg-config \
+            libasound2-dev libx11-dev libxext-dev libxinerama-dev libxrandr-dev \
+            libxcursor-dev libxcomposite-dev libfreetype-dev libfontconfig1-dev \
+            libcurl4-openssl-dev xvfb
+
+      - name: Configure
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build the app and the harness
+        run: cmake --build build --target Blendy blendy_selftest -j 4
+
+      - name: Two tracks to look at
+        run: |
+          mkdir -p selftest-out
+          ./build/blendy_selftest --synthetic --out selftest-out | tail -3
+          ls -la selftest-out
+
+      - name: Captures at both design sizes
+        run: |
+          BIN=./build/Blendy
+          test -x "$BIN"
+          xvfb-run -a "$BIN" --capture capture-1440x900.png --size 1440x900 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
+          xvfb-run -a "$BIN" --capture capture-1180x800.png --size 1180x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
+          ls -la capture-*.png
+          python3 - <<'PY'
+          import struct
+          for name in ('capture-1440x900.png', 'capture-1180x800.png'):
+              with open(name, 'rb') as handle:
+                  head = handle.read(24)
+              width, height = struct.unpack('>II', head[16:24])
+              print(name, width, height)
+              assert (width, height) in ((1440, 900), (1180, 800)), (name, width, height)
+          PY
+
+      - name: Upload the captures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-captures
+          path: capture-*.png

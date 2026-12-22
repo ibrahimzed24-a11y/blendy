@@ -2419,6 +2419,13 @@ public:
             {
                 menuShotTaken = true;
 
+                // The design size, taken before any window exists: a headless CI Mac
+                // reports a display smaller than the window, and putting the faceplate in a
+                // window resizes it to fit that display. The size is put back afterwards, so
+                // the picture is the design size and not a thumbnail of it.
+                const int designWidth = component.getWidth();
+                const int designHeight = component.getHeight();
+
                 // A popup is a window of its own, and a popup only opens out of a component
                 // that is on screen. The faceplate therefore goes into a real window for this
                 // capture, the real dropdown opens out of it, and the picture is drawn from
@@ -2433,6 +2440,7 @@ public:
                 menuWindow->setBounds (0, 0, component.getWidth(), component.getHeight());
                 menuWindow->setVisible (true);
 
+                component.setSize (designWidth, designHeight);
                 component.showMenuForCapture();
 
                 // Two frames for the popup window to be placed and painted.

@@ -3800,7 +3800,19 @@ int main (int argc, char** argv)
 
         const double durationSeconds = static_cast<double> (reader->lengthInSamples) / rate;
         const auto result = TrackAnalyzer::analyse (audio, rate);
-        const auto cues = TrackAnalyzer::autoCuePoints (result, durationSeconds, 8);
+        // The same call the app makes. This printed the older fixed-grid bank, so every
+        // cue number in an analysis report described a cue set the app never used: the
+        // report said the pads stopped at 71 s of a 138 s track when the app had put them
+        // on the section starts. A proof has to measure the component that does the thing.
+        const auto generated = TrackAnalyzer::autoCuePointsForSections (result, durationSeconds, 8);
+        std::vector<double> cues;
+        std::vector<juce::String> cueSections;
+
+        for (const auto& cue : generated)
+        {
+            cues.push_back (cue.seconds);
+            cueSections.push_back (cue.section);
+        }
         const double beatSeconds = result.bpm > 0.0 ? 60.0 / result.bpm : 0.0;
         const double firstBeat = result.firstBeatSeconds + result.barPhaseBeats * beatSeconds;
 
@@ -4061,7 +4073,8 @@ int main (int argc, char** argv)
         {
             const int beat = juce::roundToInt ((cues[i] - firstBeat) / juce::jmax (0.001, beatSeconds));
             json << (i == 0 ? "\n" : ",\n");
-            json << "    {\"seconds\": " << juce::String (cues[i], 3) << ", \"beat\": " << beat << "}";
+            json << "    {\"seconds\": " << juce::String (cues[i], 3) << ", \"beat\": " << beat
+                 << ", \"section\": \"" << cueSections[i] << "\"}";
         }
 
         json << "\n  ]\n";

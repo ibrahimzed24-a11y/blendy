@@ -651,7 +651,15 @@ void DeckView::refreshTempoReadout()
     // The played tempo, not the file's: two decks at 123 and 126 locked together
     // both read the same number, and a DJ can see the match without doing the
     // arithmetic. The percentage on the fader says how far it had to move.
-    bpmLabel.setText (juce::String (trackBpm * shownRate, 1), juce::dontSendNotification);
+    // The strip header used to print the tempo as well as the platter hub. Printed once,
+    // where a DJ looks for it: the hub.
+    bpmLabel.setText ({}, juce::dontSendNotification);
+
+    // Pitch is shown once, small, and only when it is not zero: a 0.0% under every fader
+    // is a number nobody reads.
+    tempoReadout.setText (juce::String ((shownRate - 1.0) * 100.0, 1) + "%",
+                          juce::dontSendNotification);
+    tempoReadout.setVisible (std::abs (shownRate - 1.0) > 0.0005);
 }
 
 void DeckView::setCueState (const std::array<double, Deck::numCuePoints>& cues,

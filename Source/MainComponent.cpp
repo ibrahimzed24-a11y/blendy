@@ -5326,45 +5326,50 @@ void MainComponent::paint (juce::Graphics& g)
 
     if (! crossBlockBounds.isEmpty())
     {
-        auto block = crossBlockBounds.reduced (metrics::space2, metrics::space1);
+        // A plain mixer fader, the kind every DJ expects: one recessed horizontal track,
+        // one raised rectangular handle that slides along it, a detent at the centre and
+        // A and B at the two ends. The crossing curves were decoration; he said so.
+        const auto block = crossBlockBounds;
+        const auto track = block.withSizeKeepingCentre (block.getWidth(), 10).toFloat();
 
         g.setColour (colour::surfaceWell);
-        g.fillRoundedRectangle (block.toFloat(), metrics::radiusMedium);
-        tokens::surfaces::stripes (g, block, metrics::radiusMedium, 6,
-                                   colour::stripe.withAlpha (0.7f));
+        g.fillRoundedRectangle (track, 5.0f);
+        g.setColour (colour::surfaceRecess.withAlpha (0.9f));
+        g.drawRoundedRectangle (track.reduced (0.5f), 5.0f, 1.0f);
 
-        // Two curves crossing: A to B in coral, B to A in cyan, with the handles on the
-        // curves at the crossfader's position.
-        const auto lane = block.reduced (metrics::space3, 6).toFloat();
         const float t = crossfader.getRange().getLength() > 0.0
                             ? static_cast<float> ((crossfader.getValue() - crossfader.getMinimum())
                                                   / (crossfader.getMaximum() - crossfader.getMinimum()))
                             : 0.5f;
 
-        juce::Path down, up;
-        down.startNewSubPath (lane.getX(), lane.getY());
-        down.cubicTo (lane.getCentreX(), lane.getY(), lane.getCentreX(), lane.getBottom(),
-                      lane.getRight(), lane.getBottom());
-        up.startNewSubPath (lane.getX(), lane.getBottom());
-        up.cubicTo (lane.getCentreX(), lane.getBottom(), lane.getCentreX(), lane.getY(),
-                    lane.getRight(), lane.getY());
+        // The centre detent, so the middle can be found without reading a number.
+        const float centreX = track.getCentreX();
+        g.setColour (colour::lineHighlight.withAlpha (0.55f));
+        g.fillRect (juce::Rectangle<float> (1.0f, track.getHeight() + 8.0f)
+                        .withCentre ({ centreX, track.getCentreY() }));
 
-        g.setColour (colour::pluginEcho.withAlpha (0.85f));
-        g.strokePath (down, juce::PathStrokeType (2.0f));
-        g.setColour (colour::accentSignal.withAlpha (0.85f));
-        g.strokePath (up, juce::PathStrokeType (2.0f));
+        const float handleWidth = 22.0f;
+        const float handleX = track.getX() + (track.getWidth() - handleWidth) * t;
+        const auto handle = juce::Rectangle<float> (handleWidth, block.getHeight() - 8.0f)
+                                .withCentre ({ handleX + handleWidth * 0.5f, block.getCentreY() });
 
-        for (int deck = 0; deck < 2; ++deck)
-        {
-            const float x = lane.getX() + lane.getWidth() * t;
-            const float y = deck == 0 ? lane.getBottom() - (lane.getBottom() - lane.getY()) * t
-                                      : lane.getY() + (lane.getBottom() - lane.getY()) * t;
+        g.setColour (colour::surfaceRaised);
+        g.fillRoundedRectangle (handle, 4.0f);
+        g.setColour (colour::lineHighlight.withAlpha (0.8f));
+        g.drawRoundedRectangle (handle.reduced (0.5f), 4.0f, 1.0f);
+        g.setColour (colour::surfaceRecess.withAlpha (0.55f));
+        g.drawRoundedRectangle (handle.reduced (1.5f), 3.0f, 1.0f);
+        g.setColour (colour::accentSignal);
+        g.fillRect (juce::Rectangle<float> (2.0f, handle.getHeight() * 0.5f)
+                        .withCentre (handle.getCentre()));
 
-            g.setColour (colour::surfacePanel);
-            g.fillEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre ({ x, y }));
-            g.setColour (deck == 0 ? colour::pluginEcho : colour::accentSignal);
-            g.drawEllipse (juce::Rectangle<float> (12.0f, 12.0f).withCentre ({ x, y }), 2.0f);
-        }
+        // A and B at the two ends, so the direction of the fader is never in doubt.
+        g.setColour (colour::textTertiary);
+        g.setFont (type::label());
+        g.drawText ("A", block.withTrimmedRight (block.getWidth() - 12),
+                    juce::Justification::centredLeft, false);
+        g.drawText ("B", block.withTrimmedLeft (block.getWidth() - 12),
+                    juce::Justification::centredRight, false);
     }
 
     if (! pluginChipBounds.isEmpty())

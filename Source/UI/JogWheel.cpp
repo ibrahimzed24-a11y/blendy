@@ -120,33 +120,17 @@ void JogWheel::paint (juce::Graphics& g)
     g.setColour (colour::lineStrong);
     g.drawEllipse (hub, 1.0f);
 
-    // The tempo inside the platter, the way the reference draws it: the offset it
-    // applied above, the figures in the middle, the unit underneath. Three rows with
-    // their own heights, so a large BPM figure cannot grow into the unit below it.
+    // One number, in the middle of the platter: the tempo. He said the stack of pitch,
+    // tempo and unit around each jog was overwhelming, and he is right.
     if (tempoBpm > 0.0)
     {
-        auto hubArea = hub.reduced (radius * 0.10f);
-        const float rowOffset = hubArea.getHeight() * 0.24f;
-        const float rowBpm = hubArea.getHeight() * 0.46f;
-        const float rowUnit = hubArea.getHeight() * 0.20f;
+        auto hubArea = hub.reduced (radius * 0.08f);
 
-        g.setColour (colour::textSecondary);
-        g.setFont (juce::Font (juce::FontOptions (juce::jmax (9.0f, rowOffset * 0.62f))));
-        g.drawText (juce::String (tempoOffset, 1) + "%",
-                    hubArea.removeFromTop (rowOffset).toNearestInt(),
-                    juce::Justification::centred, false);
-
-        g.setColour (colour::accentSignal);
-        g.setFont (juce::Font (juce::FontOptions (juce::jmax (11.0f, rowBpm * 0.78f),
+        g.setColour (colour::textPrimary);
+        g.setFont (juce::Font (juce::FontOptions (juce::jmax (12.0f, radius * 0.34f),
                                                   juce::Font::bold)));
-        g.drawFittedText (juce::String (tempoBpm, 1),
-                          hubArea.removeFromTop (rowBpm).toNearestInt(),
-                          juce::Justification::centred, 1, 0.6f);
-
-        g.setColour (colour::textTertiary);
-        g.setFont (juce::Font (juce::FontOptions (juce::jmax (8.0f, rowUnit * 0.62f))));
-        g.drawText ("BPM", hubArea.removeFromTop (rowUnit).toNearestInt(),
-                    juce::Justification::centred, false);
+        g.drawFittedText (juce::String (tempoBpm, 1), hubArea.toNearestInt(),
+                          juce::Justification::centred, 1, 0.55f);
     }
 
     // Playhead marker on the platter edge.

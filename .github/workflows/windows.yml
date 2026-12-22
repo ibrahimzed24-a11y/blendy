@@ -12,9 +12,36 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  # The same rule the Linux captures job enforces: the app must compile on the other
+  # platform before this run's picture or installer is worth anything.
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: macOS must compile
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          for attempt in $(seq 1 90); do
+            state=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+                      "https://api.github.com/repos/$REPO/actions/runs?head_sha=$SHA&per_page=60" \
+                    | jq -r '[.workflow_runs[] | select(.name=="Blendy build")] | if length==0 then "missing" else ((.[0].status) + ":" + (.[0].conclusion // "none")) end')
+            case "$state" in
+              completed:success) echo "macOS compiled"; exit 0 ;;
+              completed:*) echo "::error::the macOS build finished $state for $SHA; no Windows capture or installer from a commit that does not build"; exit 1 ;;
+              *) echo "Blendy build $state"; sleep 20 ;;
+            esac
+          done
+          echo "::error::the macOS build did not finish for $SHA"; exit 1
+
   windows:
+    needs: preflight
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -61,6 +88,18 @@ jobs:
             ForEach-Object { Write-Output "TRAIL=$($_.FullName)"; Copy-Item $_.FullName "trail-windows.log" }
           if (Test-Path "trail-windows.log") { Get-Content "trail-windows.log" }
 
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          # Inno Setup is the smallest thing that produces a real installer rather than a
+          # zip he has to unpack.
+          choco install innosetup --no-progress -y
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(Blendy VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          Write-Output "VERSION=$version"
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" "packaging\windows\blendy.iss"
+          if ($LASTEXITCODE -ne 0) { throw "the installer build failed" }
+          Get-ChildItem dist | ForEach-Object { Write-Output "INSTALLER $($_.Name) $([math]::Round($_.Length/1MB,1)) MB" }
+
       - name: Upload whatever came out
         if: always()
         uses: actions/upload-artifact@v4
@@ -71,3 +110,4 @@ jobs:
             windows-launch.out
             capture-windows.png
             binaries.txt
+            dist/*.exe

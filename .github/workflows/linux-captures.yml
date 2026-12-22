@@ -12,9 +12,43 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  # The rule, from the morning the macOS and Windows builds had been failing for several
+  # commits while Linux kept producing pictures: a capture is only evidence if the app
+  # compiles on the platforms he actually runs. A picture of a build nobody can open hides
+  # the failure, so no capture is taken until both other platforms have compiled.
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Both other platforms must compile
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -u
+          check() {
+            name="$1"
+            for attempt in $(seq 1 90); do
+              state=$(curl -s -H "Authorization: Bearer $GH_TOKEN" \
+                        "https://api.github.com/repos/$REPO/actions/runs?head_sha=$SHA&per_page=60" \
+                      | jq -r --arg n "$name" '[.workflow_runs[] | select(.name==$n)] | if length==0 then "missing" else ((.[0].status) + ":" + (.[0].conclusion // "none")) end')
+              case "$state" in
+                completed:success) echo "$name compiled"; return 0 ;;
+                completed:*) echo "::error::$name finished $state for $SHA; no capture is taken from a commit that does not build"; return 1 ;;
+                *) echo "$name $state"; sleep 20 ;;
+              esac
+            done
+            echo "::error::$name did not finish for $SHA"; return 1
+          }
+          check "Blendy build"
+          check "windows"
+
   captures:
+    needs: preflight
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

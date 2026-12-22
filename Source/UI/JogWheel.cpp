@@ -113,8 +113,11 @@ void JogWheel::paint (juce::Graphics& g)
                     1.0f);
     }
 
-    // Centre hub.
-    const auto hub = juce::Rectangle<float> (radius * 0.62f, radius * 0.62f).withCentre (centre);
+    // Centre hub. It was 0.62 of the radius across, which is narrower than the tempo
+    // printed in it: the number was squeezed and, on Windows where the same font is wider,
+    // the last digit was cut off. The well is widened to hold the number, and the type size
+    // is untouched, so the macOS reading stays exactly as it was.
+    const auto hub = juce::Rectangle<float> (radius * 1.16f, radius * 0.82f).withCentre (centre);
     g.setColour (colour::surfaceWell);
     g.fillEllipse (hub);
     g.setColour (colour::lineStrong);
@@ -124,22 +127,24 @@ void JogWheel::paint (juce::Graphics& g)
     // tempo and unit around each jog was overwhelming, and he is right.
     if (tempoBpm > 0.0)
     {
-        auto hubArea = hub.reduced (radius * 0.08f);
+        auto hubArea = hub.reduced (radius * 0.05f);
 
         g.setColour (colour::textPrimary);
         g.setFont (juce::Font (juce::FontOptions (juce::jmax (12.0f, radius * 0.34f),
                                                   juce::Font::bold)));
         g.drawFittedText (juce::String (tempoBpm, 1), hubArea.toNearestInt(),
-                          juce::Justification::centred, 1, 0.55f);
+                          juce::Justification::centred, 1, 0.9f);
     }
 
     // Playhead marker on the platter edge.
     const float markerAngle = juce::MathConstants<float>::twoPi * positionFraction;
+    // The marker sits outside the widened well, so it still reads as the playhead
+    // rather than as a line through the tempo.
     g.setColour (colour::accentSignal);
-    g.drawLine (centre.x + std::sin (markerAngle) * radius * 0.30f,
-                centre.y - std::cos (markerAngle) * radius * 0.30f,
-                centre.x + std::sin (markerAngle) * radius * 0.58f,
-                centre.y - std::cos (markerAngle) * radius * 0.58f,
+    g.drawLine (centre.x + std::sin (markerAngle) * radius * 0.66f,
+                centre.y - std::cos (markerAngle) * radius * 0.66f,
+                centre.x + std::sin (markerAngle) * radius * 0.90f,
+                centre.y - std::cos (markerAngle) * radius * 0.90f,
                 2.0f);
 
     if (engaged || held)

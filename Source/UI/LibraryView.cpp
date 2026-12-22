@@ -1202,7 +1202,14 @@ void LibraryView::paint (juce::Graphics& g)
     {
         g.setColour (colour::surfaceInset);
         g.fillRoundedRectangle (listLaneBounds.toFloat(), metrics::radiusSmall);
-        tokens::surfaces::stripes (g, listLaneBounds, metrics::radiusSmall, 6, colour::surfaceWell);
+
+        // The stripes mark rows, so they stop where the rows stop. Running them down the
+        // whole lane turned two tracks in a tall window into two tracks over a striped
+        // void, which reads as a loading failure rather than as empty space.
+        const int rowsHeight = juce::jmin (listLaneBounds.getHeight(),
+                                           rows.size() * rowHeight + metrics::space1 * 2);
+        tokens::surfaces::stripes (g, listLaneBounds.withHeight (rowsHeight),
+                                   metrics::radiusSmall, 6, colour::surfaceWell);
     }
 
     if (! railBounds.isEmpty())

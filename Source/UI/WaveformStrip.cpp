@@ -156,7 +156,10 @@ void WaveformStrip::paint (juce::Graphics& g)
     if (sectionMarks != nullptr && ! sectionMarks->empty()
         && sectionBarSeconds > 0.0 && sectionDuration > 0.0 && ! overviewArea.isEmpty())
     {
-        auto band = overviewArea.removeFromTop (34).toFloat().reduced (1.0f, 0.0f);
+        // A copy, not the member: paint() was shrinking overviewArea on every repaint, so
+        // the waveform child sat over most of the band and only its top few pixels showed.
+        auto bandArea = overviewArea;
+        auto band = bandArea.removeFromTop (34).toFloat().reduced (1.0f, 0.0f);
         int sectionIndex = 0;
 
         for (const auto& section : *sectionMarks)

@@ -17,6 +17,24 @@ WaveformStrip::WaveformStrip (juce::String deckName)
     setOpaque (false);
 }
 
+juce::Rectangle<int> WaveformStrip::waveformArea() const
+{
+    for (auto* child : children)
+        if (child != nullptr && child->getName() == "overview")
+            return child->getBounds();
+
+    return overviewArea;
+}
+
+std::pair<double, double> WaveformStrip::waveformWindow() const
+{
+    for (auto* child : children)
+        if (auto* wave = dynamic_cast<WaveformView*> (child))
+            return wave->visibleWindow();
+
+    return { 0.0, 0.0 };
+}
+
 void WaveformStrip::adopt (juce::Component* component)
 {
     if (component == nullptr)

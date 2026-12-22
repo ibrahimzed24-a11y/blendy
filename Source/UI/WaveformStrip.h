@@ -46,6 +46,16 @@ public:
     /** The section meter's own state, for a proof to read instead of a picture. */
     juce::String sectionMeterState() const;
 
+    /** Where the waveform itself sits inside this strip. A proof that scans the strip for
+        cue marks has to know the waveform's own rectangle: the deck's coordinates and the
+        strip's are not the same space, and the difference is what made the cue proof report
+        zero marks on a deck with seven cues on it. */
+    juce::Rectangle<int> waveformArea() const;
+
+    /** The stretch of the track the waveform is showing, from the component that draws it,
+        so a proof's expected positions and the drawn positions come from one source. */
+    std::pair<double, double> waveformWindow() const;
+
     void resized() override;
     void paint (juce::Graphics&) override;
 

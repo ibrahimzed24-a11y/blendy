@@ -4593,11 +4593,13 @@ juce::String MainComponent::proofCueMarkPixels()
     if (strip.getWidth() < 8 || strip.getHeight() < 8)
         return juce::String ("{\"cueMarks\": {\"error\": \"the waveform strip has no size\"}}");
 
-    const auto stripOrigin = strip.getBounds().getPosition();
-
-    const auto area = deckA->detailBounds().translated (-stripOrigin.x, -stripOrigin.y);
-    const auto drawn = deckA->detailWindowArea().translated (-stripOrigin.x, -stripOrigin.y);
-    const auto window = deckA->detailWindow();
+    // The waveform is adopted into the strip, so the strip's snapshot contains it at the
+    // waveform's own rectangle inside the strip. Asking the deck for its detail bounds and
+    // then translating by the strip's origin mixed two coordinate spaces, and the scan
+    // landed on a region with no cue marks in it: seven cues on the deck, zero found.
+    const auto drawn = strip.waveformArea();
+    const auto area = drawn;
+    const auto window = strip.waveformWindow();
 
     // The playhead is the same teal as a cue mark, so the deck is sent to the end: it
     // then sits at the right edge, out of the way of the cues being measured.

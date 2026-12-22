@@ -92,14 +92,19 @@ jobs:
           Copy-Item selftest-out/long.wav selftest-out/long-b.wav
 
       - name: Run the app and keep the trail
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos_gate) }}
         shell: pwsh
+        env:
+          SKIP_GATE: ${{ inputs.skip_macos_gate }}
         run: |
           $bin = (Get-ChildItem -Recurse -File build -Include Blendy.exe | Select-Object -First 1).FullName
           Write-Output "BIN=$bin"
+          # On the path that skips the macOS gate this picture is a look at the app, not
+          # evidence of a build: it is named as a check so it can never be mistaken for the
+          # capture that gets sent.
+          $name = if ($env:SKIP_GATE -eq 'true') { 'capture-check-windows.png' } else { 'capture-windows.png' }
           # The process may die here. Its exit code and its last breadcrumb are both wanted,
           # so nothing about this step is allowed to stop the upload.
-          & $bin --capture capture-windows.png --size 1440x900 --library selftest-out selftest-out/long.wav selftest-out/long-b.wav 2>&1 |
+          & $bin --capture $name --size 1440x900 --library selftest-out selftest-out/long.wav selftest-out/long-b.wav 2>&1 |
             Tee-Object -FilePath windows-launch.out
           Write-Output "EXIT=$LASTEXITCODE"
           # The app writes its trail beside its application data, not in the workspace.
@@ -196,6 +201,7 @@ jobs:
             trail-windows.log
             windows-launch.out
             capture-windows.png
+            capture-check-windows.png
             binaries.txt
             dist/*.exe
             trail-empty.log

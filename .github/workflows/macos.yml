@@ -1104,12 +1104,10 @@ jobs:
           New-Item -ItemType Directory -Force -Path dumps | Out-Null
 
       - name: The app opens and loads a track on Windows
-        # This step runs the cueshot proof, and that proof is the thing that dies on
-        # Windows, not the app: the same commit runs the capture to a clean finish and
-        # leaves the ordinary app up for two minutes in the windows workflow. Until the
-        # runner is fixed, its death is recorded here without failing the build, so a
-        # harness defect cannot keep the dmg and the installer from being published. The
-        # product check is the plain soak, and that one does gate.
+        # The cue-mark proof is not evidence yet: it has reported zero marks on a deck with
+        # seven cues set, twice, so it is kept and recorded but it gates nothing until it
+        # agrees with a capture at least once. What is checked by eye is the capture, and
+        # what gates is the plain soak in the windows workflow.
         continue-on-error: true
         run: |
           # Blendy.exe is a windowed program, so PowerShell does not wait for it: the

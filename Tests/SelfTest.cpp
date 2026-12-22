@@ -3370,6 +3370,69 @@ int main (int argc, char** argv)
             beatRatioSecondHalf = ratioOver (durationSeconds * 0.5, durationSeconds);
         }
 
+        // The inter-kick interval, measured directly rather than inferred from a model:
+        // peak-pick the low band and take the median gap between hits. If the median gap
+        // disagrees with the label, the file is not at the tempo its name claims, and that
+        // is worth knowing before anyone tunes a tempo estimator to a filename.
+        double medianGapSeconds = 0.0;
+        {
+            const int hop = juce::jmax (1, static_cast<int> (rate * 0.01));
+            const int hops = lengthSamples / hop;
+            std::vector<double> lowBand (static_cast<size_t> (juce::jmax (0, hops)), 0.0);
+
+            // A one-pole low pass at about 150 Hz, then a flux over it.
+            const double alpha = 1.0 - std::exp (-2.0 * juce::MathConstants<double>::pi * 150.0 / rate);
+            double state = 0.0;
+            std::vector<double> previous (static_cast<size_t> (juce::jmax (0, hops)), 0.0);
+
+            for (int h = 0; h < hops; ++h)
+            {
+                const int start = h * hop;
+                double energy = 0.0;
+
+                for (int i = 0; i < hop; ++i)
+                {
+                    const float v = audio.getSample (0, start + i);
+                    state += alpha * (static_cast<double> (v) - state);
+                    energy += state * state;
+                }
+
+                lowBand[static_cast<size_t> (h)] = energy;
+            }
+
+            for (int h = 1; h < hops; ++h)
+                previous[static_cast<size_t> (h)] = juce::jmax (0.0, lowBand[static_cast<size_t> (h)]
+                                                                       - lowBand[static_cast<size_t> (h - 1)]);
+
+            double mean = 0.0;
+            for (auto v : previous) mean += v;
+            mean /= juce::jmax (1, hops);
+
+            std::vector<int> onsets;
+
+            for (int h = 1; h + 1 < hops; ++h)
+                if (previous[static_cast<size_t> (h)] > mean * 2.5
+                    && previous[static_cast<size_t> (h)] >= previous[static_cast<size_t> (h - 1)]
+                    && previous[static_cast<size_t> (h)] >= previous[static_cast<size_t> (h + 1)])
+                    onsets.push_back (h);
+
+            std::vector<double> gaps;
+
+            for (size_t i = 1; i < onsets.size(); ++i)
+            {
+                const double gap = (onsets[i] - onsets[i - 1]) * 0.01;
+
+                if (gap > 0.15 && gap < 2.0)
+                    gaps.push_back (gap);
+            }
+
+            if (! gaps.empty())
+            {
+                std::sort (gaps.begin(), gaps.end());
+                medianGapSeconds = gaps[gaps.size() / 2];
+            }
+        }
+
         juce::String json;
         json << "{\"analyse\": {\n";
         json << "  \"file\": \"" << jsonEscape (file.getFileName()) << "\",\n";
@@ -3382,6 +3445,8 @@ int main (int argc, char** argv)
         json << "  \"key\": \"" << result.key.name() << "\",\n";
         json << "  \"camelot\": \"" << result.key.camelot() << "\",\n";
         json << "  \"beatEnergyRatio\": " << juce::String (beatRatio, 3) << ",\n";
+        json << "  \"medianOnsetGapSeconds\": " << juce::String (medianGapSeconds, 4) << ",\n";
+        json << "  \"medianOnsetBpm\": " << juce::String (medianGapSeconds > 0.0 ? 60.0 / medianGapSeconds : 0.0, 1) << ",\n";
         json << "  \"beatEnergyRatioFirstHalf\": " << juce::String (beatRatioFirstHalf, 3) << ",\n";
         json << "  \"beatEnergyRatioSecondHalf\": " << juce::String (beatRatioSecondHalf, 3) << ",\n";
         json << "  \"sections\": [";

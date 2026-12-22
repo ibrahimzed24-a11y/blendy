@@ -79,7 +79,7 @@ void WaveformStrip::resized()
 
         const auto id = child->getName();
 
-        if (id == "title")            child->setBounds (headerArea.withTrimmedLeft (80));
+        if (id == "title")            child->setBounds ({});   // the deck card carries it now
         else if (id == "tempo")       child->setBounds (tempoArea);
         else if (id == "key")         child->setBounds (keyArea);
         else if (id == "state")       child->setBounds (stateArea);

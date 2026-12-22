@@ -1173,6 +1173,13 @@ void DeckView::resized()
     // The gaps inside the card are 4 rather than 8: the space between two rows is worth
     // less than the height of a knob or a library row.
     const int rowGap = metrics::space1;
+    // The track's name lives on the card now that the lane carries no text at all.
+    {
+        auto titleRow = bounds.removeFromTop (18);
+        titleLabel.setBounds (titleRow);
+        bounds.removeFromTop (2);
+    }
+
     const int transportHeight = juce::jlimit (24, 34, bounds.getHeight() / 8);
     const int loopHeight = juce::jlimit (18, 26, bounds.getHeight() / 10);
     const int eqHeight = juce::jlimit (60, 88, (bounds.getHeight() * 21) / 50);

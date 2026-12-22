@@ -1392,10 +1392,13 @@ std::vector<TrackAnalyzer::AutoCue> TrackAnalyzer::autoCuePointsForSections (con
         if (seconds >= durationSeconds - 1.0e-6)
             break;
 
+        // Four beats, not two: at two, a grid pad a hair over two beats before a section
+        // start survived, and the bank held two pads 0.94 s apart that jump to the same
+        // place. A jump under a bar from the one next to it is not a second jump.
         bool tooClose = false;
 
         for (const auto& cue : cues)
-            if (std::abs (cue.seconds - seconds) < 2.0 * beatSeconds)
+            if (std::abs (cue.seconds - seconds) < 4.0 * beatSeconds)
                 tooClose = true;
 
         if (! tooClose)

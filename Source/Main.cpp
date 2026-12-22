@@ -25,6 +25,7 @@ struct LaunchOptions
     int soakMinutes = 0;
     int proofSeconds = 0;
     int cueProofSeconds = 0;
+    double resizeProofSeconds = 0.0;   // resize the faceplate while it plays, time the stalls
     int modeProofSeconds = 0;
     int deviceProofSeconds = 0;
     int loadTapSeconds = 0;   // LOAD and TAP TEMPO, each through its own control
@@ -131,6 +132,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--recordproof" && i + 1 < tokens.size())
         {
             options.recordProofSeconds = tokens[++i].getIntValue();
+        }
+        else if (token == "--resizeproof" && i + 1 < tokens.size())
+        {
+            options.resizeProofSeconds = juce::String (tokens[++i]).getDoubleValue();
         }
         else if (token == "--cueshot" && i + 1 < tokens.size())
         {
@@ -334,6 +339,7 @@ public:
 
         if (options.captureFile != juce::File() || options.soakMinutes > 0 || options.proofSeconds > 0
             || options.cueProofSeconds > 0 || options.modeProofSeconds > 0
+            || options.resizeProofSeconds > 0.0
             || options.deckCase >= 0 || options.modeCase >= 0 || options.deviceProofSeconds > 0
             || options.loadTapSeconds > 0 || options.noDeviceProofSeconds > 0
             || options.cuePadProofSeconds > 0 || options.liveProofSeconds > 0
@@ -370,6 +376,9 @@ public:
                 proof = std::make_unique<ProofRunner> (*this, *captureComponent, options.proofSeconds);
             else if (options.deviceProofSeconds > 0)
                 deviceProof = std::make_unique<DeviceProofRunner> (*this, *captureComponent, options.deviceProofSeconds);
+            else if (options.resizeProofSeconds > 0.0)
+                resizeProof = std::make_unique<ResizeProofRunner> (*this, *captureComponent,
+                                                                   options.resizeProofSeconds);
             else if (options.cueProofSeconds > 0)
                 cueProof = std::make_unique<CueProofRunner> (*this, *captureComponent, options.cueProofSeconds);
             else if (options.gridProofPhase > 0)
@@ -439,6 +448,7 @@ public:
         cuePadProof = nullptr;
         analysingProof = nullptr;
         cueMarkProof = nullptr;
+        resizeProof = nullptr;
         recordProof = nullptr;
         midiFeedbackProofRunner = nullptr;
         exportProof = nullptr;
@@ -2071,6 +2081,77 @@ public:
         in the pixels and compares each one with the position the window and the cue time
         give. The drawing is then proven rather than assumed.
     */
+    /**
+        Resize the faceplate while it plays, and time what that costs the UI thread.
+
+        This measures one of the two ways a resize can cost audio: the engine's own render
+        is not touched here, so a stall inside the audio callback would not show up. What it
+        does measure is how long the message thread is inside setSize() and resized(), which
+        is the thread that shares state with the audio thread; a block that takes longer than
+        one audio buffer is the thing that turns a resize into a click.
+    */
+    class ResizeProofRunner final : private juce::Timer
+    {
+    public:
+        ResizeProofRunner (BlendyApplication& ownerToUse, MainComponent& componentToUse,
+                           double secondsToRun)
+            : owner (ownerToUse), component (componentToUse), limit (secondsToRun)
+        {
+            startTimer (16);
+        }
+
+        ~ResizeProofRunner() override { stopTimer(); }
+
+    private:
+        void timerCallback() override
+        {
+            if (startTicks == 0)
+                startTicks = juce::Time::getHighResolutionTicks();
+
+            const double elapsed = juce::Time::highResolutionTicksToSeconds (
+                juce::Time::getHighResolutionTicks() - startTicks);
+
+            static const int sizes[][2] = { { 1440, 900 }, { 1180, 800 }, { 1280, 820 },
+                                            { 1600, 1000 }, { 1024, 700 } };
+            const auto& size = sizes[step % 5];
+
+            const auto before = juce::Time::getHighResolutionTicks();
+            component.setSize (size[0], size[1]);
+            const double ms = juce::Time::highResolutionTicksToSeconds (
+                juce::Time::getHighResolutionTicks() - before) * 1000.0;
+
+            worstMs = juce::jmax (worstMs, ms);
+            totalMs += ms;
+            ++step;
+
+            // One buffer at 512 samples and 48 kHz. A block longer than this is a block
+            // that would have run the audio thread out of samples if it had waited on it.
+            const double bufferMs = 1000.0 * 512.0 / 48000.0;
+
+            if (ms > bufferMs)
+                ++overBuffer;
+
+            if (elapsed >= limit)
+            {
+                std::printf ("{\"resizeProof\": {\"resizes\": %d, \"worstMs\": %.2f, "
+                             "\"meanMs\": %.2f, \"overOneBuffer\": %d, \"bufferMs\": %.2f}}\n",
+                             step, worstMs, step > 0 ? totalMs / step : 0.0, overBuffer, bufferMs);
+                std::fflush (stdout);
+                stopTimer();
+                owner.systemRequestedQuit();
+            }
+        }
+
+        BlendyApplication& owner;
+        MainComponent& component;
+        double limit = 0.0;
+        juce::int64 startTicks = 0;
+        int step = 0;
+        int overBuffer = 0;
+        double worstMs = 0.0;
+        double totalMs = 0.0;
+    };
+
     class CueMarkProofRunner final : private juce::Timer
     {
     public:
@@ -2570,6 +2651,7 @@ private:
     std::unique_ptr<CuePadProofRunner> cuePadProof;
     std::unique_ptr<AnalysingProofRunner> analysingProof;
     std::unique_ptr<CueMarkProofRunner> cueMarkProof;
+    std::unique_ptr<ResizeProofRunner> resizeProof;
     std::unique_ptr<LiveProofRunner> liveProof;
     std::unique_ptr<ExportProofRunner> exportProof;
     std::unique_ptr<RecordProofRunner> recordProof;

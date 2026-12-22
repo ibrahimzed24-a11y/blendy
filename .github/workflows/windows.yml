@@ -190,6 +190,11 @@ jobs:
           $bin = (Get-ChildItem -Recurse -File build -Include Blendy.exe | Select-Object -First 1).FullName
           $self = (Get-ChildItem -Recurse -File build -Include blendy_selftest.exe | Select-Object -First 1).FullName
           & $self --audiocheck 2>&1 | Tee-Object -FilePath audio-check.out
+          # Resize the faceplate while it runs and time the stalls on the message thread.
+          & $bin --resizeproof 20 --library selftest-out selftest-out/long.wav selftest-out/long-b.wav 2>&1 |
+            Tee-Object -FilePath resize-proof.out
+          Write-Output "RESIZE EXIT=$LASTEXITCODE"
+          Get-Content resize-proof.out -Tail 3
           Write-Output "AUDIOCHECK EXIT=$LASTEXITCODE"
           & $bin --proof 30 2>&1 | Tee-Object -FilePath audio-proof.out
           Write-Output "PROOF EXIT=$LASTEXITCODE"
@@ -229,5 +234,6 @@ jobs:
             trail-cueshot.log
             cueshot-launch.out
             audio-check.out
+            resize-proof.out
             audio-proof.out
             audio-modes.out

@@ -2568,9 +2568,33 @@ public:
                 component.setSize (designWidth, designHeight);
                 component.showMenuForCapture();
 
-                // Two frames for the popup window to be placed and painted.
-                juce::Timer::callAfterDelay (900, [this]
+                // The popup is a window of its own, and a fixed delay was a guess: on a
+                // Mac runner the menu had not appeared after 900 ms, so the capture counted
+                // one window and drew no menu at all, and the step failed on a missing line
+                // rather than a missing window. Ask until it is up, and say plainly when it
+                // never arrives instead of writing a picture of the faceplate alone.
+                auto tries = std::make_shared<int> (0);
+                auto take = std::make_shared<std::function<void()>>();
+
+                *take = [this, take, tries]
                 {
+                    auto& desktop = juce::Desktop::getInstance();
+                    int visible = 0;
+
+                    for (int i = 0; i < desktop.getNumComponents(); ++i)
+                    {
+                        auto* w = desktop.getComponent (i);
+
+                        if (w != nullptr && w->isVisible() && w->getPeer() != nullptr)
+                            ++visible;
+                    }
+
+                    if (visible < 2 && ++*tries < 25)
+                    {
+                        juce::Timer::callAfterDelay (200, [take] { (*take)(); });
+                        return;
+                    }
+
                     const auto shot = component.captureOpenMenu();
                     const auto menuFile = file.getSiblingFile ("capture-menu-live.png");
                     menuFile.deleteFile();
@@ -2581,6 +2605,9 @@ public:
                         png.writeImageToStream (shot.image, *menuStream);
                     }
 
+                    if (shot.windows < 2)
+                        std::printf ("{\"menuNeverOpened\": true, \"waitedMs\": %d}\n", 400 + 200 * *tries);
+
                     std::printf ("{\"menuLive\": \"%s\", \"windows\": %d, \"width\": %d, \"height\": %d}\n",
                                  menuFile.getFileName().toRawUTF8(), shot.windows,
                                  shot.image.getWidth(), shot.image.getHeight());
@@ -2588,7 +2615,9 @@ public:
 
                     stopTimer();
                     owner.quit();
-                });
+                };
+
+                juce::Timer::callAfterDelay (400, [take] { (*take)(); });
 
                 return;
             }

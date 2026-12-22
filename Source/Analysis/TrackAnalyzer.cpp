@@ -1008,32 +1008,206 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
 
             std::vector<juce::String> labels (energy.size());
 
-            // An intro is at the start and an outro is at the end, because that is what
-            // the words mean. Before this, every quiet block after the loudest one was
-            // called Outro, so a track whose blocks sat either side of the quiet line
-            // read Outro, Groove, Outro, Groove across its back half: keep-me came out
-            // "Intro 0+4 | Drop 4+4 | Outro 8+8 | Groove 16+16 | Outro 32+16 | Groove
-            // 48+32", which is not what that track does. A quiet block in the middle is
-            // a Break, wherever the loudest block happens to be.
+            // Boundaries from the music's own repetition, not from loudness. Each block of
+            // four bars is described by three numbers - the low band, the level and the
+            // high band - and two blocks are similar when those numbers are close. A
+            // boundary is a place where the blocks just after it look unlike the blocks
+            // just before it, which is what a texture change is; loudness alone put an
+            // Outro in the middle of a house track and a Drop twelve bars before the end.
+            const auto blockVector = [&] (size_t block)
+            {
+                std::array<double, 3> v { 0.0, 0.0, 0.0 };
+                const int first = firstBlock + static_cast<int> (block) * blockBeats;
+
+                for (int i = 0; i < blockBeats; ++i)
+                {
+                    const int index = first + i + beatsBefore;
+
+                    if (index < 0 || index >= static_cast<int> (features.size()))
+                        continue;
+
+                    v[0] += features[static_cast<size_t> (index)].low;
+                    v[1] += features[static_cast<size_t> (index)].rms;
+                    v[2] += features[static_cast<size_t> (index)].high;
+                }
+
+                for (auto& value : v)
+                    value /= juce::jmax (1, blockBeats);
+
+                return v;
+            };
+
+            std::vector<std::array<double, 3>> vectors;
+            vectors.reserve (energy.size());
+
+            for (size_t i = 0; i < energy.size(); ++i)
+                vectors.push_back (blockVector (i));
+
+            // Each dimension scaled to unit spread, so a loud low band cannot dominate.
+            std::array<double, 3> mean { 0.0, 0.0, 0.0 };
+            std::array<double, 3> spread { 1.0e-9, 1.0e-9, 1.0e-9 };
+
+            for (const auto& v : vectors)
+                for (int d = 0; d < 3; ++d)
+                    mean[static_cast<size_t> (d)] += v[static_cast<size_t> (d)];
+
+            for (int d = 0; d < 3; ++d)
+                mean[static_cast<size_t> (d)] /= juce::jmax (1.0, static_cast<double> (vectors.size()));
+
+            for (const auto& v : vectors)
+                for (int d = 0; d < 3; ++d)
+                {
+                    const double diff = v[static_cast<size_t> (d)] - mean[static_cast<size_t> (d)];
+                    spread[static_cast<size_t> (d)] += diff * diff;
+                }
+
+            for (int d = 0; d < 3; ++d)
+                spread[static_cast<size_t> (d)] = std::sqrt (spread[static_cast<size_t> (d)]
+                                                             / juce::jmax (1.0, static_cast<double> (vectors.size())));
+
+            const auto normalised = [&] (size_t i)
+            {
+                std::array<double, 3> v {};
+
+                for (int d = 0; d < 3; ++d)
+                    v[static_cast<size_t> (d)] = (vectors[i][static_cast<size_t> (d)]
+                                                  - mean[static_cast<size_t> (d)])
+                                                 / juce::jmax (1.0e-9, spread[static_cast<size_t> (d)]);
+
+                return v;
+            };
+
+            const auto distance = [&] (size_t a, size_t b)
+            {
+                const auto va = normalised (a);
+                const auto vb = normalised (b);
+                double sum = 0.0;
+
+                for (int d = 0; d < 3; ++d)
+                {
+                    const double diff = va[static_cast<size_t> (d)] - vb[static_cast<size_t> (d)];
+                    sum += diff * diff;
+                }
+
+                return std::sqrt (sum);
+            };
+
+            const int window = 4;   // four blocks either side: sixteen bars
+            std::vector<double> novelty (energy.size(), 0.0);
+
             for (size_t i = 0; i < energy.size(); ++i)
             {
-                const bool quiet = energy[i] < median * 0.85;
-                const bool rising = i > 0 && energy[i] > energy[i - 1];
-                const bool head = i * 4 <= energy.size();
-                const bool tail = i * 4 >= energy.size() * 3;
+                double inside = 0.0, across = 0.0;
+                int insideCount = 0, acrossCount = 0;
 
-                if (i == peakIndex)
-                    labels[i] = "Drop";
-                else if (i < peakIndex && rising && energy[i] > median)
-                    labels[i] = "Build";
-                else if (quiet && head && i < peakIndex)
-                    labels[i] = "Intro";
-                else if (quiet && tail)
-                    labels[i] = "Outro";
-                else if (quiet)
-                    labels[i] = "Breakdown";   // his word for the quiet block in the middle
+                for (int a = 1; a <= window; ++a)
+                    for (int b = 1; b <= window; ++b)
+                    {
+                        const int before = static_cast<int> (i) - a;
+                        const int after = static_cast<int> (i) + b - 1;
+
+                        if (before < 0 || after >= static_cast<int> (energy.size()))
+                            continue;
+
+                        across += distance (static_cast<size_t> (before), static_cast<size_t> (after));
+                        ++acrossCount;
+                    }
+
+                for (int a = 1; a <= window; ++a)
+                    for (int b = a + 1; b <= window; ++b)
+                    {
+                        const int first = static_cast<int> (i) - b;
+                        const int second = static_cast<int> (i) - a;
+
+                        if (first < 0 || second < 0)
+                            continue;
+
+                        inside += distance (static_cast<size_t> (first), static_cast<size_t> (second));
+                        ++insideCount;
+
+                        const int third = static_cast<int> (i) + a - 1;
+                        const int fourth = static_cast<int> (i) + b - 1;
+
+                        if (third >= static_cast<int> (energy.size()) || fourth >= static_cast<int> (energy.size()))
+                            continue;
+
+                        inside += distance (static_cast<size_t> (third), static_cast<size_t> (fourth));
+                        ++insideCount;
+                    }
+
+                const double acrossMean = acrossCount > 0 ? across / acrossCount : 0.0;
+                const double insideMean = insideCount > 0 ? inside / insideCount : 0.0;
+
+                novelty[i] = acrossMean - insideMean;
+            }
+
+            // Boundaries: peaks of the novelty curve, at least four blocks apart, and
+            // never in the first or last block of the track.
+            std::vector<size_t> boundaries;
+
+            for (size_t i = 4; i + 4 < energy.size(); ++i)
+                if (novelty[i] > 0.0
+                    && novelty[i] >= novelty[i - 1] && novelty[i] >= novelty[i + 1]
+                    && (boundaries.empty() || i - boundaries.back() >= 4))
+                    boundaries.push_back (i);
+
+            // One segment per run between boundaries, labelled by its own level and where
+            // it sits. His words: Intro, Build, Drop, Breakdown, Outro, and Groove for the
+            // steady full-energy body his five do not name.
+            std::vector<std::pair<size_t, size_t>> segments;
+
+            {
+                size_t from = 0;
+
+                for (auto boundary : boundaries)
+                {
+                    if (boundary > from)
+                        segments.emplace_back (from, boundary);
+
+                    from = boundary;
+                }
+
+                if (from < energy.size())
+                    segments.emplace_back (from, energy.size());
+            }
+
+            std::vector<double> segmentEnergy (segments.size(), 0.0);
+
+            for (size_t s = 0; s < segments.size(); ++s)
+            {
+                double sum = 0.0;
+
+                for (size_t i = segments[s].first; i < segments[s].second; ++i)
+                    sum += energy[i];
+
+                segmentEnergy[s] = sum / juce::jmax (1.0, static_cast<double> (segments[s].second - segments[s].first));
+            }
+
+            size_t loudestSegment = 0;
+
+            for (size_t s = 0; s < segments.size(); ++s)
+                if (segmentEnergy[s] > segmentEnergy[loudestSegment])
+                    loudestSegment = s;
+
+            for (size_t s = 0; s < segments.size(); ++s)
+            {
+                juce::String name;
+
+                if (s == 0 && segmentEnergy[s] < median)
+                    name = "Intro";
+                else if (s + 1 == segments.size() && segmentEnergy[s] < median)
+                    name = "Outro";
+                else if (s == loudestSegment)
+                    name = "Drop";
+                else if (segmentEnergy[s] < median * 0.85)
+                    name = "Breakdown";
+                else if (s > 0 && s <= loudestSegment && segmentEnergy[s] > segmentEnergy[s - 1] * 1.02)
+                    name = "Build";
                 else
-                    labels[i] = "Groove";
+                    name = "Groove";
+
+                for (size_t i = segments[s].first; i < segments[s].second; ++i)
+                    labels[i] = name;
             }
 
             for (size_t i = 0; i < labels.size(); )

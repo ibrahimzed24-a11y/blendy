@@ -2567,8 +2567,10 @@ public:
                 menuWindow->setContentNonOwned (&component, false);
                 menuWindow->setBounds (0, 0, component.getWidth(), component.getHeight());
                 menuWindow->setVisible (true);
+                menuWindow->toFront (true);
 
                 component.setSize (designWidth, designHeight);
+                component.grabKeyboardFocus();
                 component.showMenuForCapture();
 
                 // The popup is a window of its own, and a fixed delay was a guess: on a
@@ -2594,6 +2596,12 @@ public:
 
                     if (visible < 2 && ++*tries < 25)
                     {
+                        // A popup that did not come up the first time is asked again rather
+                        // than waited for: on the Mac runner the menu never appeared at all
+                        // in five seconds, which is not slowness, it is the open not taking.
+                        if ((*tries % 5) == 0)
+                            component.showMenuForCapture();
+
                         juce::Timer::callAfterDelay (200, [take] { (*take)(); });
                         return;
                     }

@@ -83,14 +83,18 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
 
     // Typed explicitly: a braced list of pointers of different classes does not deduce on
     // MSVC, and the strip takes them all as plain components anyway.
+    // The title stays on the card: the lane carries no text now, and the one thing that
+    // had to survive the header going away is which track is loaded.
     const std::initializer_list<juce::Component*> adopted
     {
-        &titleLabel, &bpmLabel, &keyLabel, &stateLabel,
+        &bpmLabel, &keyLabel, &stateLabel,
         &mixInLabel, &mixOutLabel, &overview, &detail
     };
 
     for (auto* component : adopted)
         waveformStrip->adopt (component);
+
+    addAndMakeVisible (titleLabel);
 
 
     for (auto* label : { &mixInLabel, &mixOutLabel })

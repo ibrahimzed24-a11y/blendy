@@ -93,6 +93,15 @@ void WaveformView::setMixOut (bool active, double seconds)
     repaint();
 }
 
+void WaveformView::setTimelineSeconds (double seconds)
+{
+    if (juce::approximatelyEqual (timelineSeconds, seconds))
+        return;
+
+    timelineSeconds = seconds;
+    repaint();
+}
+
 void WaveformView::setZoomSeconds (double seconds)
 {
     zoomSeconds = juce::jlimit (minZoomSeconds, maxZoomSeconds, seconds);
@@ -649,10 +658,14 @@ void WaveformView::paint (juce::Graphics& g)
     // ---- whole-track strip ----------------------------------------------
     if (! strip.isEmpty())
     {
+        // One timeline for both lanes: the same column is the same moment in deck A and
+        // deck B, which is what makes a grid comparable across the two.
+        const double timeline = timelineSeconds > 0.0 ? timelineSeconds : duration;
+
         g.setColour (colour::lineHairline);
         g.fillRect (juce::Rectangle<float> (inner.getX(), strip.getBottom() + stripGap * 0.5f, inner.getWidth(), 1.0f));
 
-        drawPeaks (strip, 0.0, duration);
+        drawPeaks (strip, 0.0, timeline);
 
         // The beat grid across the lane, so a match can be seen rather than heard: a beat
         // is a hairline, a bar is stronger, every fourth bar stronger still. Thin and
@@ -662,14 +675,14 @@ void WaveformView::paint (juce::Graphics& g)
             const double beatSeconds = 60.0 / bpm;
             const auto timeToX = [&] (double t)
             {
-                return strip.getX() + strip.getWidth() * static_cast<float> (t / duration);
+                return strip.getX() + strip.getWidth() * static_cast<float> (t / timeline);
             };
 
             for (int beat = 0; ; ++beat)
             {
                 const double t = firstBeat + beat * beatSeconds;
 
-                if (t > duration)
+                if (t > timeline)
                     break;
 
                 if (t < 0.0)
@@ -697,7 +710,7 @@ void WaveformView::paint (juce::Graphics& g)
 
         // Named, coloured section bands across the whole track: where the intro
         // ends, where the drop lands, and how many bars each stretch runs for.
-        if (sections != nullptr && bpm > 0.0 && duration > 0.0 && strip.getWidth() > 120.0f)
+        if (sections != nullptr && bpm > 0.0 && timeline > 0.0 && strip.getWidth() > 120.0f)
         {
             const double beatSeconds = 60.0 / bpm;
             const double barSeconds = 4.0 * beatSeconds;
@@ -707,11 +720,11 @@ void WaveformView::paint (juce::Graphics& g)
                 const double from = firstBeat + (barPhase + section.startBar * 4) * beatSeconds;
                 const double to = from + section.barCount * barSeconds;
 
-                if (to <= 0.0 || from >= duration)
+                if (to <= 0.0 || from >= timeline)
                     continue;
 
-                const float x1 = strip.getX() + strip.getWidth() * static_cast<float> (juce::jmax (0.0, from) / duration);
-                const float x2 = strip.getX() + strip.getWidth() * static_cast<float> (juce::jmin (duration, to) / duration);
+                const float x1 = strip.getX() + strip.getWidth() * static_cast<float> (juce::jmax (0.0, from) / timeline);
+                const float x2 = strip.getX() + strip.getWidth() * static_cast<float> (juce::jmin (timeline, to) / timeline);
                 const float width = juce::jmax (1.0f, x2 - x1);
 
                 juce::Colour band (0xff3a6ea5);
@@ -734,8 +747,8 @@ void WaveformView::paint (juce::Graphics& g)
 
         if (loopActive && loopEnd > loopStart)
         {
-            const float x1 = strip.getX() + strip.getWidth() * static_cast<float> (loopStart / duration);
-            const float x2 = strip.getX() + strip.getWidth() * static_cast<float> (loopEnd / duration);
+            const float x1 = strip.getX() + strip.getWidth() * static_cast<float> (loopStart / timeline);
+            const float x2 = strip.getX() + strip.getWidth() * static_cast<float> (loopEnd / timeline);
             g.setColour (colour::accentSignal.withAlpha (0.25f));
             g.fillRect (juce::Rectangle<float> (x1, strip.getY(), juce::jmax (1.0f, x2 - x1), strip.getHeight()));
         }
@@ -744,10 +757,10 @@ void WaveformView::paint (juce::Graphics& g)
         {
             const double cue = cues[static_cast<size_t> (pad)];
 
-            if (cue < 0.0 || cue > duration)
+            if (cue < 0.0 || cue > timeline)
                 continue;
 
-            const float x = strip.getX() + strip.getWidth() * static_cast<float> (cue / duration);
+            const float x = strip.getX() + strip.getWidth() * static_cast<float> (cue / timeline);
             const int markX = juce::jlimit (juce::roundToInt (strip.getX()) + 1,
                                             juce::roundToInt (strip.getRight()) - 1,
                                             juce::roundToInt (x));
@@ -760,7 +773,7 @@ void WaveformView::paint (juce::Graphics& g)
         // colour with a flag so it cannot be mistaken for a cue tick.
         if (mixOutActive && mixOutSeconds > 0.0 && mixOutSeconds <= duration)
         {
-            const float x = strip.getX() + strip.getWidth() * static_cast<float> (mixOutSeconds / duration);
+            const float x = strip.getX() + strip.getWidth() * static_cast<float> (mixOutSeconds / timeline);
 
             g.setColour (colour::stateWarn);
             g.fillRect (juce::Rectangle<float> (x - 1.0f, strip.getY(), 2.0f, strip.getHeight()));
@@ -773,13 +786,13 @@ void WaveformView::paint (juce::Graphics& g)
         // The part of the track the window is showing.
         if (duration > length)
         {
-            const float x1 = strip.getX() + strip.getWidth() * static_cast<float> (start / duration);
-            const float x2 = strip.getX() + strip.getWidth() * static_cast<float> (end / duration);
+            const float x1 = strip.getX() + strip.getWidth() * static_cast<float> (start / timeline);
+            const float x2 = strip.getX() + strip.getWidth() * static_cast<float> (end / timeline);
             g.setColour (colour::lineStrong);
             g.drawRect (juce::Rectangle<float> (x1, strip.getY(), juce::jmax (1.0f, x2 - x1), strip.getHeight()), 1.0f);
         }
 
-        const float playheadX = strip.getX() + strip.getWidth() * static_cast<float> (juce::jlimit (0.0, 1.0, position / duration));
+        const float playheadX = strip.getX() + strip.getWidth() * static_cast<float> (juce::jlimit (0.0, 1.0, position / timeline));
         g.setColour (colour::accentSignal);
         g.fillRect (juce::Rectangle<float> (playheadX, strip.getY(), 2.0f, strip.getHeight()));
     }

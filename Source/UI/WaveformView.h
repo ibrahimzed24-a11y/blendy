@@ -85,6 +85,11 @@ public:
     bool isMixOutActive() const noexcept { return mixOutActive; }
     void setZoomSeconds (double seconds);
 
+    /** The shared timeline both lanes are drawn on, in seconds. Both decks are given the
+        longer of the two tracks, so the same screen column is the same moment in each
+        lane and two grids in phase line up while two grids drifting do not. */
+    void setTimelineSeconds (double seconds);
+
     /** 0 = frequency bands, 1 = a single outline. */
     /** The reference draws its detailed waveform vertically, time running down, so
         the two decks' detail views sit side by side in the middle of the mixer. */
@@ -144,6 +149,7 @@ private:
     int barPhase = 0;
     double duration = 0.0;
     double zoomSeconds = 8.0;
+    double timelineSeconds = 0.0;
     bool vertical = true;
     bool overviewOnly = false;
     bool detailOnly = false;

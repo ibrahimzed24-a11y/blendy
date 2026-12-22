@@ -1752,6 +1752,20 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         deckA->setSyncEnabled (engine.deck (1).getBpm() > 0.0);
         deckB->setSyncEnabled (engine.deck (0).getBpm() > 0.0);
 
+        // Both lanes are drawn on one timeline: the longer of the two tracks. The same
+        // screen column is then the same moment in each, so two grids in phase line up
+        // and two grids drifting do not.
+        {
+            const double shared = juce::jmax (engine.deck (0).getDurationSeconds(),
+                                              engine.deck (1).getDurationSeconds());
+
+            if (shared > 0.0)
+            {
+                deckA->waveform().setTimelineSeconds (shared);
+                deckB->waveform().setTimelineSeconds (shared);
+            }
+        }
+
         // Capture staging: the seek belongs to the track the queue just loaded, so
         // it happens here, after setTrack. On a timer tick it can land while the
         // deck still holds the previous track, and the load then wipes it.
@@ -5463,7 +5477,7 @@ void MainComponent::resized()
     // The card has to hold a transport row, a loop row, two pad rows and an EQ row with
     // knobs a person can aim at. At 176 the knobs drew at fourteen pixels, which is a
     // tick, not a control. The height comes from the waveform strips, which have room.
-    const int cardMin = 200;
+    const int cardMin = 190;
     const int mixerMin = 44;
 
     // The tabs and the panel's own two control rows are fixed; the list is what grows.

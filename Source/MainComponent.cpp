@@ -5262,15 +5262,18 @@ void MainComponent::resized()
 
     // The controller panel sits above the status bar, where it is read the moment a
     // cable goes in.
-    auto midiRow = bounds.removeFromBottom (34).reduced (metrics::space4, 0);
-    midiDevicesLabel.setBounds (midiRow.removeFromTop (16));
-    midiLastLabel.setBounds (midiRow);
-
+    // One status bar, not two: the controller's own line used to sit in a strip of its
+    // own above this one, thirty-four pixels of almost-empty window that the waveforms
+    // wanted more than it did.
     auto status = bounds.removeFromBottom (metrics::statusBar).reduced (metrics::space4, 0);
     limiterLabel.setBounds (status.removeFromRight (120));
     status.removeFromRight (metrics::space3);
     audioDeviceBox.setBounds (status.removeFromRight (juce::jmin (240, status.getWidth() / 2))
                                     .withSizeKeepingCentre (juce::jmin (240, status.getWidth() / 2), 20));
+    status.removeFromRight (metrics::space3);
+    midiLastLabel.setBounds (status.removeFromRight (juce::jmin (150, status.getWidth() / 4)));
+    status.removeFromRight (metrics::space3);
+    midiDevicesLabel.setBounds (status.removeFromRight (juce::jmin (230, status.getWidth() / 3)));
     status.removeFromRight (metrics::space3);
     statusLabel.setBounds (status);
 
@@ -5332,9 +5335,9 @@ void MainComponent::resized()
     // and in the deck cards, and the middle of the window belongs to the waveforms.
     {
         const int gap = metrics::space3;
-        const int stripMin = 104;
-        const int stripMax = 224;
-        const int cardMin = 170;
+        const int stripMin = 120;
+        const int stripMax = 200;
+        const int cardMin = 186;
         const int mixerMin = 44;
 
         const int deckHeight = content.getHeight();

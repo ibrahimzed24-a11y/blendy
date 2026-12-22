@@ -39,8 +39,10 @@ private:
     juce::Array<juce::Component*> children;
 
     juce::Rectangle<int> headerArea;
+    juce::Rectangle<int> tempoArea;
+    juce::Rectangle<int> keyArea;
     juce::Rectangle<int> stateArea;
-    juce::Rectangle<int> sectionRowArea;
+    juce::Rectangle<int> sectionTextArea;
     juce::Rectangle<int> sectionMeterArea;
     juce::Rectangle<int> overviewArea;
     juce::Rectangle<int> mixArea;

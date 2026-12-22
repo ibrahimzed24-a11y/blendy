@@ -72,12 +72,12 @@ inline constexpr int libraryMaxHeight = 470;
 // The two full-width waveforms cost height the library used to take, and the deck
 // cards under them still have to hold transport, pads and EQ: the library now asks for
 // three tenths of the window and gives way entirely when the decks would go under.
-inline constexpr float libraryShare = 0.30f;
-inline constexpr int libraryMinHeightFloor = 150;
+inline constexpr float libraryShare = 0.24f;
+inline constexpr int libraryMinHeightFloor = 170;
 // Two strips, two deck cards, the mixer row and the gaps between them: the height the
 // deck block cannot go below, whatever the library wants.
-inline constexpr int deckBlockFloor = 470;
-inline constexpr int libraryRow = 38;
+inline constexpr int deckBlockFloor = 506;
+inline constexpr int libraryRow = 32;
 inline constexpr int libraryHeader = 28;
 inline constexpr int libraryChip = 52;          // one order chip in the library strip
 inline constexpr int libraryCombo = 96;         // key filter

@@ -37,7 +37,7 @@ void WaveformStrip::setSection (const juce::String& text, juce::Colour colour,
     sectionBarsDone = barsDone;
     sectionFraction = fraction;
 
-    repaint (sectionRowArea);
+    repaint (sectionTextArea);
     repaint (sectionMeterArea);
 }
 
@@ -49,36 +49,34 @@ juce::String WaveformStrip::sectionMeterState() const
            + "\", \"bars\": " + juce::String (sectionBars)
            + ", \"barsDone\": " + juce::String (sectionBarsDone)
            + ", \"fraction\": " + juce::String (sectionFraction, 3)
-           + ", \"rowWidth\": " + juce::String (sectionRowArea.getWidth())
-           + ", \"rowHeight\": " + juce::String (sectionRowArea.getHeight()) + "}";
+           + ", \"rowWidth\": " + juce::String (sectionMeterArea.getWidth())
+           + ", \"rowHeight\": " + juce::String (sectionMeterArea.getHeight()) + "}";
 }
 
 void WaveformStrip::resized()
 {
-    auto bounds = getLocalBounds().reduced (metrics::space3);
+    auto bounds = getLocalBounds().reduced (8);
 
-    // The deck's name, its track, its tempo and its key ride on one row above the
-    // waveform, then the state line, then the section row: the waveform keeps every
-    // pixel the rest of the strip can spare.
-    const int headerHeight = juce::jlimit (22, 30, bounds.getHeight() / 8);
-    const int stateHeight = 12;
-    // The section row has to stay tall enough to read as a row: the meter is measured
-    // against it, and a row under eight pixels is not a row.
-    const int sectionHeight = 16;
+    // Everything the strip must say rides on one header row, and the section meter is a
+    // thin bar under the waveform: the rows that used to sit between the header and the
+    // waveform cost forty pixels, which is a third of a small waveform's height.
+    const int headerHeight = 24;
 
     headerArea = bounds.removeFromTop (headerHeight);
-    stateArea = bounds.removeFromTop (stateHeight);
-    sectionRowArea = bounds.removeFromTop (sectionHeight);
-    sectionMeterArea = sectionRowArea.removeFromBottom (5);
-    sectionRowArea.removeFromBottom (2);
-    bounds.removeFromTop (metrics::space1);
-
     mixArea = bounds.removeFromBottom (12);
-    overviewArea = bounds.removeFromTop (juce::jlimit (12, 26, bounds.getHeight() / 6));
-    bounds.removeFromTop (metrics::space1);
+    bounds.removeFromBottom (2);
+    sectionMeterArea = bounds.removeFromBottom (8);
+    bounds.removeFromBottom (2);
+    overviewArea = bounds.removeFromTop (12);
+    bounds.removeFromTop (2);
 
-    // The children arrive in the order the deck adopted them: title, tempo, key, state,
-    // mix in, mix out, then the two waveforms. Anything else is laid out by the deck.
+    // The right of the header is a fixed run of readouts, so the track name gets what is
+    // left and never pushes them off the edge.
+    tempoArea = headerArea.removeFromRight (120);
+    keyArea = headerArea.removeFromRight (100);
+    stateArea = headerArea.removeFromRight (90);
+    sectionTextArea = headerArea.removeFromRight (190);
+
     for (auto* child : children)
     {
         if (child == nullptr)
@@ -87,8 +85,8 @@ void WaveformStrip::resized()
         const auto id = child->getName();
 
         if (id == "title")            child->setBounds (headerArea.withTrimmedLeft (52));
-        else if (id == "tempo")       child->setBounds (headerArea.removeFromRight (110));
-        else if (id == "key")         child->setBounds (headerArea);
+        else if (id == "tempo")       child->setBounds (tempoArea);
+        else if (id == "key")         child->setBounds (keyArea);
         else if (id == "state")       child->setBounds (stateArea);
         else if (id == "mixIn")       child->setBounds (mixArea.removeFromLeft (mixArea.getWidth() / 2));
         else if (id == "mixOut")      child->setBounds (mixArea);
@@ -105,15 +103,13 @@ void WaveformStrip::paint (juce::Graphics& g)
 
     g.setColour (colour::textTertiary);
     g.setFont (type::label());
-    g.drawText (name, getLocalBounds().reduced (metrics::space3).removeFromTop (headerArea.getHeight())
-                          .removeFromLeft (48),
-                juce::Justification::centredLeft, false);
+    g.drawText (name, headerArea.removeFromLeft (48), juce::Justification::centredLeft, false);
 
-    if (sectionText.isNotEmpty() && ! sectionRowArea.isEmpty())
+    if (sectionText.isNotEmpty() && ! sectionTextArea.isEmpty())
     {
         g.setColour (sectionTint);
         g.setFont (type::label());
-        g.drawText (sectionText, sectionRowArea, juce::Justification::centredLeft, true);
+        g.drawText (sectionText, sectionTextArea, juce::Justification::centredRight, true);
     }
 
     if (sectionBars > 0 && sectionMeterArea.getWidth() > 4 && ! sectionMeterArea.isEmpty())

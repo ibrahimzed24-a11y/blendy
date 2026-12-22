@@ -2,6 +2,11 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <memory>
+#include <vector>
+
+#include "Model/TrackInfo.h"
+
 namespace blendy
 {
 
@@ -28,6 +33,13 @@ public:
     void setSection (const juce::String& text, juce::Colour colour,
                      int bars, int barsDone, double fraction);
 
+    /** The structure the analyser found, drawn as a band along the top of the lane: one
+        block per section in that section's colour, with its name where there is room.
+        Empty means the analyser found no structure, and then nothing is drawn rather
+        than an even split that would look like structure. */
+    void setSections (std::shared_ptr<const std::vector<SectionMark>> sections,
+                      double firstBarSeconds, double barSeconds, double durationSeconds);
+
     /** The section meter's own state, for a proof to read instead of a picture. */
     juce::String sectionMeterState() const;
 
@@ -46,6 +58,11 @@ private:
     juce::Rectangle<int> sectionMeterArea;
     juce::Rectangle<int> overviewArea;
     juce::Rectangle<int> mixArea;
+
+    std::shared_ptr<const std::vector<SectionMark>> sectionMarks;
+    double sectionFirstBar = 0.0;
+    double sectionBarSeconds = 0.0;
+    double sectionDuration = 0.0;
 
     juce::String sectionText;
     juce::Colour sectionTint;

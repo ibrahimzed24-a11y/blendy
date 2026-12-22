@@ -95,6 +95,34 @@ void WaveformStrip::resized()
     }
 }
 
+void WaveformStrip::setSections (std::shared_ptr<const std::vector<SectionMark>> sections,
+                                 double firstBarSeconds, double barSeconds, double durationSeconds)
+{
+    sectionMarks = std::move (sections);
+    sectionFirstBar = firstBarSeconds;
+    sectionBarSeconds = barSeconds;
+    sectionDuration = durationSeconds;
+    repaint();
+}
+
+namespace
+{
+/** One colour per section name, from the palette. Colour here means structure, the way
+    the plugin chips' colour means identity. */
+juce::Colour sectionColour (const juce::String& name)
+{
+    if (name.equalsIgnoreCase ("Intro"))      return tokens::colour::textTertiary;
+    if (name.equalsIgnoreCase ("Build"))      return tokens::colour::pluginReverb;
+    if (name.equalsIgnoreCase ("Groove"))     return tokens::colour::accentSignal;
+    if (name.equalsIgnoreCase ("Drop"))       return tokens::colour::pluginEcho;
+    if (name.equalsIgnoreCase ("Break"))      return tokens::colour::pluginBass;
+    if (name.equalsIgnoreCase ("Breakdown"))  return tokens::colour::pluginBass;
+    if (name.equalsIgnoreCase ("Outro"))      return tokens::colour::textTertiary;
+
+    return tokens::colour::textSecondary;
+}
+}
+
 void WaveformStrip::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
@@ -107,6 +135,38 @@ void WaveformStrip::paint (juce::Graphics& g)
     g.setColour (colour::textTertiary);
     g.setFont (type::label());
     g.drawText (name, headerArea.removeFromLeft (72), juce::Justification::centredLeft, false);
+
+    // The structure the analyser found, as a band along the top of the lane. Drawn only
+    // when there is structure: a track the analyser could not read gets no band rather
+    // than an even split that would look like one.
+    if (sectionMarks != nullptr && ! sectionMarks->empty()
+        && sectionBarSeconds > 0.0 && sectionDuration > 0.0 && ! overviewArea.isEmpty())
+    {
+        auto band = overviewArea.removeFromTop (7).toFloat().reduced (1.0f, 0.0f);
+
+        for (const auto& section : *sectionMarks)
+        {
+            const double startSeconds = sectionFirstBar + section.startBar * sectionBarSeconds;
+            const double endSeconds = sectionFirstBar
+                                      + (section.startBar + juce::jmax (1, section.barCount)) * sectionBarSeconds;
+
+            const float x0 = band.getX() + band.getWidth() * static_cast<float> (startSeconds / sectionDuration);
+            const float x1 = band.getX() + band.getWidth() * static_cast<float> (endSeconds / sectionDuration);
+            const auto block = juce::Rectangle<float> (x0, band.getY(),
+                                                       juce::jmax (1.0f, x1 - x0 - 1.0f), band.getHeight());
+
+            g.setColour (sectionColour (section.name));
+            g.fillRect (block);
+
+            if (block.getWidth() > 34.0f)
+            {
+                g.setColour (tokens::colour::textInverse);
+                g.setFont (juce::Font (juce::FontOptions (9.0f, juce::Font::bold)));
+                g.drawText (section.name.toUpperCase(), block.reduced (2.0f, 0.0f).toNearestInt(),
+                            juce::Justification::centredLeft, false);
+            }
+        }
+    }
 
     if (sectionText.isNotEmpty() && ! sectionTextArea.isEmpty())
     {

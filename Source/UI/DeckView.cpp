@@ -560,6 +560,16 @@ void DeckView::setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::v
     for (auto* view : { &overview, &detail })
         view->setPeaks (peaksMin, peaksMax, bandLow, bandMid, bandHigh);
     trackSections = std::make_shared<const std::vector<SectionMark>> (info.sections);
+
+    // The lane draws the structure the analyser found, at the positions it found them.
+    if (waveformStrip != nullptr)
+    {
+        const double barSeconds = info.bpm > 0.0 ? 4.0 * 60.0 / info.bpm : 0.0;
+        const double firstBar = info.bpm > 0.0
+                                    ? info.firstBeatSeconds + info.barPhaseBeats * 60.0 / info.bpm
+                                    : 0.0;
+        waveformStrip->setSections (trackSections, firstBar, barSeconds, info.durationSeconds);
+    }
     trackFirstDownbeat = info.bpm > 0.0
                              ? info.firstBeatSeconds + info.barPhaseBeats * 60.0 / info.bpm
                              : info.firstBeatSeconds;

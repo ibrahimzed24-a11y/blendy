@@ -225,15 +225,17 @@ void WaveformView::paint (juce::Graphics& g)
         juce::Colour colour;
     };
 
-    // Three presets, each with a low, mid and high colour. The first is the default
-    // ember: bass warm, highs cold, which reads at a glance on a dark faceplate.
+    // Three presets, each with a low, mid and high colour. The first is the theme's own:
+    // the bass in the theme's wave white, the mids in its accent cyan, the highs sunk
+    // into the accent's shadow. An ember orange was the default on the slate faceplate
+    // and clashes with a near-black shell.
     struct Scheme
     {
         juce::Colour low, mid, high;
     };
 
     static const Scheme schemes[3] = {
-        { juce::Colour (0xffe8552f), juce::Colour (0xffe8b02f), juce::Colour (0xff5fc8e8) },
+        { juce::Colour (0xffdce6fa), juce::Colour (0xff4fc8f0), juce::Colour (0xff2b7e97) },
         { juce::Colour (0xff3f7bff), juce::Colour (0xff41d6c3), juce::Colour (0xffd9f2ff) },
         { juce::Colour (0xffe8ebef), juce::Colour (0xffa9b1bb), juce::Colour (0xff6f7782) }
     };

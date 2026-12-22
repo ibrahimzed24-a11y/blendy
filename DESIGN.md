@@ -27,28 +27,28 @@ Semantic roles only. Hex values exist once, here, and once in `Source/UI/Tokens.
 
 | Token | Value | Gate 31 variable | Role |
 | --- | --- | --- | --- |
-| `color.surface.base` | `#5F6F94` | `--bg` | The ground behind everything |
-| `color.surface.panel` | `#6A7AA0` | `--bg2` | Deck cards, waveform strips, mixer row |
-| `color.surface.raised` | `#7585AB` | `--hi` | The lit edge, raised buttons |
-| `color.surface.well` | `#46547A` | `--sh` | Waveform wells, fader slots, inset readouts |
-| `color.surface.overlay` | `#55648AE6` | `--inset` | Drop target veil over a deck while dragging a file |
-| `color.surface.control` | `#232B3E` | `--dctl` | Dark control faces, inset borders |
-| `color.line.hairline` | `#46547A` | `--sh` | Panel edges, dividers |
-| `color.line.strong` | `#3A4767` | derived from `--sh` | Fader slots, knob rings |
-| `color.line.highlight` | `#7585AB` | `--hi` | The lit edge of a raised surface |
+| `color.surface.base` | `#0E1013` | `--bg` | The ground behind everything |
+| `color.surface.panel` | `#16191E` | `--panel` | Deck cards, waveform strips, mixer row |
+| `color.surface.raised` | `#1F242B` | `--raise` | Buttons, chips, raised surfaces |
+| `color.surface.well` | `#12161B` | `--well` | Waveform wells, fader slots, inset readouts |
+| `color.surface.overlay` | `#0B0E12` at 95% | `--recess` | Drop target veil over a deck while dragging a file |
+| `color.surface.control` | `#1F242B` | `--raise` | Control faces, inset borders |
+| `color.line.hairline` | white at 7% | `--line` | Panel edges, dividers |
+| `color.line.strong` | white at 14% | `--line2` | Fader slots, knob rings, control borders |
+| `color.line.highlight` | `#1F242B` | `--hi` | A raised surface's own step |
 | `color.text.primary` | `#F2F5FA` | `--ink` | Track names, values, button labels |
-| `color.text.secondary` | `#C3CDE3` | `--ink2` | Labels, units, secondary readouts |
-| `color.text.tertiary` | `#A3B2CC` | derived from `--ink2` | Disabled text, placeholders, empty-state copy |
-| `color.text.inverse` | `#14213D` | `--onacc` | Text drawn on the accent fill |
+| `color.text.secondary` | `#8A93A3` | `--ink2` | Labels, units, secondary readouts |
+| `color.text.tertiary` | `#5F6874` | derived from `--ink2` | Disabled text, placeholders, empty-state copy |
+| `color.text.inverse` | `#0B1016` | `--onacc` | Text drawn on the accent fill |
 | `color.accent.signal` | `#4FC8F0` | `--accent` | Active transport, armed transition, focus ring, playhead |
-| `color.accent.dim` | `#2B8FAE` | derived from `--accent` | Accent at rest, hand-set cue marks |
-| `color.accent.selection` | `#FFC400` | Gate 31 highlight | The library's selected row |
-| `color.state.warn` | `#FFD479` | Gate 31 CHECK | Analysis confidence low, device unavailable |
-| `color.state.error` | `#FFB4B4` | Gate 31 NOT SURE | Decode failure, device failure |
-| `color.wave.unplayed` | `#55648A` | `--inset` | Waveform not yet played |
+| `color.accent.dim` | `#2B7E97` | derived from `--accent` | Accent at rest, hand-set cue marks |
+| `color.accent.selection` | `#4FC8F0` | `--accent` | The library's selected row, printed in the inverse ink |
+| `color.state.warn` | `#E8A13A` | `--warn` | Analysis confidence low, device unavailable |
+| `color.state.error` | `#E2557B` | `--bad` | Decode failure, device failure |
+| `color.wave.unplayed` | `#2C3440` | derived from `--panel` | Waveform not yet played |
 | `color.wave.played` | `#DCE6FA` | `--wave` | Waveform behind the playhead |
-| `color.wave.grid` | `#F2F5FA` at 20% | `--ink` | Beat grid lines over the waveform |
-| `color.wave.grid.downbeat` | `#F2F5FA` at 40% | `--ink` | Bar lines |
+| `color.wave.grid` | white at 10% | `--line` | Beat grid lines over the waveform |
+| `color.wave.grid.downbeat` | white at 20% | `--line2` | Bar lines |
 | `color.focus.ring` | = `color.accent.signal` | `--accent` | Keyboard focus |
 
 Rules:
@@ -127,11 +127,11 @@ There is no middle column. The transition panel that used to stand between the d
 | `space.4` | 16 | Between groups |
 | `space.5` | 24 | Panel to panel |
 | `space.6` | 32 | Window edge padding |
-| `radius.tiny` | 8 | Chips, small readouts |
-| `radius.sm` | 12 | Buttons |
-| `radius.md` | 16 | Big buttons, wells |
-| `radius.well` | 14 | Inset wells |
-| `radius.panel` | 22 | Deck cards, waveform strips, mixer row |
+| `radius.tiny` | 6 | Chips, small readouts |
+| `radius.sm` | 8 | Buttons |
+| `radius.md` | 10 | Wells, big buttons |
+| `radius.well` | 8 | Inset wells |
+| `radius.panel` | 10 | Deck cards, waveform strips, mixer row |
 | `radius.pill` | 999 | Knobs are circles |
 
 Layout rules:
@@ -148,16 +148,16 @@ Layout rules:
 
 ## 5. Depth and elevation
 
-Depth is Gate 31's recipe: two soft shadows and a lit edge, on a surface that sits above the ground.
+Gate 31's dark theme has **no shadows**: a surface is told apart by the step it sits on and by a hairline border. Anything drawn with a shadow reads as a second outline, which is exactly what a doubled control looks like.
 
 | Token | Treatment | Use |
 | --- | --- | --- |
 | `elevation.0` | `color.surface.base`, no border | The ground |
-| `elevation.1` | `color.surface.panel`, `radius.panel`, dark shadow `rgba(95,111,148,.55)` 18 px at +8/+8, light shadow `rgba(117,133,171,.28)` 14 px at -6/-6, 1 px `color.line.highlight` at 45% | Deck cards, waveform strips, mixer row |
+| `elevation.1` | `color.surface.panel`, `radius.panel`, 1 px `color.line.hairline` border, no shadow | Deck cards, waveform strips, mixer row, library |
 | `elevation.2` | `color.surface.raised`, 1 px `color.line.strong` border | Buttons, chips, readouts |
-| `elevation.well` | `color.surface.well` fill, `radius.well`, 1 px `color.surface.control` at 45% inset border | Waveform wells, fader slots, inset readouts |
+| `elevation.well` | `color.surface.well` fill, `radius.well`, 1 px `color.line.strong` border | Waveform wells, fader slots, inset readouts |
 
-- `tokens::surfaces::shadowedPanel()` is the only place a panel is drawn; no file invents its own shadow.
+- `tokens::surfaces::panel()` is the only place a panel is drawn, and `surfaces::well()` the only place a well is; no file invents its own border.
 - A pressed control loses its lit edge and moves its label 1 px down. It does not change colour.
 - The waveform well is always inset: it never has a lit edge.
 

@@ -1059,6 +1059,16 @@ jobs:
               --title "Blendy 0.1.0 (macOS universal, unsigned)" --notes-file notes.md
           fi
 
+  macos-label-probe:
+    # macos-latest queues for fifteen minutes without a runner and is then cancelled, while
+    # Windows runners are handed out instantly. This asks a pinned image for a machine, so
+    # the answer is whether the label is the problem or macOS is not being given out at all.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-14
+    timeout-minutes: 10
+    steps:
+      - run: sw_vers && uname -m
+
   windows:
     # The same source, built and exercised on Windows. What this proves is that the
     # code compiles and runs there and that the app opens and loads a track; what it

@@ -531,3 +531,19 @@ read the file for this work; "irrelevant" means it cannot apply to a native JUCE
 
 The runtime libraries (Tailwind, shadcn/ui, Radix, TanStack, React Hook Form, Vaul,
 Motion) remain unused and are recorded as such in `ARCHITECTURE.md`.
+
+### Why the macOS job kept disappearing (22 December 2026)
+
+Two runs had their `macos` job cancelled at about fifteen minutes with **no failing
+step**: `50988533596` attempt 1 at 06:31, attempt 2 at 06:47:10 after 15 minutes 2
+seconds, and the check-run carries no annotation. Neither workflow file declares a
+`concurrency` group, the job's own `timeout-minutes` is 120, and the windows job in the
+same run failed on its own with the known startup crash.
+
+So the cancellation is not in the repository: it is the runner side reclaiming or
+refusing the macOS job, which also matches how long it sat queued (over ten minutes
+each time). The response is not to re-run blind. `linux-captures.yml` builds the same
+sources on `ubuntu-latest` and captures 1440x900 and 1180x800 under Xvfb, asserting the
+PNG sizes from their headers. For layout, depth, colour and type that is the same
+evidence as a macOS capture; for audio devices, packaging and the Windows crash it is
+not, and those stay on their own runners.

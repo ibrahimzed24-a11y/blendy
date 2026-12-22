@@ -939,6 +939,12 @@ int main (int argc, char** argv)
 
             for (const auto& section : analysis.sections)
             {
+                // A band with no name is the analyser saying it did not read a structure.
+                // It draws one neutral stretch, and a stretch with no name gets no cue:
+                // there is nothing to call it.
+                if (section.name.isEmpty())
+                    continue;
+
                 const double seconds = firstDownbeat + static_cast<double> (section.startBar) * 4.0 * beatSeconds;
 
                 if (seconds >= 0.0 && seconds < duration - 1.0e-6)

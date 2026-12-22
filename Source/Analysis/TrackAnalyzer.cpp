@@ -37,8 +37,8 @@ inline double tempoPrior (double bpm)
     // half and double without deciding the answer by itself. At 122 with a 0.65 spread it
     // pushed a track whose raw comb favoured 84 up to 140: the prior was doing the work
     // the music should do.
-    const double octaves = std::log2 (bpm / 104.0);
-    return std::exp (-0.5 * (octaves / 0.75) * (octaves / 0.75));
+    const double octaves = std::log2 (bpm / 120.0);
+    return std::exp (-0.5 * (octaves / 0.85) * (octaves / 0.85));
 }
 
 struct OnsetEnvelope
@@ -655,6 +655,47 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
             refinedScore = score;
             refinedBpm = bpm;
             bestAcf = normalised;
+        }
+    }
+
+    // Double-time correction. A comb at half the pulse puts a beat on every other hit and
+    // leaves the ones between it; when those between-beats carry most of the energy, the
+    // tempo is twice what the comb chose. This is the difference between a house track
+    // read as 70 and the 140 it is played at.
+    {
+        const double halfPeriod = bpmToLag (refinedBpm, sampleRate);
+
+        if (env.low.size() > static_cast<size_t> (halfPeriod * 8.0))
+        {
+            const auto meanLowAt = [&] (double offsetFrames)
+            {
+                double sum = 0.0;
+                int count = 0;
+
+                for (double centre = offsetFrames; centre + 2.0 < static_cast<double> (env.low.size());
+                     centre += halfPeriod)
+                {
+                    float best = 0.0f;
+
+                    for (double frame = centre - 0.2 * halfPeriod; frame <= centre + 0.2 * halfPeriod; frame += 1.0)
+                    {
+                        const int index = juce::jlimit (0, static_cast<int> (env.low.size()) - 1,
+                                                        static_cast<int> (std::llround (frame)));
+                        best = juce::jmax (best, env.low[static_cast<size_t> (index)]);
+                    }
+
+                    sum += best;
+                    ++count;
+                }
+
+                return count > 0 ? sum / count : 0.0;
+            };
+
+            const double onBeat = meanLowAt (0.0);
+            const double betweenBeats = meanLowAt (0.5 * halfPeriod);
+
+            if (onBeat > 0.0 && betweenBeats > 0.90 * onBeat && refinedBpm * 2.0 <= 190.0)
+                refinedBpm *= 2.0;
         }
     }
 

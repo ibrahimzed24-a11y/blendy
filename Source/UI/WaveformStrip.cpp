@@ -109,7 +109,7 @@ namespace
 {
 /** One colour per section name, from the palette. Colour here means structure, the way
     the plugin chips' colour means identity. */
-juce::Colour sectionColour (const juce::String& name)
+juce::Colour colourForSection (const juce::String& name)
 {
     if (name.equalsIgnoreCase ("Intro"))      return tokens::colour::textTertiary;
     if (name.equalsIgnoreCase ("Build"))      return tokens::colour::pluginReverb;
@@ -155,7 +155,7 @@ void WaveformStrip::paint (juce::Graphics& g)
             const auto block = juce::Rectangle<float> (x0, band.getY(),
                                                        juce::jmax (1.0f, x1 - x0 - 1.0f), band.getHeight());
 
-            g.setColour (sectionColour (section.name));
+            g.setColour (colourForSection (section.name));
             g.fillRect (block);
 
             if (block.getWidth() > 34.0f)

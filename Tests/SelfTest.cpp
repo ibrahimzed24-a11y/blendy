@@ -208,6 +208,138 @@ juce::AudioBuffer<float> makeSyntheticTrack (double bpm, int rootPitchClass, boo
     return buffer;
 }
 
+/** The same instruments as makeSyntheticTrack, arranged the way a house track is
+    arranged: intro, build, drop, groove, breakdown, outro, each a known number of bars.
+    A structure reading can then be checked against an answer it did not produce. */
+juce::AudioBuffer<float> makeArrangedTrack (double bpm, double sampleRate)
+{
+    struct Section { const char* name; int bars; bool kick, hat, bass, pad, stab; float gain; };
+    static const Section sections[] = {
+        { "Intro",     16, true,  true,  false, false, false, 0.75f },
+        { "Build",     24, true,  true,  true,  true,  false, 0.90f },
+        { "Drop",      16, true,  true,  true,  true,  true,  1.00f },
+        { "Groove",    28, true,  true,  true,  true,  false, 0.92f },
+        { "Breakdown", 16, false, false, true,  true,  false, 0.72f },
+        { "Outro",     28, true,  true,  false, false, false, 0.75f },
+    };
+
+    int totalBars = 0;
+    for (const auto& section : sections)
+        totalBars += section.bars;
+
+    const double beatSeconds = 60.0 / bpm;
+    const double barSeconds = beatSeconds * 4.0;
+    const double seconds = totalBars * barSeconds;
+    const int numSamples = static_cast<int> (seconds * sampleRate) + 1;
+    const int beats = totalBars * 4;
+    const double twoPi = juce::MathConstants<double>::twoPi;
+
+    juce::AudioBuffer<float> buffer (2, numSamples);
+    buffer.clear();
+
+    auto pitchToHz = [] (int midi) { return 440.0 * std::pow (2.0, (midi - 69) / 12.0); };
+    const int chordNotes[3] = { 48, 52, 55 };
+
+    juce::Random random (4242);
+
+    for (int beat = 0; beat < beats; ++beat)
+    {
+        const int bar = beat / 4;
+        int barStart = 0;
+        const Section* section = &sections[0];
+        for (const auto& candidate : sections)
+        {
+            if (bar >= barStart && bar < barStart + candidate.bars)
+            {
+                section = &candidate;
+                break;
+            }
+            barStart += candidate.bars;
+        }
+
+        const int startSample = static_cast<int> (beat * beatSeconds * sampleRate);
+        const float gain = section->gain;
+
+        if (section->kick)
+        {
+            const int kickLength = static_cast<int> (0.16 * sampleRate);
+            for (int i = 0; i < kickLength && startSample + i < numSamples; ++i)
+            {
+                const double t = i / sampleRate;
+                const double env = std::exp (-t * 22.0);
+                const double freq = 55.0 + 70.0 * std::exp (-t * 35.0);
+                const float sample = static_cast<float> (0.85 * gain * env * std::sin (twoPi * freq * t));
+                buffer.addSample (0, startSample + i, sample);
+                buffer.addSample (1, startSample + i, sample);
+            }
+        }
+
+        if (section->hat)
+        {
+            const int hatStart = startSample + static_cast<int> (0.5 * beatSeconds * sampleRate);
+            const int hatLength = static_cast<int> (0.04 * sampleRate);
+            for (int i = 0; i < hatLength && hatStart + i < numSamples; ++i)
+            {
+                const double t = i / sampleRate;
+                const float noise = static_cast<float> (random.nextFloat() * 2.0f - 1.0f);
+                const float sample = static_cast<float> (0.12 * gain * std::exp (-t * 90.0) * noise);
+                buffer.addSample (0, hatStart + i, sample);
+                buffer.addSample (1, hatStart + i, sample);
+            }
+        }
+
+        if (section->bass)
+        {
+            const int bassMidi = chordNotes[(beat % 4 == 2) ? 2 : 0] - 12;
+            const int bassLength = static_cast<int> (beatSeconds * 0.9 * sampleRate);
+            for (int i = 0; i < bassLength && startSample + i < numSamples; ++i)
+            {
+                const double t = i / sampleRate;
+                const double env = std::min (1.0, t * 60.0) * std::exp (-t * 3.0);
+                const float sample = static_cast<float> (0.30 * gain * env * std::sin (twoPi * pitchToHz (bassMidi) * t));
+                buffer.addSample (0, startSample + i, sample);
+                buffer.addSample (1, startSample + i, sample);
+            }
+        }
+
+        if (section->pad && beat % 4 == 0)
+        {
+            const int padLength = static_cast<int> (beatSeconds * 4.0 * sampleRate);
+            for (int i = 0; i < padLength && startSample + i < numSamples; ++i)
+            {
+                const double t = i / sampleRate;
+                const double env = std::min (1.0, t * 4.0) * std::min (1.0, (padLength - i) / (0.1 * sampleRate));
+                double sum = 0.0;
+                for (int note : chordNotes)
+                    sum += std::sin (twoPi * pitchToHz (note) * t);
+                const float sample = static_cast<float> (0.06 * gain * env * sum);
+                buffer.addSample (0, startSample + i, sample);
+                buffer.addSample (1, startSample + i, sample * 0.9f);
+            }
+        }
+
+        if (section->stab)
+        {
+            const int stabStart = startSample + static_cast<int> (0.5 * beatSeconds * sampleRate);
+            const int stabLength = static_cast<int> (0.18 * sampleRate);
+            for (int i = 0; i < stabLength && stabStart + i < numSamples; ++i)
+            {
+                const double t = i / sampleRate;
+                const double env = std::exp (-t * 14.0);
+                double sum = 0.0;
+                for (int note : chordNotes)
+                    sum += std::sin (twoPi * pitchToHz (note + 12) * t);
+                const float sample = static_cast<float> (0.10 * env * sum);
+                buffer.addSample (0, stabStart + i, sample);
+                buffer.addSample (1, stabStart + i, sample);
+            }
+        }
+    }
+
+    buffer.applyGain (0.7f);
+    return buffer;
+}
+
 bool writeWav (const juce::File& file, const juce::AudioBuffer<float>& buffer, double sampleRate)
 {
     file.deleteFile();
@@ -331,7 +463,11 @@ int main (int argc, char** argv)
     if (options.makeLongSeconds > 0)
     {
         const double seconds = static_cast<double> (options.makeLongSeconds);
-        const auto audio = makeSyntheticTrack (124.0, 0, false, seconds, engineRate);
+        // Long enough to hold an arrangement: a known intro, build, drop, groove,
+        // breakdown and outro, so a reading of the structure has an answer to check against.
+        const auto audio = options.makeLongSeconds >= 200
+                             ? makeArrangedTrack (124.0, engineRate)
+                             : makeSyntheticTrack (124.0, 0, false, seconds, engineRate);
         const auto file = outDir.getChildFile ("long.wav");
         const bool written = writeWav (file, audio, engineRate);
 

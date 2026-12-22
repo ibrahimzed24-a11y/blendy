@@ -44,7 +44,7 @@ jobs:
           "$SELFTEST" --synthetic --out selftest-out | tail -3
           # Three minutes of music, so the analyser has something to find structure in.
           # A twenty-four second loop has none, and bands drawn on it would be decoration.
-          "$SELFTEST" --makelong 180 --out selftest-out | tail -3
+          "$SELFTEST" --makelong 248 --out selftest-out | tail -3
           # Two tracks of comparable length, so the capture looks like what a DJ sees
           # rather than a three-minute track next to a twenty-four second loop.
           cp selftest-out/long.wav selftest-out/long-b.wav

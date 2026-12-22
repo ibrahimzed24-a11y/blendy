@@ -71,6 +71,9 @@ void WaveformStrip::resized()
 
     sectionMeterArea = bounds.removeFromBottom (6);
     bounds.removeFromBottom (2);
+    // The band gets its own row above the waveform: the waveform child paints over
+    // everything in its own bounds, so a band drawn in the same area is invisible.
+    sectionBandArea = bounds.removeFromTop (34);
     overviewArea = bounds.removeFromTop (bounds.getHeight());
     bounds.removeFromTop (2);
 
@@ -154,12 +157,9 @@ void WaveformStrip::paint (juce::Graphics& g)
     // when there is structure: a track the analyser could not read gets no band rather
     // than an even split that would look like one.
     if (sectionMarks != nullptr && ! sectionMarks->empty()
-        && sectionBarSeconds > 0.0 && sectionDuration > 0.0 && ! overviewArea.isEmpty())
+        && sectionBarSeconds > 0.0 && sectionDuration > 0.0 && ! sectionBandArea.isEmpty())
     {
-        // A copy, not the member: paint() was shrinking overviewArea on every repaint, so
-        // the waveform child sat over most of the band and only its top few pixels showed.
-        auto bandArea = overviewArea;
-        auto band = bandArea.removeFromTop (34).toFloat().reduced (1.0f, 0.0f);
+        auto band = sectionBandArea.toFloat().reduced (1.0f, 0.0f);
         int sectionIndex = 0;
 
         for (const auto& section : *sectionMarks)

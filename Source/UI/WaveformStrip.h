@@ -60,6 +60,7 @@ private:
     juce::Rectangle<int> sectionTextArea;
     juce::Rectangle<int> sectionMeterArea;
     juce::Rectangle<int> overviewArea;
+    juce::Rectangle<int> sectionBandArea;
     juce::Rectangle<int> mixArea;
 
     std::shared_ptr<const std::vector<SectionMark>> sectionMarks;

@@ -477,6 +477,10 @@ private:
     juce::Rectangle<int> displayBounds;
     juce::Rectangle<int> mixerBounds;
     int currentTransitionMode = 0;
+    // A lost audio device is retried on the timer with a backoff, never in a spin.
+    int deviceRetryTicks = 0;
+    int deviceRetryAttempts = 0;
+    static int retryDelayTicks (int attempts);
     juce::Label statusLabel;
     juce::Label limiterLabel;
     juce::TextButton recordButton { "RECORD" };

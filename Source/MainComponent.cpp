@@ -4242,6 +4242,9 @@ void MainComponent::openAudioDevice (const juce::String& preferredName)
     }
 
     deviceOpen = true;
+    // A device is here: nothing is pending, and the next loss starts from a clean count.
+    deviceReopenPending = false;
+    deviceRetryAttempts = 0;
 
     trail::write ("DEVICE  opened " + device->getName() + "  "
                   + juce::String (device->getCurrentSampleRate(), 0) + " Hz  "
@@ -4299,18 +4302,12 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
     if (deviceReopenPending)
         return;
 
+    // Retried from the timer, with a backoff, rather than straight away from this
+    // callback: opening a device that is not there fires another change, and doing that
+    // immediately turned into a loop that hammered the audio driver until the app fell
+    // over on a machine with no output at all.
     deviceReopenPending = true;
-
-    juce::Component::SafePointer<MainComponent> safe (this);
-
-    juce::MessageManager::callAsync ([safe]
-    {
-        if (auto* component = safe.getComponent())
-        {
-            component->deviceReopenPending = false;
-            component->reopenAudioDevice();
-        }
-    });
+    deviceRetryTicks = retryDelayTicks (deviceRetryAttempts);
 }
 
 void MainComponent::reopenAudioDevice()
@@ -4318,13 +4315,35 @@ void MainComponent::reopenAudioDevice()
     if (deviceReopenSuppressed || deviceManager.getCurrentAudioDevice() != nullptr)
         return;
 
-    trail::write ("DEVICE  the output went away; asking for one again");
+    ++deviceRetryAttempts;
+
+    trail::write ("DEVICE  the output went away; asking for one again (attempt "
+                  + juce::String (deviceRetryAttempts) + ")");
     setStatus ("AUDIO OUTPUT LOST, RECONNECTING", true);
 
     openAudioDevice ({});
 
     if (! deviceOpen)
+    {
+        // The attempt itself fires another change, so the next one is scheduled here
+        // rather than left to the callback.
+        deviceReopenPending = true;
+        deviceRetryTicks = retryDelayTicks (deviceRetryAttempts);
         setStatus ("NO AUDIO OUTPUT: the device went away and none came back", true);
+    }
+    else
+    {
+        deviceReopenPending = false;
+        deviceRetryAttempts = 0;
+    }
+}
+
+int MainComponent::retryDelayTicks (int attempts)
+{
+    // Two seconds, doubling to a ceiling of ten: a machine with no output settles into a
+    // slow poll instead of a spin, and a device that comes back is still found quickly.
+    const int seconds = juce::jmin (10, 2 << juce::jmin (3, juce::jmax (0, attempts)));
+    return seconds * 30;
 }
 
 void MainComponent::describeCurrentDevice()
@@ -5052,6 +5071,12 @@ void MainComponent::updateTransitionUi()
 
 void MainComponent::timerCallback()
 {
+    if (deviceReopenPending && --deviceRetryTicks <= 0)
+    {
+        deviceReopenPending = false;
+        reopenAudioDevice();
+    }
+
     if (cueStoreDirty)
     {
         cueStoreDirty = false;

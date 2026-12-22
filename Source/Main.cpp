@@ -2342,6 +2342,8 @@ public:
             startTimer (200);
         }
 
+        void setMenuCapture (bool shouldCaptureMenu) { menuCapture = shouldCaptureMenu; }
+
     private:
         void timerCallback() override
         {
@@ -2461,8 +2463,6 @@ public:
             stopTimer();
             owner.quit();
         }
-
-        void setMenuCapture (bool shouldCaptureMenu) { menuCapture = shouldCaptureMenu; }
 
         BlendyApplication& owner;
         juce::String tab;

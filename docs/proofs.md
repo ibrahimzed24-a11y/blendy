@@ -36,3 +36,24 @@ the engine was fine. So a failing measurement is a suspect before the engine is.
 | `--audiocheck` crossfader | level at each tenth of the throw | equal-power cosine |
 | `--audiocheck` key lock | fundamental at rate 1.06 | fundamental at rate 1.0 |
 | `--analyse` drift | beat position at the end of each quarter | the first quarter's grid |
+
+## 6. A proof measured the lane against the detail window (22 Dec, cue marks)
+
+The packaged app reported `cuesPaired: 2` with `worstErrorPx: 86.31` and one colour
+mismatch, on a deck whose four cues were all drawn. The proof asked the strip for "the
+window the waveform is showing" and the strip returned the first waveform it held, which
+is the detail view, whose window is the eight second zoom. The marks are drawn on the beat
+lane, whose window is thirty-two bars, so on a 24 s track the lane covers 61.9 s. Two
+rulers on the same track: the expected positions landed 86 px from the drawn ones, and
+because the pairing took whatever mark was nearest, a section band column counted as a
+paired cue.
+
+Two rules come out of it, both now in the code: a window and the marks drawn in it must
+come from one computation (`stripWindow()`, called by the paint and by the proof), and a
+proof that pairs must have a tolerance and count what it could not pair (`cuesUnpaired` is
+now printed beside `cuesPaired`).
+
+And the same lesson as case 4: the number was not the engine's. Nothing about the deck's
+cue placement was wrong. The picture showed four cue lines where their times put them,
+measured off the capture: columns at x 26, 199, 372 and 546, 173 px apart, which is four
+bars at 124 bpm on a lane covering 61.9 s.

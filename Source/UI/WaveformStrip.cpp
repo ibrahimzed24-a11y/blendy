@@ -28,9 +28,18 @@ juce::Rectangle<int> WaveformStrip::waveformArea() const
 
 std::pair<double, double> WaveformStrip::waveformWindow() const
 {
+    // The lane, by name, because the strip also holds the detail view and taking the
+    // first waveform it found took the detail's eight second window instead of the
+    // lane's thirty-two bars. The proof then measured drawn marks against the wrong
+    // stretch of the track and called four cues two.
+    for (auto* child : children)
+        if (child != nullptr && child->getName() == "overview")
+            if (auto* wave = dynamic_cast<WaveformView*> (child))
+                return wave->stripWindow();
+
     for (auto* child : children)
         if (auto* wave = dynamic_cast<WaveformView*> (child))
-            return wave->visibleWindow();
+            return wave->stripWindow();
 
     return { 0.0, 0.0 };
 }

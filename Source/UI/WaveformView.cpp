@@ -661,11 +661,11 @@ void WaveformView::paint (juce::Graphics& g)
         // A window around this deck's own playhead, in beats rather than in seconds. Both
         // lanes show the same number of beats, so a bar is the same width in each and two
         // grids in phase line up column for column, whatever the tracks' lengths.
-        const double beatForWindow = bpm > 0.0 ? 60.0 / bpm : 0.0;
-        const double windowLength = beatForWindow > 0.0 ? stripBeats * beatForWindow : duration;
-        const double windowStart = juce::jlimit (0.0,
-                                                 juce::jmax (0.0, duration - windowLength),
-                                                 position - windowLength * 0.5);
+        // The lane's own window, from the one function that computes it, so what is
+        // drawn and what a proof measures against it cannot be two different rulers.
+        const auto laneWindow = stripWindow();
+        const double windowStart = laneWindow.first;
+        const double windowLength = laneWindow.second - laneWindow.first;
         const double timeline = juce::jmax (1.0e-6, windowLength);
 
         g.setColour (colour::lineHairline);

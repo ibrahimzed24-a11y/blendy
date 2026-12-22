@@ -77,6 +77,23 @@ public:
         return { from, from + windowLength() };
     }
 
+    /** The stretch of the track the beat lane is showing, in seconds, computed the same
+        way the paint computes it. The lane is measured in beats, not in the detail
+        window's zoom, and the two are different rulers on the same track: a proof that
+        scans the lane for cue marks and measures against the detail window reported two
+        cues paired out of four drawn, with the rest of the marks it found being the
+        section band. One computation, used by the paint and by any proof. */
+    std::pair<double, double> stripWindow() const
+    {
+        const double beatForWindow = bpm > 0.0 ? 60.0 / bpm : 0.0;
+        const double length = beatForWindow > 0.0 ? stripBeats * beatForWindow : duration;
+        const double here = positionProvider != nullptr ? positionProvider() : 0.0;
+        const double from = juce::jlimit (0.0, juce::jmax (0.0, duration - length),
+                                         here - length * 0.5);
+
+        return { from, from + length };
+    }
+
     /** The queue's manual mix-out point for this track, drawn on the strip so the
         handover is visible without the queue panel. */
     void setMixOut (bool active, double seconds);

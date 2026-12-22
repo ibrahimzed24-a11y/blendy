@@ -4599,11 +4599,15 @@ juce::String MainComponent::proofCueMarkPixels()
     // landed on a region with no cue marks in it: seven cues on the deck, zero found.
     const auto drawn = strip.waveformArea();
     const auto area = drawn;
-    const auto window = strip.waveformWindow();
 
     // The playhead is the same teal as a cue mark, so the deck is sent to the end: it
     // then sits at the right edge, out of the way of the cues being measured.
     engine.deck (0).seekSeconds (track->info.durationSeconds);
+
+    // The window is read after the seek, because the lane is centred on the playhead:
+    // reading it first measured the marks against where the lane was before the move.
+    const auto window = strip.waveformWindow();
+
     const auto image = strip.createComponentSnapshot (strip.getLocalBounds(), true);
 
     // The snapshot is at the screen's scale, which is two on a Retina runner: without
@@ -4664,7 +4668,12 @@ juce::String MainComponent::proofCueMarkPixels()
     // when it carries a run of that colour, not when most of the column is that colour.
     // The old rule wanted sixty percent of the column and could never match a tick, which
     // is why the proof reported zero marks on a deck that had seven cues on it.
-    const int markRunNeeded = juce::jmax (4, juce::roundToInt (4.0 * scale));
+    // A cue is a line down the whole lane. Four pixels of run was enough for the section
+    // band along the top, which is drawn in the same colours, so the scan reported twelve
+    // columns for four cues and paired a band edge with a cue. Most of the lane's height
+    // is the difference between a mark and a band.
+    const int scanHeight = juce::jmax (1, scanBottom - scanTop);
+    const int markRunNeeded = juce::jmax (4, juce::roundToInt (0.5 * static_cast<double> (scanHeight)));
 
     for (int x = scanLeft; x < scanRight && x < image.getWidth(); ++x)
     {
@@ -4712,7 +4721,14 @@ juce::String MainComponent::proofCueMarkPixels()
     juce::String measured;
     double worstPx = 0.0;
     int paired = 0;
+    int unpaired = 0;
     std::vector<int> colourMismatches;
+
+    // How far a mark may sit from where its cue puts it and still be that cue's mark: the
+    // two pixels the line is drawn with, one of rounding, and the rest for the scan's own
+    // column. Without a limit, every cue "paired" with whatever mark was nearest, and a
+    // cue with no mark at all reported a small error against the wrong line.
+    const double pairTolerance = juce::jmax (4.0, 4.0 * scale);
 
     for (size_t pad = 0; pad < cues.size(); ++pad)
     {
@@ -4740,8 +4756,11 @@ juce::String MainComponent::proofCueMarkPixels()
             }
         }
 
-        if (nearest < 0.0)
+        if (nearest < 0.0 || nearestDistance > pairTolerance)
+        {
+            ++unpaired;
             continue;
+        }
 
         // Which palette colour the mark nearest this cue is, against the colour the
         // cue's section asks for. A cue drawn in the wrong section's colour is a mark
@@ -4783,6 +4802,7 @@ juce::String MainComponent::proofCueMarkPixels()
          + ", \"columnsFound\": " + juce::String (static_cast<int> (columns.size()))
          + ", \"marksFound\": " + juce::String (static_cast<int> (marks.size()))
          + ", \"cuesPaired\": " + juce::String (paired)
+         + ", \"cuesUnpaired\": " + juce::String (unpaired)
          + ", \"expectedX\": [" + expected + "]"
          + ", \"measuredX\": [" + measured + "]"
          + ", \"worstErrorPx\": " + juce::String (worstPx, 2)

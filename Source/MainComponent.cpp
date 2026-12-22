@@ -5468,7 +5468,7 @@ void MainComponent::resized()
     // The card has to hold a transport row, a loop row, two pad rows and an EQ row with
     // knobs a person can aim at. At 176 the knobs drew at fourteen pixels, which is a
     // tick, not a control. The height comes from the waveform strips, which have room.
-    const int cardMin = 190;
+    const int cardMin = 178;
     const int mixerMin = 44;
 
     // The tabs and the panel's own two control rows are fixed; the list is what grows.

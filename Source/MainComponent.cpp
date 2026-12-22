@@ -1032,7 +1032,18 @@ MainComponent::MenuShot MainComponent::captureOpenMenu()
             continue;
 
         const auto position = window->getScreenPosition() - origin;
-        const auto image = window->createComponentSnapshot (window->getLocalBounds(), true);
+
+        // The faceplate's window is clamped to whatever display the machine reports, and
+        // on a headless runner that display is smaller than the design size: snapshotting
+        // the window drew a hundred pixel strip of faceplate and left the rest of the
+        // picture white, while the count still said two windows. The faceplate is taken
+        // from the component at its design size instead, which is the thing being shown.
+        juce::Image image;
+
+        if (auto* content = window->getContentComponent(); content == this)
+            image = createComponentSnapshot (getLocalBounds(), true);
+        else
+            image = window->createComponentSnapshot (window->getLocalBounds(), true);
 
         if (image.isValid())
         {

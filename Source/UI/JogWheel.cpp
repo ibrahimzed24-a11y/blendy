@@ -121,30 +121,31 @@ void JogWheel::paint (juce::Graphics& g)
     g.drawEllipse (hub, 1.0f);
 
     // The tempo inside the platter, the way the reference draws it: the offset it
-    // applied above, the figures in the middle, the unit underneath.
+    // applied above, the figures in the middle, the unit underneath. Three rows with
+    // their own heights, so a large BPM figure cannot grow into the unit below it.
     if (tempoBpm > 0.0)
     {
-        auto hubArea = hub.reduced (radius * 0.06f);
+        auto hubArea = hub.reduced (radius * 0.10f);
+        const float rowOffset = hubArea.getHeight() * 0.24f;
+        const float rowBpm = hubArea.getHeight() * 0.46f;
+        const float rowUnit = hubArea.getHeight() * 0.20f;
 
         g.setColour (colour::textSecondary);
-        g.setFont (juce::Font (juce::FontOptions (static_cast<float> (radius * 0.17f))));
+        g.setFont (juce::Font (juce::FontOptions (juce::jmax (9.0f, rowOffset * 0.62f))));
         g.drawText (juce::String (tempoOffset, 1) + "%",
-                    hubArea.removeFromTop (radius * 0.26f).translated (0.0f, radius * 0.10f),
+                    hubArea.removeFromTop (rowOffset).toNearestInt(),
                     juce::Justification::centred, false);
 
         g.setColour (colour::accentSignal);
-        g.setFont (juce::Font (juce::FontOptions (static_cast<float> (radius * 0.30f),
+        g.setFont (juce::Font (juce::FontOptions (juce::jmax (11.0f, rowBpm * 0.78f),
                                                   juce::Font::bold)));
-
-        // The figure has to fit the hub whatever the tempo is: a clipped "124.0"
-        // that reads as "12" is worse than a smaller number.
         g.drawFittedText (juce::String (tempoBpm, 1),
-                          hubArea.removeFromTop (radius * 0.40f).toNearestInt(),
+                          hubArea.removeFromTop (rowBpm).toNearestInt(),
                           juce::Justification::centred, 1, 0.6f);
 
         g.setColour (colour::textTertiary);
-        g.setFont (juce::Font (juce::FontOptions (static_cast<float> (radius * 0.15f))));
-        g.drawText ("BPM", hubArea.removeFromTop (radius * 0.22f),
+        g.setFont (juce::Font (juce::FontOptions (juce::jmax (8.0f, rowUnit * 0.62f))));
+        g.drawText ("BPM", hubArea.removeFromTop (rowUnit).toNearestInt(),
                     juce::Justification::centred, false);
     }
 

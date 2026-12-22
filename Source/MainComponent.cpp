@@ -4652,14 +4652,22 @@ juce::String MainComponent::proofCueMarkPixels()
     std::vector<int> columns;
 
     const int columnHeight = juce::jmax (1, scanBottom - scanTop);
+    juce::ignoreUnused (columnHeight);
 
     // The palette colour each column is, for the columns that are a mark.
     std::vector<int> columnPalette;
     std::vector<int> markPalette;
 
+    // A cue mark is a short tick below the section band, so a column counts as a mark
+    // when it carries a run of that colour, not when most of the column is that colour.
+    // The old rule wanted sixty percent of the column and could never match a tick, which
+    // is why the proof reported zero marks on a deck that had seven cues on it.
+    const int markRunNeeded = juce::jmax (4, juce::roundToInt (4.0 * scale));
+
     for (int x = scanLeft; x < scanRight && x < image.getWidth(); ++x)
     {
-        int hits = 0;
+        int run = 0;
+        int bestRun = 0;
         int lastIndex = -1;
 
         for (int y = scanTop; y < scanBottom && y < image.getHeight(); ++y)
@@ -4668,14 +4676,17 @@ juce::String MainComponent::proofCueMarkPixels()
 
             if (index >= 0)
             {
-                ++hits;
+                ++run;
+                bestRun = juce::jmax (bestRun, run);
                 lastIndex = index;
+            }
+            else
+            {
+                run = 0;
             }
         }
 
-        // The marks span the window, so most of the scanned column is mark. The peaks
-        // take the rest.
-        if (hits * 5 > columnHeight * 3)
+        if (bestRun >= markRunNeeded)
         {
             columns.push_back (x);
             columnPalette.push_back (lastIndex);

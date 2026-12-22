@@ -780,8 +780,13 @@ void WaveformView::paint (juce::Graphics& g)
                                             juce::roundToInt (strip.getRight()) - 1,
                                             juce::roundToInt (x));
 
+            // A cue is a tick below the section band, long enough to be seen against the
+            // waveform. It used to be five pixels at the very top of the strip, which put
+            // it underneath the band and made it invisible.
             g.setColour (cueColours[static_cast<size_t> (pad)]);
-            g.fillRect (juce::Rectangle<int> (markX, juce::roundToInt (strip.getY()), 1, 5));
+            const int markTop = juce::roundToInt (strip.getY()) + 6;
+            const int markHeight = juce::jmax (4, juce::roundToInt (strip.getHeight()) / 3);
+            g.fillRect (juce::Rectangle<int> (markX, markTop, 1, markHeight));
         }
 
         // The queue's mix-out: a hand-set handover point, drawn in the warning

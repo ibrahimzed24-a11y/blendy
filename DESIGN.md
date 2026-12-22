@@ -499,8 +499,8 @@ There are four grounds and every surface belongs to exactly one of them. The val
 | Step | Token | Value | What sits here |
 | --- | --- | --- | --- |
 | The ground | `surfaceBase` | `#47536E` | the window behind everything, and the stripe texture in empty space |
-| A panel | `surfacePanel` | `#6A7AA0` | a raised card: a deck, the mixer, the library |
-| A raised control | `surfaceRaised` | `#7585AB` | an active pill, a row card |
+| A panel | `surfacePanel` | `#5F6F94` (`--bg`) | a raised card: a deck, the mixer, the library |
+| A raised control | `surfaceRaised` | `#6A7AA0` (`--bg2`) | an active pill, a row card |
 | A well | `surfaceWell` | `#36415A` | a control cut into a panel: a lane, a knob well, a list |
 | The deepest | `surfaceRecess` | `#2B3446` | the shadow inside a well and under a panel |
 
@@ -513,6 +513,25 @@ along its bottom one; a well is the reverse.** `surfaces::panel` draws the light
 three bands of value: the ground (darkest), the panels (a clear step up), and the wells
 inside them (a clear step down), with the accent only where state lives. If a panel and
 its ground merge, or a well and its panel merge, the ladder is wrong, not the colour.
+
+**Roles, not new colours.** Every value above is one of his: `--bg`, `--bg2`, `--sh`,
+`--hi`. The ladder shifts the *roles* one step down instead of inventing a hex, because
+his own engineering directive asks for accessible contrast and his palette is his.
+
+Measured with the WCAG ratio, which is why the panel is `--bg` and not `--bg2`:
+
+| Text on a panel (`#5F6F94`) | Ratio | On the old panel (`#6A7AA0`) |
+| --- | --- | --- |
+| `--ink #F2F5FA` | 4.59:1 pass | 3.92:1 large text only |
+| `--ink2 #C3CDE3` | 3.14:1 large only | 2.68:1 fail |
+| tertiary `#9FAFCB` | 2.26:1 fail | 1.93:1 fail |
+| accent `#4FC8F0` | 2.59:1 fail | 2.21:1 fail |
+
+So body text sits on `--bg` panels and passes. Secondary and tertiary labels belong on
+the wells (`--ink2` on `#36415A` is 6.39:1, accent 5.27:1), which is where the lanes and
+rows already are. Accent text on a panel is a known limit of the palette and is used for
+state only, never for a sentence: it is 2.59:1, and no arrangement of his four values
+makes cyan-on-periwinkle pass. That limit is recorded here so it is not re-litigated.
 
 **Why the ground moved down.** `--bg` at `#5F6F94` was too close to `--bg2` at `#6A7AA0`:
 one step of eight in each channel is invisible on a photograph of a screen. The ground is

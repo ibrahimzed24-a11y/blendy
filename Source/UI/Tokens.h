@@ -17,8 +17,8 @@ namespace colour
 //   --bg #5F6F94  --bg2 #6A7AA0  --hi #7585AB  --sh #46547A  --inset #55648A
 //   --ink #F2F5FA --ink2 #C3CDE3 --accent #4FC8F0 --wave #DCE6FA --onacc #14213D
 inline const juce::Colour surfaceBase      { 0xff47536e };   // the ground, a step under --bg
-inline const juce::Colour surfacePanel     { 0xff6a7aa0 };   // --bg2, a pill or a card
-inline const juce::Colour surfaceRaised    { 0xff7585ab };   // --hi, the active pill
+inline const juce::Colour surfacePanel     { 0xff5f6f94 };   // --bg, one step up from the ground
+inline const juce::Colour surfaceRaised    { 0xff6a7aa0 };   // --bg2, an active pill or a row card
 inline const juce::Colour surfaceWell      { 0xff36415a };   // a well cut into a panel
 inline const juce::Colour surfaceInset     { 0xff48567a };   // the lane a row card sits on
 inline const juce::Colour surfaceRecess    { 0xff2b3446 };   // the deepest step

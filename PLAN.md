@@ -470,6 +470,9 @@ messages instead of here, which breaks stage 2. The plan lives on disk from now 
 - The waveform's bars are coloured by frequency band: coral low at the core, cyan mid,
   violet high at the tips, over a dim body of the whole envelope. Played is solid,
   unplayed is 45%.
+- Decided (22 Dec, from the measured ratios): the ladder shifts roles, not values. Panel
+  is `--bg #5F6F94`, raised is `--bg2 #6A7AA0`, well stays `#36415A`, ground `#47536E`.
+  Ink on a panel goes from 3.92:1 to 4.59:1 without a new colour.
 - **Done looks like:** the squint test passes (ground, panels and wells separate into
   three values), and a bass-heavy and a hat-heavy stretch of the same track read as
   different colours, not just different heights.

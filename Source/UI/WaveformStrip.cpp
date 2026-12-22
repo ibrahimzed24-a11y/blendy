@@ -57,25 +57,20 @@ void WaveformStrip::resized()
 {
     auto bounds = getLocalBounds().reduced (8);
 
-    // Everything the strip must say rides on one header row, and the section meter is a
-    // thin bar under the waveform: the rows that used to sit between the header and the
-    // waveform cost forty pixels, which is a third of a small waveform's height.
-    const int headerHeight = 24;
+    // The lane carries no text at all: no deck name, no key, no tempo, no MIX IN or MIX
+    // OUT row. Everything that used to sit above and below the waveform is on the deck
+    // card or in the platter hub, and the height it took goes to the waveform.
+    headerArea = {};
+    tempoArea = {};
+    keyArea = {};
+    stateArea = {};
+    sectionTextArea = {};
+    mixArea = {};
 
-    headerArea = bounds.removeFromTop (headerHeight);
-    mixArea = bounds.removeFromBottom (12);
+    sectionMeterArea = bounds.removeFromBottom (6);
     bounds.removeFromBottom (2);
-    sectionMeterArea = bounds.removeFromBottom (8);
-    bounds.removeFromBottom (2);
-    overviewArea = bounds.removeFromTop (12);
+    overviewArea = bounds.removeFromTop (bounds.getHeight());
     bounds.removeFromTop (2);
-
-    // The right of the header is a fixed run of readouts, so the track name gets what is
-    // left and never pushes them off the edge.
-    tempoArea = headerArea.removeFromRight (120);
-    keyArea = headerArea.removeFromRight (100);
-    stateArea = headerArea.removeFromRight (90);
-    sectionTextArea = headerArea.removeFromRight (190);
 
     for (auto* child : children)
     {
@@ -88,8 +83,7 @@ void WaveformStrip::resized()
         else if (id == "tempo")       child->setBounds (tempoArea);
         else if (id == "key")         child->setBounds (keyArea);
         else if (id == "state")       child->setBounds (stateArea);
-        else if (id == "mixIn")       child->setBounds (mixArea.removeFromLeft (mixArea.getWidth() / 2));
-        else if (id == "mixOut")      child->setBounds (mixArea);
+        else if (id == "mixIn" || id == "mixOut") child->setVisible (false);
         else if (id == "overview")    child->setBounds (overviewArea);
         else if (id == "detail")      child->setBounds (bounds);
     }
@@ -132,9 +126,20 @@ void WaveformStrip::paint (juce::Graphics& g)
         tokens::surfaces::panel (g, getLocalBounds(), metrics::radiusPanel);
     }
 
-    g.setColour (colour::textTertiary);
-    g.setFont (type::label());
-    g.drawText (name, headerArea.removeFromLeft (72), juce::Justification::centredLeft, false);
+    // The two lanes are told apart by their own tint rather than by a gap or a letter:
+    // deck A sits on the standard well, deck B a step darker, so the block reads as two
+    // halves of one waveform without a line between them.
+    {
+        const bool isSecondDeck = name.containsIgnoreCase ("B");
+        const auto lane = overviewArea.toFloat();
+
+        if (! lane.isEmpty())
+        {
+            g.setColour (isSecondDeck ? colour::surfaceRecess.withAlpha (0.45f)
+                                      : juce::Colours::transparentBlack);
+            g.fillRoundedRectangle (lane, metrics::radiusMedium);
+        }
+    }
 
     // The structure the analyser found, as a band along the top of the lane. Drawn only
     // when there is structure: a track the analyser could not read gets no band rather

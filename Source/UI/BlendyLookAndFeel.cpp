@@ -1,5 +1,7 @@
 #include "UI/BlendyLookAndFeel.h"
 
+#include <cmath>
+
 namespace blendy
 {
 
@@ -42,28 +44,55 @@ void BlendyLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
                                           float sliderPos, float rotaryStartAngle,
                                           float rotaryEndAngle, juce::Slider& slider)
 {
-    const auto bounds = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (4.0f);
-    const float diameter = juce::jmin (bounds.getWidth(), bounds.getHeight());
-    const auto circle = juce::Rectangle<float> (diameter, diameter).withCentre (bounds.getCentre());
+    const auto area = juce::Rectangle<int> (x, y, width, height).toFloat().reduced (2.0f);
+    const float diameter = juce::jmin (area.getWidth(), area.getHeight());
+    const auto well = juce::Rectangle<float> (diameter, diameter).withCentre (area.getCentre());
+    const auto centre = well.getCentre();
     const float radius = diameter * 0.5f;
     const float angle = rotaryStartAngle + sliderPos * (rotaryEndAngle - rotaryStartAngle);
 
-    // A recessed well, a lit rim, and a 2 px accent tick from the centre out.
-    g.setColour (colour::surfaceWell);
-    g.fillEllipse (circle);
-    g.setColour (colour::lineStrong);
-    g.drawEllipse (circle, 1.0f);
-    g.setColour (colour::lineHighlight.withAlpha (0.45f));
-    g.drawEllipse (circle.reduced (1.5f), 1.0f);
+    // A real mixer knob: a recessed circular well with a printed scale around it, a raised
+    // cap inside the well, and a pointer that reads against the scale. At fourteen pixels
+    // the well and the cap were invisible and the control read as a tick.
+    g.setColour (colour::surfaceRecess.withAlpha (0.85f));
+    g.fillEllipse (well);
+    g.setColour (colour::lineHighlight.withAlpha (0.22f));
+    g.drawEllipse (well.reduced (0.5f), 1.0f);
 
-    const auto centre = circle.getCentre();
+    // The printed scale: eleven marks over the knob's throw, the centre one longer.
+    {
+        const int marks = 11;
+        for (int i = 0; i < marks; ++i)
+        {
+            const float t = static_cast<float> (i) / (marks - 1);
+            const float a = rotaryStartAngle + t * (rotaryEndAngle - rotaryStartAngle);
+            const bool centreMark = (i == (marks - 1) / 2);
+            const float inner = radius * (centreMark ? 0.70f : 0.78f);
+            const float outer = radius * 0.92f;
+
+            g.setColour (centreMark ? colour::textSecondary.withAlpha (0.8f)
+                                    : colour::lineHighlight.withAlpha (0.35f));
+            g.drawLine (centre.x + std::sin (a) * inner, centre.y - std::cos (a) * inner,
+                        centre.x + std::sin (a) * outer, centre.y - std::cos (a) * outer,
+                        centreMark ? 1.6f : 1.0f);
+        }
+    }
+
+    // The cap: raised, lit on its top edge, shadowed under it, so it sits inside the well.
+    const auto cap = juce::Rectangle<float> (radius * 1.28f, radius * 1.28f).withCentre (centre);
+    g.setColour (colour::surfaceRaised);
+    g.fillEllipse (cap);
+    g.setColour (colour::lineHighlight.withAlpha (0.75f));
+    g.drawEllipse (cap.reduced (0.5f), 1.0f);
+    g.setColour (colour::surfaceRecess.withAlpha (0.5f));
+    g.drawEllipse (cap.reduced (1.5f), 1.0f);
 
     juce::Path pointer;
-    pointer.startNewSubPath (centre.x, centre.y - radius * 0.15f);
-    pointer.lineTo (centre.x, centre.y - radius * 0.92f);
+    pointer.startNewSubPath (centre.x, centre.y - radius * 0.10f);
+    pointer.lineTo (centre.x, centre.y - radius * 0.58f);
     pointer.applyTransform (juce::AffineTransform::rotation (angle, centre.x, centre.y));
     g.setColour (slider.isEnabled() ? colour::accentSignal : colour::textTertiary);
-    g.strokePath (pointer, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved,
+    g.strokePath (pointer, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved,
                                                  juce::PathStrokeType::rounded));
 }
 

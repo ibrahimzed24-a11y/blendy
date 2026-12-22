@@ -248,10 +248,14 @@ void WaveformView::paint (juce::Graphics& g)
 
     // Drawn back to front: the highs sit furthest out, the bass sits at the centre,
     // so the shape reads as a frequency stack rather than one flat colour.
+    // Drawn from the centre outwards, each band filling only the ring the previous one
+    // left: the bass at the core, the mids above it, the highs at the tip. Drawing each
+    // band over the whole envelope let the bass hide the mids, so the picture read as
+    // orange on grey instead of three legible bands.
     std::array<Band, 3> bandArray {{
-        { bandHigh.get(), scheme.high },   // high, behind
-        { bandMid.get(),  scheme.mid },    // mid
-        { bandLow.get(),  scheme.low }     // low, in front
+        { bandLow.get(),  scheme.low },    // low, at the core
+        { bandMid.get(),  scheme.mid },    // mid, the ring above it
+        { bandHigh.get(), scheme.high }    // high, at the tip
     }};
 
     const bool haveBands = waveformStyle == 0
@@ -324,6 +328,7 @@ void WaveformView::paint (juce::Graphics& g)
             // at the core, so a bass drop or a hat break is legible as colour, not shape.
             {
                 const float alpha = played ? 1.0f : 0.45f;
+                float inner = 0.0f;
 
                 for (const auto& band : *bands)
                 {
@@ -334,11 +339,14 @@ void WaveformView::paint (juce::Graphics& g)
 
                     const float h = juce::jmin (hi, bandPeak) * halfHeight;
 
-                    if (h <= 0.5f)
-                        continue;
+                    if (h > inner + 0.5f)
+                    {
+                        g.setColour (band.colour.withAlpha (alpha));
+                        g.fillRect (juce::Rectangle<float> (x0, midY - h, barWidth,
+                                                            (h - inner) * 2.0f));
+                    }
 
-                    g.setColour (band.colour.withAlpha (alpha));
-                    g.fillRect (juce::Rectangle<float> (x0, midY - h, barWidth, h * 2.0f));
+                    inner = juce::jmax (inner, h);
                 }
             }
         }

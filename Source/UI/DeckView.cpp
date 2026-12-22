@@ -1150,9 +1150,11 @@ void DeckView::resized()
         takeEdge (metrics::space2);
     }
 
-    const int transportHeight = juce::jlimit (28, 40, bounds.getHeight() / 6);
-    const int loopHeight = juce::jlimit (22, 30, bounds.getHeight() / 8);
-    const int eqHeight = juce::jlimit (42, 64, bounds.getHeight() / 4);
+    // The transport row was generous and the EQ row was starved. The height moves from
+    // the buttons, which only need to be hit, to the knobs, which need to be read.
+    const int transportHeight = juce::jlimit (26, 34, bounds.getHeight() / 8);
+    const int loopHeight = juce::jlimit (20, 26, bounds.getHeight() / 10);
+    const int eqHeight = juce::jlimit (56, 88, bounds.getHeight() / 3);
 
     auto transportRow = bounds.removeFromTop (transportHeight);
     const int buttonWidth = juce::jmin (96, (transportRow.getWidth() - metrics::space3 * 4) / 5);
@@ -1232,10 +1234,10 @@ void DeckView::resized()
 
     meter.setBounds (meterArea.reduced (0, 8));
 
-    const int labelHeight = juce::jlimit (9, 12, eqRow.getHeight() / 5);
-    const int valueHeight = juce::jlimit (10, 14, eqRow.getHeight() / 4);
-    const int knobRoom = juce::jmax (16, eqRow.getHeight() - labelHeight - valueHeight - 2);
-    const int knobHere = juce::jmin (44, knobRoom);
+    const int labelHeight = juce::jlimit (10, 13, eqRow.getHeight() / 6);
+    const int valueHeight = juce::jlimit (11, 15, eqRow.getHeight() / 5);
+    const int knobRoom = juce::jmax (20, eqRow.getHeight() - labelHeight - valueHeight - 4);
+    const int knobHere = juce::jmin (60, knobRoom);
 
     const int cellWidth = eqRow.getWidth() / 6;
     auto placeKnob = [&eqRow, cellWidth, knobHere, labelHeight, valueHeight]

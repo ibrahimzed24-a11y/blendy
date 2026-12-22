@@ -88,6 +88,31 @@ jobs:
             ForEach-Object { Write-Output "TRAIL=$($_.FullName)"; Copy-Item $_.FullName "trail-windows.log" }
           if (Test-Path "trail-windows.log") { Get-Content "trail-windows.log" }
 
+      - name: The ordinary app with nothing in it
+        shell: pwsh
+        run: |
+          # The cueshot trail dies before its first tick, with the decks empty, while the
+          # capture run with two tracks loaded is clean. That points at the first paint of
+          # an empty deck, which is what a person sees when they open the app. So open the
+          # app with nothing in it and see whether it lives.
+          $bin = (Get-ChildItem -Recurse -File build -Include Blendy.exe | Select-Object -First 1).FullName
+          $proc = Start-Process -FilePath $bin -ArgumentList '--library','selftest-out' `
+            -RedirectStandardOutput empty-launch.out -RedirectStandardError empty-launch.err `
+            -PassThru -NoNewWindow
+          Start-Sleep -Seconds 45
+          if ($proc.HasExited) {
+            Write-Output "EMPTY DECKS DIED, exit code $($proc.ExitCode)"
+            Copy-Item (Join-Path $env:APPDATA 'Blendy\trail.log') trail-empty.log -ErrorAction SilentlyContinue
+            if (Test-Path trail-empty.log) { Get-Content trail-empty.log -Tail 30 }
+            throw "the app died with nothing loaded (exit $($proc.ExitCode))"
+          }
+          Write-Output "EMPTY DECKS alive after 45 seconds"
+          $null = $proc.CloseMainWindow()
+          if (-not $proc.WaitForExit(30000)) { $proc.Kill(); Write-Output "EMPTY DECKS did not close when asked" }
+          else { Write-Output "EMPTY DECKS closed with exit code $($proc.ExitCode)" }
+          Copy-Item (Join-Path $env:APPDATA 'Blendy\trail.log') trail-empty.log -ErrorAction SilentlyContinue
+          if (Test-Path trail-empty.log) { Get-Content trail-empty.log -Tail 20 }
+
       - name: The ordinary app, up for two minutes
         shell: pwsh
         run: |
@@ -153,6 +178,8 @@ jobs:
             capture-windows.png
             binaries.txt
             dist/*.exe
+            trail-empty.log
+            empty-launch.out
             trail-soak.log
             soak-launch.out
             trail-cueshot.log

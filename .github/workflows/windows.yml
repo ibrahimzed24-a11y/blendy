@@ -7,6 +7,11 @@ name: windows
 
 on:
   workflow_dispatch:
+    inputs:
+      skip_macos_gate:
+        description: "Run the Windows checks while the macOS runner is unavailable. No capture is taken on this path, because a capture from a commit that does not build on macOS is not evidence."
+        type: boolean
+        default: false
   push:
     branches: [feat/performance]
 
@@ -18,6 +23,7 @@ jobs:
   # The same rule the Linux captures job enforces: the app must compile on the other
   # platform before this run's picture or installer is worth anything.
   preflight:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos_gate) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -42,6 +48,7 @@ jobs:
 
   windows:
     needs: preflight
+    if: ${{ always() && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') }}
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -73,6 +80,7 @@ jobs:
           Copy-Item selftest-out/long.wav selftest-out/long-b.wav
 
       - name: Run the app and keep the trail
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.skip_macos_gate) }}
         shell: pwsh
         run: |
           $bin = (Get-ChildItem -Recurse -File build -Include Blendy.exe | Select-Object -First 1).FullName

@@ -61,6 +61,7 @@ jobs:
 
   captures:
     needs: preflight
+    if: ${{ always() && (needs.preflight.result == 'success' || needs.preflight.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:

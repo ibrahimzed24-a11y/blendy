@@ -780,13 +780,20 @@ void WaveformView::paint (juce::Graphics& g)
                                             juce::roundToInt (strip.getRight()) - 1,
                                             juce::roundToInt (x));
 
-            // A cue is a tick below the section band, long enough to be seen against the
-            // waveform. It used to be five pixels at the very top of the strip, which put
-            // it underneath the band and made it invisible.
+            // A cue is a line down the whole lane, the way a DJ reads a hot cue: the tick
+            // it used to draw was five pixels at the top of the strip, under the section
+            // band, and a capture showed it was not visible at all.
             g.setColour (cueColours[static_cast<size_t> (pad)]);
-            const int markTop = juce::roundToInt (strip.getY()) + 6;
-            const int markHeight = juce::jmax (4, juce::roundToInt (strip.getHeight()) / 3);
-            g.fillRect (juce::Rectangle<int> (markX, markTop, 1, markHeight));
+            const int markTop = juce::roundToInt (strip.getY());
+            const int markBottom = juce::roundToInt (strip.getBottom());
+            g.fillRect (juce::Rectangle<int> (markX, markTop, 2, juce::jmax (2, markBottom - markTop)));
+
+            // A small flag at the head, so a cue can be told from the beat grid at a glance.
+            juce::Path flag;
+            flag.addTriangle (static_cast<float> (markX), static_cast<float> (markTop),
+                              static_cast<float> (markX + 7), static_cast<float> (markTop),
+                              static_cast<float> (markX), static_cast<float> (markTop + 6));
+            g.fillPath (flag);
         }
 
         // The queue's mix-out: a hand-set handover point, drawn in the warning

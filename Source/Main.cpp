@@ -2348,6 +2348,9 @@ public:
         void timerCallback() override
         {
             ++attempts;
+            // A Windows run that dies during the wait names the tick it died on.
+            std::printf ("TICK %d ready=%d\n", attempts, component.isReadyForCapture() ? 1 : 0);
+            std::fflush (stdout);
 
             if (! component.isReadyForCapture())
             {
@@ -2359,6 +2362,8 @@ public:
 
             if (! staged)
             {
+                std::printf ("STAGING %s\n", tab.isEmpty() ? "default" : tab.toRawUTF8());
+                std::fflush (stdout);
                 // One extra tick, so the seeks have been rendered before the shot.
                 if (tab == "library")
                     component.stageLibraryForCapture();
@@ -2379,6 +2384,8 @@ public:
                     component.stageForCapture();
 
                 staged = true;
+                std::printf ("STAGED\n");
+                std::fflush (stdout);
                 return;
             }
 

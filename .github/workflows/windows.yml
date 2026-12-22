@@ -1,0 +1,73 @@
+name: windows
+
+# A Windows build that runs the app and keeps the breadcrumbs. The startup crash is an
+# access violation about half a second after the files load, and the only thing that says
+# where it died is the trail the app prints before each step. So this job runs the same
+# capture the Linux job runs and uploads the trail whether the process lived or died.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/performance]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          cmake --version
+          cmake --help | Select-String -Pattern "Visual Studio"
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build app and harness
+        run: cmake --build build --config Release -j 4
+
+      - name: Locate the binaries
+        run: |
+          Get-ChildItem -Recurse -File build -Include Blendy.exe,blendy_selftest.exe |
+            ForEach-Object { $_.FullName } | Tee-Object -FilePath binaries.txt
+
+      - name: A track long enough to have structure
+        shell: pwsh
+        run: |
+          $self = (Get-ChildItem -Recurse -File build -Include blendy_selftest.exe | Select-Object -First 1).FullName
+          Write-Output "SELFTEST=$self"
+          New-Item -ItemType Directory -Force -Path selftest-out | Out-Null
+          & $self --makelong 248 --out selftest-out
+          Copy-Item selftest-out/long.wav selftest-out/long-b.wav
+
+      - name: Run the app and keep the trail
+        shell: pwsh
+        run: |
+          $bin = (Get-ChildItem -Recurse -File build -Include Blendy.exe | Select-Object -First 1).FullName
+          Write-Output "BIN=$bin"
+          # The process may die here. Its exit code and its last breadcrumb are both wanted,
+          # so nothing about this step is allowed to stop the upload.
+          & $bin --capture capture-windows.png --size 1440x900 --library selftest-out selftest-out/long.wav selftest-out/long-b.wav 2>&1 |
+            Tee-Object -FilePath windows-launch.out
+          Write-Output "EXIT=$LASTEXITCODE"
+          # The app writes its trail beside its application data, not in the workspace.
+          $trailDir = Join-Path $env:APPDATA "Blendy"
+          Get-ChildItem -Recurse -File $env:APPDATA -Filter "trail*.log" -ErrorAction SilentlyContinue |
+            ForEach-Object { Write-Output "TRAIL=$($_.FullName)"; Copy-Item $_.FullName "trail-windows.log" }
+          if (Test-Path "trail-windows.log") { Get-Content "trail-windows.log" }
+
+      - name: Upload whatever came out
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-run
+          path: |
+            trail-windows.log
+            windows-launch.out
+            capture-windows.png
+            binaries.txt

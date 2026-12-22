@@ -103,17 +103,16 @@ namespace
 {
 /** One colour per section name, from the palette. Colour here means structure, the way
     the plugin chips' colour means identity. */
-juce::Colour colourForSection (const juce::String& name)
+juce::Colour colourForSection (int index)
 {
-    if (name.equalsIgnoreCase ("Intro"))      return tokens::colour::textTertiary;
-    if (name.equalsIgnoreCase ("Build"))      return tokens::colour::pluginReverb;
-    if (name.equalsIgnoreCase ("Groove"))     return tokens::colour::accentSignal;
-    if (name.equalsIgnoreCase ("Drop"))       return tokens::colour::pluginEcho;
-    if (name.equalsIgnoreCase ("Break"))      return tokens::colour::pluginBass;
-    if (name.equalsIgnoreCase ("Breakdown"))  return tokens::colour::pluginBass;
-    if (name.equalsIgnoreCase ("Outro"))      return tokens::colour::textTertiary;
+    static const juce::Colour palette[] = {
+        tokens::colour::sectionCyan, tokens::colour::sectionViolet,
+        tokens::colour::sectionCoral, tokens::colour::sectionAmber,
+        tokens::colour::sectionGreen, tokens::colour::sectionMagenta,
+        tokens::colour::sectionBlue, tokens::colour::sectionNeutral
+    };
 
-    return tokens::colour::textSecondary;
+    return palette[static_cast<size_t> (index) % (sizeof (palette) / sizeof (palette[0]))];
 }
 }
 
@@ -147,7 +146,8 @@ void WaveformStrip::paint (juce::Graphics& g)
     if (sectionMarks != nullptr && ! sectionMarks->empty()
         && sectionBarSeconds > 0.0 && sectionDuration > 0.0 && ! overviewArea.isEmpty())
     {
-        auto band = overviewArea.removeFromTop (13).toFloat().reduced (1.0f, 0.0f);
+        auto band = overviewArea.removeFromTop (16).toFloat().reduced (1.0f, 0.0f);
+        int sectionIndex = 0;
 
         for (const auto& section : *sectionMarks)
         {
@@ -157,20 +157,24 @@ void WaveformStrip::paint (juce::Graphics& g)
 
             const float x0 = band.getX() + band.getWidth() * static_cast<float> (startSeconds / sectionDuration);
             const float x1 = band.getX() + band.getWidth() * static_cast<float> (endSeconds / sectionDuration);
+            // A clear gap between sections is the boundary: the colour changes and the
+            // edge is a 2 px break rather than a hairline nobody can see.
             const auto block = juce::Rectangle<float> (x0, band.getY(),
-                                                       juce::jmax (1.0f, x1 - x0 - 1.0f), band.getHeight());
+                                                       juce::jmax (1.0f, x1 - x0 - 2.0f), band.getHeight());
 
-            g.setColour (colourForSection (section.name));
-            g.fillRect (block);
+            g.setColour (colourForSection (sectionIndex));
+            g.fillRoundedRectangle (block, 3.0f);
 
-            // A label only where it fits without colliding: the colours carry the rest.
-            if (block.getWidth() > 56.0f)
+            // A label only where it fits without colliding; the colours carry the rest.
+            if (block.getWidth() > 44.0f)
             {
                 g.setColour (tokens::colour::textInverse);
                 g.setFont (juce::Font (juce::FontOptions (11.0f, juce::Font::bold)));
-                g.drawText (section.name.toUpperCase(), block.reduced (3.0f, 0.0f).toNearestInt(),
+                g.drawText (section.name.toUpperCase(), block.reduced (4.0f, 0.0f).toNearestInt(),
                             juce::Justification::centredLeft, false);
             }
+
+            ++sectionIndex;
         }
     }
 

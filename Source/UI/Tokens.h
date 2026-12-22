@@ -59,6 +59,17 @@ inline const juce::Colour bandMid          { 0xff4fc8f0 };   // cyan, the mid ba
 inline const juce::Colour bandHigh         { 0xff8b7bf0 };   // violet, the high band
 inline const juce::Colour wavePeakCoral    { 0xfff2795b };
 inline const juce::Colour wavePeakBlue     { 0xff5b8cf2 };
+// The section palette. The one place on the screen allowed to be colourful, so a
+// structure can be read at a glance; ordered so that neighbours never sit close in hue.
+inline const juce::Colour sectionCyan      { 0xff4fc8f0 };
+inline const juce::Colour sectionViolet    { 0xff8b7bf0 };
+inline const juce::Colour sectionCoral     { 0xfff2795b };
+inline const juce::Colour sectionAmber     { 0xffe8c34a };
+inline const juce::Colour sectionGreen     { 0xff59d39b };
+inline const juce::Colour sectionMagenta   { 0xffe86bc0 };
+inline const juce::Colour sectionBlue      { 0xff5b8cf2 };
+inline const juce::Colour sectionNeutral   { 0xff9fafcb };
+
 inline const juce::Colour waveGrid         { 0x33ffffff };
 inline const juce::Colour waveGridDownbeat { 0x66ffffff };
 inline const juce::Colour focusRing        { accentSignal };

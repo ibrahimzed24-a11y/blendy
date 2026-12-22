@@ -654,6 +654,47 @@ void WaveformView::paint (juce::Graphics& g)
 
         drawPeaks (strip, 0.0, duration);
 
+        // The beat grid across the lane, so a match can be seen rather than heard: a beat
+        // is a hairline, a bar is stronger, every fourth bar stronger still. Thin and
+        // quiet, drawn over the waveform, because the waveform is still the subject.
+        if (bpm > 0.0 && gridVisible && strip.getWidth() > 8.0f)
+        {
+            const double beatSeconds = 60.0 / bpm;
+            const auto timeToX = [&] (double t)
+            {
+                return strip.getX() + strip.getWidth() * static_cast<float> (t / duration);
+            };
+
+            for (int beat = 0; ; ++beat)
+            {
+                const double t = firstBeat + beat * beatSeconds;
+
+                if (t > duration)
+                    break;
+
+                if (t < 0.0)
+                    continue;
+
+                const int beatInBar = ((beat - barPhase) % 4 + 4) % 4;
+                const float x = timeToX (t);
+
+                if (beatInBar == 0)
+                {
+                    const int bar = (beat - barPhase) / 4;
+                    const bool phrase = (bar % 4) == 0;
+
+                    g.setColour (colour::waveGridDownbeat.withAlpha (phrase ? 0.55f : 0.32f));
+                    g.fillRect (juce::Rectangle<float> (x, strip.getY(), phrase ? 1.5f : 1.0f,
+                                                        strip.getHeight()));
+                }
+                else
+                {
+                    g.setColour (colour::waveGrid.withAlpha (0.16f));
+                    g.fillRect (juce::Rectangle<float> (x, strip.getY(), 1.0f, strip.getHeight()));
+                }
+            }
+        }
+
         // Named, coloured section bands across the whole track: where the intro
         // ends, where the drop lands, and how many bars each stretch runs for.
         if (sections != nullptr && bpm > 0.0 && duration > 0.0 && strip.getWidth() > 120.0f)

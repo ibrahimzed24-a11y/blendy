@@ -570,6 +570,11 @@ MainComponent::MainComponent()
     addAndMakeVisible (*deckA);
     addAndMakeVisible (*deckB);
 
+    // The waveform strips belong to the decks but live in the window, so they are added
+    // once here rather than on every layout pass.
+    addAndMakeVisible (deckA->waveform());
+    addAndMakeVisible (deckB->waveform());
+
     wordmark.setText ("BLENDY", juce::dontSendNotification);
     wordmark.setFont (type::display());
     wordmark.setColour (juce::Label::textColourId, colour::textPrimary);
@@ -5401,8 +5406,6 @@ void MainComponent::resized()
         // of its waveform and the window owns the geometry.
         auto& waveA = deckA->waveform();
         auto& waveB = deckB->waveform();
-        addAndMakeVisible (waveA);
-        addAndMakeVisible (waveB);
         waveA.setBounds (stripA);
         waveB.setBounds (stripB);
         deckA->setWaveformOrigin (stripA.getPosition());

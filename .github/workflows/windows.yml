@@ -88,6 +88,48 @@ jobs:
             ForEach-Object { Write-Output "TRAIL=$($_.FullName)"; Copy-Item $_.FullName "trail-windows.log" }
           if (Test-Path "trail-windows.log") { Get-Content "trail-windows.log" }
 
+      - name: The ordinary app, up for two minutes
+        shell: pwsh
+        run: |
+          # The product, not a proof runner: no capture, no cueshot, just the app with two
+          # tracks in it, left up and then closed the way a person closes it. If this dies,
+          # the crash is in the thing he installs.
+          $bin = (Get-ChildItem -Recurse -File build -Include Blendy.exe | Select-Object -First 1).FullName
+          $proc = Start-Process -FilePath $bin `
+            -ArgumentList '--library','selftest-out','selftest-out/long.wav','selftest-out/long-b.wav' `
+            -RedirectStandardOutput soak-launch.out -RedirectStandardError soak-launch.err `
+            -PassThru -NoNewWindow
+          Start-Sleep -Seconds 120
+          if ($proc.HasExited) {
+            Write-Output "SOAK DIED after two minutes or less, exit code $($proc.ExitCode)"
+            throw "the ordinary app did not stay up on Windows (exit $($proc.ExitCode))"
+          }
+          Write-Output "SOAK alive after 120 seconds"
+          $null = $proc.CloseMainWindow()
+          if (-not $proc.WaitForExit(30000)) {
+            Write-Output "SOAK did not close when asked; killing it"
+            $proc.Kill()
+            throw "the ordinary app did not close when the window was asked to close"
+          }
+          Write-Output "SOAK closed with exit code $($proc.ExitCode)"
+          Copy-Item (Join-Path $env:APPDATA 'Blendy\trail.log') trail-soak.log -ErrorAction SilentlyContinue
+          if (Test-Path trail-soak.log) { Get-Content trail-soak.log }
+
+      - name: The cueshot runner on its own
+        shell: pwsh
+        run: |
+          # The pipeline's own tool. It gets its own run so a death here is recorded as a
+          # harness death and cannot be mistaken for the app.
+          $bin = (Get-ChildItem -Recurse -File build -Include Blendy.exe | Select-Object -First 1).FullName
+          $proc = Start-Process -FilePath $bin -ArgumentList '--cueshot','selftest-out/long.wav' `
+            -RedirectStandardOutput cueshot-launch.out -RedirectStandardError cueshot-launch.err `
+            -PassThru -NoNewWindow
+          if (-not $proc.WaitForExit(180000)) { $proc.Kill(); Write-Output "CUESHOT did not finish in three minutes" }
+          Write-Output "CUESHOT exit code $($proc.ExitCode)"
+          Get-Content cueshot-launch.out -ErrorAction SilentlyContinue
+          Copy-Item (Join-Path $env:APPDATA 'Blendy\trail.log') trail-cueshot.log -ErrorAction SilentlyContinue
+          if (Test-Path trail-cueshot.log) { Get-Content trail-cueshot.log -Tail 30 }
+
       - name: Build the installer
         shell: pwsh
         run: |
@@ -111,3 +153,7 @@ jobs:
             capture-windows.png
             binaries.txt
             dist/*.exe
+            trail-soak.log
+            soak-launch.out
+            trail-cueshot.log
+            cueshot-launch.out

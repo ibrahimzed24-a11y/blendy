@@ -1700,6 +1700,7 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
     auto& view = deckIndex == 0 ? *deckA : *deckB;
 
     view.setAnalysing (true, 0.0f, {});
+    trail::write ("LOAD  request " + file.getFileName());
     setStatus ("LOADING " + file.getFileName().toUpperCase());
 
     auto onReady = [this] (int index, Deck::LoadedTrack* loaded)
@@ -1711,6 +1712,8 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         deck.setTrack (std::shared_ptr<const Deck::LoadedTrack> (loaded));
         deck.setRate (1.0);
 
+        trail::write ("READY " + juce::String (index == 0 ? "A " : "B ") + loaded->info.title);
+
         auto& targetView = index == 0 ? *deckA : *deckB;
         auto peaksMin = std::make_shared<const std::vector<float>> (loaded->peaksMin);
         auto peaksMax = std::make_shared<const std::vector<float>> (loaded->peaksMax);
@@ -1718,8 +1721,10 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         auto bandMid = std::make_shared<const std::vector<float>> (loaded->bandMid);
         auto bandHigh = std::make_shared<const std::vector<float>> (loaded->bandHigh);
 
+        trail::write ("READY  track info drawn");
         targetView.setTrackInfo (loaded->info, peaksMin, peaksMax, bandLow, bandMid, bandHigh);
         targetView.setPlayingState (false);
+        trail::write ("READY  deck view updated");
         targetView.setCueState (applyAutoCues (loaded->info), loaded->info.autoCueSections);
 
         // The pads as data, not as pixels: the screenshot can be checked against this
@@ -1734,6 +1739,7 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         // the grid the performer left that file on.
         storeAnalysedGrid (loaded->info.filePath, loaded->info.firstBeatSeconds, loaded->info.barPhaseBeats);
         applyGridToDeck (index);
+        trail::write ("READY  grid applied");
         targetView.setLoopState (false, 0);
 
         setStatus (loaded->info.title.toUpperCase() + "  " + loaded->info.bpmText() + " BPM  "

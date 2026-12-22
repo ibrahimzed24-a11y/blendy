@@ -1,5 +1,8 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include <functional>
+#include <memory>
+
 #include "Diagnostics/TrailLog.h"
 #include "MainComponent.h"
 #include "UI/BlendyLookAndFeel.h"

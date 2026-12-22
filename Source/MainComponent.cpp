@@ -5457,7 +5457,7 @@ void MainComponent::resized()
     // The card has to hold a transport row, a loop row, two pad rows and an EQ row with
     // knobs a person can aim at. At 176 the knobs drew at fourteen pixels, which is a
     // tick, not a control. The height comes from the waveform strips, which have room.
-    const int cardMin = 200;
+    const int cardMin = 220;
     const int mixerMin = 44;
 
     // The tabs and the panel's own two control rows are fixed; the list is what grows.
@@ -5507,28 +5507,34 @@ void MainComponent::resized()
     queueView->setBounds (libraryArea);
     fxView->setBounds (libraryArea);
 
-    // The window reads top to bottom: deck A's waveform across the whole width, deck B's
-    // directly under it, the two deck cards side by side beneath those, a slim mixer row,
-    // then the library. The transition column is gone: what it held lives in Settings
-    // and in the deck cards, and the middle of the window belongs to the waveforms.
+    // The window reads top to bottom the way he asked for it: the two deck cards side by
+    // side, the platters and the controls first, then the two waveforms joined into one
+    // block with no gap between them, then the mixer row, then the library. The waveform
+    // still owns the full width and is still the loudest thing on screen; it now sits
+    // under the hands that shape it instead of above them.
     {
         const int deckHeight = content.getHeight();
         const int mixerHeight = juce::jlimit (mixerMin, 60,
-                                              deckHeight - 2 * stripHeight - cardMin - gap * 3);
+                                              deckHeight - 2 * stripHeight - cardMin - gap * 2);
 
-        auto stripA = content.removeFromTop (stripHeight);
+        auto cardRow = content.removeFromTop (juce::jmax (cardMin, deckHeight - 2 * stripHeight
+                                                          - mixerHeight - gap * 2));
         content.removeFromTop (gap);
+
+        // Joined: deck A's lane runs straight into deck B's, split by the deck headers and
+        // by each lane's own rim rather than by a gutter of ground colour.
+        auto stripA = content.removeFromTop (stripHeight);
         auto stripB = content.removeFromTop (stripHeight);
+
         content.removeFromTop (gap);
 
         // The mixer row: the crossfader, the master level and the three output controls.
-        auto mixerRow = content.removeFromBottom (juce::jmax (mixerMin, mixerHeight));
-        content.removeFromBottom (gap);
+        auto mixerRow = content.removeFromBottom (juce::jmax (mixerMin, content.getHeight()));
 
-        const int cardWidth = (content.getWidth() - gap) / 2;
-        deckA->setBounds (content.removeFromLeft (cardWidth));
-        content.removeFromLeft (gap);
-        deckB->setBounds (content);
+        const int cardWidth = (cardRow.getWidth() - gap) / 2;
+        deckA->setBounds (cardRow.removeFromLeft (cardWidth));
+        cardRow.removeFromLeft (gap);
+        deckB->setBounds (cardRow);
 
         // The strips belong to the decks and are placed here, so the deck keeps one copy
         // of its waveform and the window owns the geometry.

@@ -749,6 +749,15 @@ void WaveformView::paint (juce::Graphics& g)
                                 juce::Justification::centredLeft, false);
                 }
             }
+
+            // A track the analyser found no boundaries in is one unbroken stretch, and that
+            // is what the row should say. Leaving it blank made a short loop look like a
+            // track whose analysis had failed.
+            if (sections->empty())
+            {
+                g.setColour (colour::lineHighlight.withAlpha (0.22f));
+                g.fillRect (juce::Rectangle<float> (strip.getX(), strip.getY(), strip.getWidth(), 4.0f));
+            }
         }
 
         if (loopActive && loopEnd > loopStart)

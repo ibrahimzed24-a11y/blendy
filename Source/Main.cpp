@@ -414,14 +414,30 @@ public:
             else if (options.soakMinutes > 0)
                 soak = std::make_unique<SoakRunner> (*this, *captureComponent, options.soakMinutes);
             else
+            {
                 capture = std::make_unique<CaptureRunner> (*this, *captureComponent, options.captureFile,
                                                            options.captureTab);
                 capture->setMenuCapture (options.menuCapture);
+            }
+
+            // The line that used to sit outside the else above, dereferencing a runner that
+            // only exists in capture mode: every other proof mode reached it with a null
+            // pointer and died on the first frame, which is the Windows access violation.
+            trail::write ("INIT  proof runner chosen");
         }
         else
         {
             mainWindow = std::make_unique<MainWindow> (getApplicationName(), options);
         }
+    }
+
+    void mainLoop() override
+    {
+        // The line after the runners are built is followed by this one, so a death between
+        // them is a death in the setup and not in a timer.
+        trail::write ("INIT  entering the message loop");
+        juce::JUCEApplication::mainLoop();
+        trail::write ("INIT  message loop finished");
     }
 
     void shutdown() override

@@ -1092,7 +1092,10 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
                 return std::sqrt (sum);
             };
 
-            const int window = 4;   // four blocks either side: sixteen bars
+            // Four blocks either side is sixteen bars, which is right for a six minute
+            // track and too coarse for a two minute one: a short track then has room for a
+            // single boundary and reports Intro then Outro with nothing between them.
+            const int window = energy.size() >= 30 ? 4 : (energy.size() >= 22 ? 3 : 2);
             std::vector<double> novelty (energy.size(), 0.0);
 
             for (size_t i = 0; i < energy.size(); ++i)
@@ -1145,10 +1148,13 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
             // never in the first or last block of the track.
             std::vector<size_t> boundaries;
 
-            for (size_t i = 4; i + 4 < energy.size(); ++i)
+            const size_t edge = static_cast<size_t> (window);
+            const size_t minGap = static_cast<size_t> (window);
+
+            for (size_t i = edge; i + edge < energy.size(); ++i)
                 if (novelty[i] > 0.0
                     && novelty[i] >= novelty[i - 1] && novelty[i] >= novelty[i + 1]
-                    && (boundaries.empty() || i - boundaries.back() >= 4))
+                    && (boundaries.empty() || i - boundaries.back() >= minGap))
                     boundaries.push_back (i);
 
             // One segment per run between boundaries, labelled by its own level and where

@@ -4471,6 +4471,16 @@ juce::String MainComponent::proofCueMarkPixels()
     // The waveform is its own strip now, above the deck card, so the picture to scan is
     // the strip and every rectangle is turned back into the strip's own coordinates.
     auto& strip = deckA->waveform();
+
+    // A proof can run before the window has ever been laid out, and snapshotting a
+    // component with no size makes an empty image to scan. Lay out first, and say so
+    // rather than measuring nothing.
+    if (strip.getWidth() < 8 || strip.getHeight() < 8)
+        resized();
+
+    if (strip.getWidth() < 8 || strip.getHeight() < 8)
+        return juce::String ("{\"cueMarks\": {\"error\": \"the waveform strip has no size\"}}");
+
     const auto stripOrigin = strip.getBounds().getPosition();
 
     const auto area = deckA->detailBounds().translated (-stripOrigin.x, -stripOrigin.y);
@@ -5283,22 +5293,29 @@ void MainComponent::resized()
     // height, so nothing is ever clipped at the smallest window.
     // The library takes its share of the window and the decks are laid out in what
     // is left, rather than the library taking the leftovers.
-    int wantedHeight = juce::jlimit (metrics::libraryMinHeight,
-                                     metrics::libraryMaxHeight,
-                                     juce::roundToInt (content.getHeight() * metrics::libraryShare));
+    // The deck block is laid out from the bottom up: two waveform strips, two deck cards
+    // and the mixer row take what they need, and the library gets everything that is
+    // left. A tall window therefore gives its surplus to the library in whole rows.
+    const int gap = metrics::space3;
+    const int stripMin = 118;
+    const int stripCap = 150;
+    const int cardMin = 176;
+    const int mixerMin = 44;
 
-    // The decks get their floor first: two waveforms, two cards and the mixer row. The
-    // library takes what is left, and only then rounds itself to whole rows.
-    wantedHeight = juce::jmax (metrics::libraryMinHeightFloor,
-                               juce::jmin (wantedHeight,
-                                           content.getHeight() - metrics::deckBlockFloor - metrics::space4));
+    // The tabs and the panel's own two control rows are fixed; the list is what grows.
+    const int tabChrome = metrics::libraryHeader + metrics::space2 + metrics::space1;
+    const int listFloor = metrics::space2 * 2 + metrics::libraryHeader + 2 * metrics::libraryRow;
+    const int libraryFloor = tabChrome + listFloor;
 
-    // The panel is sized to whole rows, so the list never ends in half a row.
-    const int chrome = metrics::space3 * 2 + metrics::libraryHeader + metrics::space2;
-    const int libraryHeight = chrome + juce::jmax (1, (wantedHeight - chrome) / metrics::libraryRow)
-                                         * metrics::libraryRow;
+    const int stripHeight = juce::jlimit (stripMin, stripCap,
+                                          (content.getHeight() - cardMin - mixerMin
+                                               - gap * 5 - libraryFloor) / 2);
+    const int libraryHeight = juce::jmax (libraryFloor,
+                                          content.getHeight() - 2 * stripHeight - cardMin
+                                              - mixerMin - gap * 5);
+
     auto libraryArea = content.removeFromBottom (libraryHeight);
-    content.removeFromBottom (metrics::space4);
+    content.removeFromBottom (gap);
 
     // The tabs sit above the panel instead of in a rail beside it. The rail was 150
     // pixels of width taken from the list he reads, and the list is the thing he said
@@ -5316,13 +5333,13 @@ void MainComponent::resized()
         // The row he has picked, readable without loading it: the well rides at the
         // right end of the tab strip rather than in a column of its own.
         previewWell.setBounds (tabs.removeFromRight (juce::jmin (220, tabs.getWidth())).reduced (0, 2));
+
+        // The panel's state line shares this row instead of owning one: it is a line of
+        // text, and a line of text does not need thirty-two pixels of its own.
+        tabs.removeFromRight (metrics::space3);
+        panelStatusLabel.setBounds (tabs.removeFromRight (juce::jmin (260, tabs.getWidth())));
     }
 
-    libraryArea.removeFromTop (metrics::space1);
-
-    // The state line belongs to the panel, not to the queue tab, so it stays put
-    // whichever tab is open.
-    panelStatusLabel.setBounds (libraryArea.removeFromTop (metrics::libraryHeader));
     libraryArea.removeFromTop (metrics::space1);
 
     libraryView->setBounds (libraryArea);
@@ -5334,19 +5351,7 @@ void MainComponent::resized()
     // then the library. The transition column is gone: what it held lives in Settings
     // and in the deck cards, and the middle of the window belongs to the waveforms.
     {
-        const int gap = metrics::space3;
-        const int stripMin = 120;
-        const int stripMax = 200;
-        const int cardMin = 186;
-        const int mixerMin = 44;
-
         const int deckHeight = content.getHeight();
-
-        // The strips take everything the cards and the mixer row can spare, and stop at
-        // a height where two of them plus the cards still fit: the waveforms are the
-        // thing being read, so they are the part that grows.
-        const int stripHeight = juce::jlimit (stripMin, stripMax,
-                                              (deckHeight - cardMin - mixerMin - gap * 3) / 2);
         const int mixerHeight = juce::jlimit (mixerMin, 60,
                                               deckHeight - 2 * stripHeight - cardMin - gap * 3);
 

@@ -66,17 +66,11 @@ inline constexpr int deckMinWidth = 420;
 inline constexpr int deckMinHeight = 360;
 // The reference gives the library nearly half the window, so it is allowed to take
 // that much and the decks are laid out to fit what is left.
-inline constexpr int libraryMinHeight = 170;
-inline constexpr int libraryMaxHeight = 470;
+
 // The library's share of the window, which is what the reference gives it.
-// The two full-width waveforms cost height the library used to take, and the deck
-// cards under them still have to hold transport, pads and EQ: the library now asks for
-// three tenths of the window and gives way entirely when the decks would go under.
-inline constexpr float libraryShare = 0.24f;
-inline constexpr int libraryMinHeightFloor = 170;
-// Two strips, two deck cards, the mixer row and the gaps between them: the height the
-// deck block cannot go below, whatever the library wants.
-inline constexpr int deckBlockFloor = 506;
+// The deck block is laid out from the bottom of the window up (see
+// MainComponent::resized): the library gets what the two strips, the two cards and the
+// mixer row leave, in whole rows, and never less than its own floor.
 inline constexpr int libraryRow = 32;
 inline constexpr int libraryHeader = 28;
 inline constexpr int libraryChip = 52;          // one order chip in the library strip

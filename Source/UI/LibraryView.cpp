@@ -1234,7 +1234,12 @@ juce::String LibraryView::proofLayout() const
 
 void LibraryView::resized()
 {
-    auto bounds = getLocalBounds().reduced (metrics::space3);
+    // A short panel spends nothing on decoration: the column header and the wider
+    // padding go, and the two control rows keep their height, so a panel that is only
+    // given room for two rows actually shows two rows.
+    const bool compact = getHeight() < 240;
+
+    auto bounds = getLocalBounds().reduced (compact ? metrics::space2 : metrics::space3);
 
     auto header = bounds.removeFromTop (metrics::libraryHeader);
     importButton.setBounds (header.removeFromLeft (128).withSizeKeepingCentre (128, controlHeight));
@@ -1352,6 +1357,7 @@ void LibraryView::resized()
 
     // A real header row over the list, sitting on the same column edges the rows
     // use, so the panel reads as a table rather than a list with chips.
+    if (! compact)
     {
         auto headerLine = bounds.removeFromTop (16);
         headerLine.removeFromLeft (numberWidth + thumbWidth);

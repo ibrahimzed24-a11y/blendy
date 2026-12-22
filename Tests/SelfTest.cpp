@@ -58,6 +58,7 @@ struct Options
     bool keys = false;
     bool autoCue = false;
     int makeLongSeconds = 0;   // write a fixture long enough that analysis takes a while
+    bool audioCheck = false;   // measure the audio path: levels, sync drift, crossfader, pitch
     juce::String analyseFile;  // measure one real file: tempo, key, sections, cues
 };
 
@@ -111,6 +112,8 @@ Options parseOptions (int argc, char** argv)
             options.autoCue = true;
         else if (arg == "--analyse" && i + 1 < argc)
             options.analyseFile = juce::String::fromUTF8 (argv[++i]);
+        else if (arg == "--audiocheck")
+            options.audioCheck = true;
         else if (arg == "--makelong" && i + 1 < argc)
             options.makeLongSeconds = juce::String (argv[++i]).getIntValue();
         else if (arg == "--out" && i + 1 < argc)
@@ -460,6 +463,248 @@ int main (int argc, char** argv)
     // Every other fixture analyses in well under a second, so a proof that watches the
     // deck while it analyses has nothing to watch. This one is minutes long, which is
     // what a real track is.
+    // ---- The audio path, measured -------------------------------------------
+    //
+    // What he will judge with his ears, turned into numbers a runner can report with no
+    // output device: the levels, whether two synced decks stay together, what the
+    // crossfader does to the mix, and whether the tempo moves the pitch.
+    if (options.audioCheck)
+    {
+        const double acRate = engineRate;
+        const int acBlock = 512;
+
+        auto makeTrack = [] (juce::AudioBuffer<float>&& audio, const TrackInfo& info)
+        {
+            auto loaded = std::make_shared<Deck::LoadedTrack>();
+            loaded->audio = std::make_shared<juce::AudioBuffer<float>> (std::move (audio));
+            loaded->info = info;
+            loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+            loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+            return loaded;
+        };
+
+        auto infoFor = [acRate] (const juce::String& title, double bpm, double seconds)
+        {
+            TrackInfo info;
+            info.title = title;
+            info.bpm = bpm;
+            info.bpmConfidence = 1.0;
+            info.firstBeatSeconds = 0.0;
+            info.durationSeconds = seconds;
+            info.sampleRate = acRate;
+            info.numChannels = 2;
+            return info;
+        };
+
+        const double seconds = 90.0;
+        const auto infoA = infoFor ("A", 124.0, seconds);
+        const auto infoB = infoFor ("B", 128.0, seconds);
+
+        MixEngine engine;
+        engine.prepare (acRate, acBlock);
+        engine.deck (0).setTrack (makeTrack (makeSyntheticTrack (124.0, 0, false, seconds, acRate), infoA));
+        engine.deck (1).setTrack (makeTrack (makeSyntheticTrack (128.0, 2, true, seconds, acRate), infoB));
+
+        // Sync: the second deck is pulled to the first deck's tempo, which is what SYNC
+        // does. Both start at the top of a bar.
+        engine.deck (0).setRate (1.0);
+        engine.deck (1).setRate (124.0 / 128.0);
+        engine.setCrossfader (0.5f);
+        engine.deck (0).setPlaying (true);
+        engine.deck (1).setPlaying (true);
+
+        const double beatA = 60.0 / 124.0;
+        const double beatB = 60.0 / 128.0;
+
+        juce::AudioBuffer<float> out (2, acBlock);
+        double masterPeak = 0.0;
+        double peakA = 0.0;
+        double peakB = 0.0;
+        double driftFirst = 0.0;
+        double driftLast = 0.0;
+        double driftWorst = 0.0;
+        juce::String sweepText;
+        int sweepCount = 0;
+
+        const int blocksPerSecond = static_cast<int> (acRate / acBlock);
+        const int totalBlocks = blocksPerSecond * 60;
+
+        for (int i = 0; i < totalBlocks; ++i)
+        {
+            const double t = i * acBlock / acRate;
+
+            if (t >= 30.0 && t < 40.0)
+                engine.setCrossfader (static_cast<float> ((t - 30.0) / 10.0));
+            else if (t >= 40.0)
+                engine.setCrossfader (1.0f);
+
+            out.clear();
+            engine.render (out, acBlock);
+
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                const auto* d = out.getReadPointer (ch);
+
+                for (int n = 0; n < acBlock; ++n)
+                    masterPeak = juce::jmax (masterPeak, static_cast<double> (std::abs (d[n])));
+            }
+
+            peakA = juce::jmax (peakA, static_cast<double> (engine.deck (0).getPeakLevel()));
+            peakB = juce::jmax (peakB, static_cast<double> (engine.deck (1).getPeakLevel()));
+
+            if (i % blocksPerSecond == 0)
+            {
+                const double phaseA = std::fmod (engine.deck (0).getPositionSeconds(), beatA);
+                const double phaseB = std::fmod (engine.deck (1).getPositionSeconds(), beatB);
+                const double drift = (phaseA - phaseB) * 1000.0;
+
+                if (i == 0)
+                    driftFirst = drift;
+
+                driftLast = drift;
+                driftWorst = juce::jmax (driftWorst, std::abs (drift));
+
+                if (t >= 30.0 && t < 40.0)
+                {
+                    double sum = 0.0;
+
+                    for (int ch = 0; ch < 2; ++ch)
+                    {
+                        const auto* d = out.getReadPointer (ch);
+
+                        for (int n = 0; n < acBlock; ++n)
+                            sum += d[n] * d[n];
+                    }
+
+                    sweepText << (sweepCount++ > 0 ? ", " : "")
+                              << "{\"fader\": " << juce::String (engine.getCrossfader(), 2)
+                              << ", \"rms\": " << juce::String (std::sqrt (sum / (2.0 * acBlock)), 4) << "}";
+                }
+            }
+        }
+
+        // Key lock: a tone, the tempo moved six percent, the fundamental measured. If the
+        // pitch follows the tempo, key lock is not doing anything.
+        const double toneSeconds = 4.0;
+        juce::AudioBuffer<float> tone (2, static_cast<int> (toneSeconds * acRate));
+
+        for (int i = 0; i < tone.getNumSamples(); ++i)
+        {
+            const float v = static_cast<float> (0.5 * std::sin (juce::MathConstants<double>::twoPi * 440.0
+                                                                * static_cast<double> (i) / acRate));
+            tone.setSample (0, i, v);
+            tone.setSample (1, i, v);
+        }
+
+        const auto toneInfo = infoFor ("Tone", 120.0, toneSeconds);
+
+        auto measureFundamental = [&] (double deckRate)
+        {
+            MixEngine te;
+            te.prepare (acRate, acBlock);
+            te.deck (0).setTrack (makeTrack (juce::AudioBuffer<float> (tone), toneInfo));
+            te.deck (0).setRate (deckRate);
+            te.deck (0).setPlaying (true);
+            te.setCrossfader (0.0f);
+
+            juce::AudioBuffer<float> buf (2, acBlock);
+
+            for (int i = 0; i < blocksPerSecond; ++i)      // a second to settle
+            {
+                buf.clear();
+                te.render (buf, acBlock);
+            }
+
+            int crossings = 0;
+            long long samples = 0;
+            float last = 0.0f;
+
+            for (int i = 0; i < blocksPerSecond; ++i)
+            {
+                buf.clear();
+                te.render (buf, acBlock);
+                const auto* d = buf.getReadPointer (0);
+
+                for (int n = 0; n < acBlock; ++n)
+                {
+                    if ((last <= 0.0f && d[n] > 0.0f) || (last >= 0.0f && d[n] < 0.0f))
+                        ++crossings;
+
+                    last = d[n];
+                    ++samples;
+                }
+            }
+
+            return samples > 0 ? (crossings * 0.5) / (static_cast<double> (samples) / acRate) : 0.0;
+        };
+
+        // The crossfader on its own: one deck playing a steady tone, the other silent, so
+        // what the sweep shows is the fader's law and not two tracks' dynamics.
+        juce::String faderText;
+        {
+            MixEngine fe;
+            fe.prepare (acRate, acBlock);
+            fe.deck (0).setTrack (makeTrack (juce::AudioBuffer<float> (tone), toneInfo));
+            fe.deck (0).setPlaying (true);
+            fe.deck (1).setTrack (makeTrack (juce::AudioBuffer<float> (tone), infoFor ("silent", 120.0, toneSeconds)));
+            fe.deck (1).setPlaying (false);
+
+            juce::AudioBuffer<float> buf (2, acBlock);
+
+            for (int step = 0; step <= 10; ++step)
+            {
+                const float fader = static_cast<float> (step) / 10.0f;
+                fe.setCrossfader (fader);
+
+                for (int i = 0; i < blocksPerSecond / 4; ++i)     // settle
+                {
+                    buf.clear();
+                    fe.render (buf, acBlock);
+                }
+
+                double sum = 0.0;
+                int n = 0;
+
+                for (int i = 0; i < blocksPerSecond / 4; ++i)
+                {
+                    buf.clear();
+                    fe.render (buf, acBlock);
+
+                    for (int ch = 0; ch < 2; ++ch)
+                    {
+                        const auto* d = buf.getReadPointer (ch);
+
+                        for (int k = 0; k < acBlock; ++k)
+                        {
+                            sum += d[k] * d[k];
+                            ++n;
+                        }
+                    }
+                }
+
+                faderText << (step > 0 ? ", " : "")
+                          << "{\"fader\": " << juce::String (fader, 1)
+                          << ", \"rms\": " << juce::String (std::sqrt (sum / juce::jmax (1, n)), 4) << "}";
+            }
+        }
+
+        const double f100 = measureFundamental (1.0);
+        const double f106 = measureFundamental (1.06);
+        const double cents = (f100 > 0.0 && f106 > 0.0) ? 1200.0 * std::log2 (f106 / f100) : 0.0;
+
+        std::printf ("{\"audioCheck\": {\"masterPeak\": %.4f, \"deckAPeak\": %.4f, \"deckBPeak\": %.4f, "
+                     "\"syncDriftMsFirst\": %.2f, \"syncDriftMsLast\": %.2f, \"syncDriftMsWorst\": %.2f, "
+                     "\"crossfaderSweep\": [%s]}}\n",
+                     masterPeak, peakA, peakB, driftFirst, driftLast, driftWorst, sweepText.toRawUTF8());
+
+        std::printf ("{\"crossfaderLaw\": [%s]}\n", faderText.toRawUTF8());
+        std::printf ("{\"keyLock\": {\"fundamentalAtRate1\": %.2f, \"fundamentalAtRate1_06\": %.2f, "
+                     "\"pitchErrorCents\": %.2f}}\n", f100, f106, cents);
+
+        std::fflush (stdout);
+        return 0;
+    }
+
     if (options.makeLongSeconds > 0)
     {
         const double seconds = static_cast<double> (options.makeLongSeconds);

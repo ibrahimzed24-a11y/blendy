@@ -2081,15 +2081,23 @@ public:
         {
             ++tick;
 
+            // The Windows startup crash happens inside this runner, and the only record of
+            // it is the trail, so every step it takes is written down before it takes it.
+            trail::write ("PROOF cue tick " + juce::String (tick));
+
             if (tick == 1)
             {
+                trail::write ("PROOF cue ejecting deck A");
                 component.proofPressEject (0);
+                trail::write ("PROOF cue eject returned");
                 return;
             }
 
             if (tick == 4)
             {
+                trail::write ("PROOF cue loading " + file);
                 component.proofLoadFile (juce::File (file));
+                trail::write ("PROOF cue load returned");
                 return;
             }
 

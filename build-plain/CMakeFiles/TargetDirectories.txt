@@ -1,0 +1,3 @@
+/tmp/blendy/build-plain/CMakeFiles/blendy_selftest.dir
+/tmp/blendy/build-plain/CMakeFiles/edit_cache.dir
+/tmp/blendy/build-plain/CMakeFiles/rebuild_cache.dir

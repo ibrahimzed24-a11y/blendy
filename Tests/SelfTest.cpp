@@ -3286,8 +3286,12 @@ int main (int argc, char** argv)
         }
 
         const double rate = reader->sampleRate;
-        const auto lengthSamples = static_cast<int> (juce::jmin<juce::int64> (reader->lengthInSamples,
-                                                                             static_cast<juce::int64> (rate) * 60 * 12));
+        // juce::jmin on int64 instantiates a SIMD register JUCE does not define for that
+        // type, so the cap is a plain comparison.
+        const juce::int64 capSamples = static_cast<juce::int64> (rate) * 60 * 12;
+        const juce::int64 wanted = reader->lengthInSamples < capSamples ? reader->lengthInSamples
+                                                                       : capSamples;
+        const auto lengthSamples = static_cast<int> (wanted);
         juce::AudioBuffer<float> audio (juce::jmax (1, static_cast<int> (reader->numChannels)), lengthSamples);
         reader->read (&audio, 0, lengthSamples, 0, true, true);
 

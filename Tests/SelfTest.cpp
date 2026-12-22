@@ -585,7 +585,10 @@ int main (int argc, char** argv)
 
         // Key lock: a tone, the tempo moved six percent, the fundamental measured. If the
         // pitch follows the tempo, key lock is not doing anything.
-        const double toneSeconds = 4.0;
+        // Long enough that a sweep of the crossfader does not run the tone out: the first
+        // version used four seconds, and the deck simply reached the end of the track at
+        // three quarters of the throw, which read as a fader that goes silent early.
+        const double toneSeconds = 40.0;
         juce::AudioBuffer<float> tone (2, static_cast<int> (toneSeconds * acRate));
 
         for (int i = 0; i < tone.getNumSamples(); ++i)
@@ -646,8 +649,13 @@ int main (int argc, char** argv)
             fe.prepare (acRate, acBlock);
             fe.deck (0).setTrack (makeTrack (juce::AudioBuffer<float> (tone), toneInfo));
             fe.deck (0).setPlaying (true);
-            fe.deck (1).setTrack (makeTrack (juce::AudioBuffer<float> (tone), infoFor ("silent", 120.0, toneSeconds)));
-            fe.deck (1).setPlaying (false);
+            // The far deck is loaded, playing and silent: a deck a fader is thrown at is
+            // playing in real use, and a stopped one sends the engine down its takeover
+            // path, which is not what this measures.
+            juce::AudioBuffer<float> silence (2, static_cast<int> (toneSeconds * acRate));
+            silence.clear();
+            fe.deck (1).setTrack (makeTrack (std::move (silence), infoFor ("silent", 120.0, toneSeconds)));
+            fe.deck (1).setPlaying (true);
 
             juce::AudioBuffer<float> buf (2, acBlock);
 
@@ -684,7 +692,10 @@ int main (int argc, char** argv)
 
                 faderText << (step > 0 ? ", " : "")
                           << "{\"fader\": " << juce::String (fader, 1)
-                          << ", \"rms\": " << juce::String (std::sqrt (sum / juce::jmax (1, n)), 4) << "}";
+                          << ", \"rms\": " << juce::String (std::sqrt (sum / juce::jmax (1, n)), 4)
+                          << ", \"deckAPeak\": " << juce::String (fe.deck (0).getPeakLevel(), 4)
+                          << ", \"playing\": " << (fe.deck (0).isPlaying() ? "true" : "false")
+                          << ", \"transition\": " << static_cast<int> (fe.getTransitionState()) << "}";
             }
         }
 

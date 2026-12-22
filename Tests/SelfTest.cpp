@@ -4022,6 +4022,12 @@ int main (int argc, char** argv)
         json << "  \"medianOnsetBpm\": " << juce::String (medianGapSeconds > 0.0 ? 60.0 / medianGapSeconds : 0.0, 1) << ",\n";
         json << "  \"beatEnergyRatioFirstHalf\": " << juce::String (beatRatioFirstHalf, 3) << ",\n";
         json << "  \"beatEnergyRatioSecondHalf\": " << juce::String (beatRatioSecondHalf, 3) << ",\n";
+        json << "  \"blockRms\": [";
+
+        for (size_t i = 0; i < result.blockRms.size(); ++i)
+            json << (i == 0 ? "" : ", ") << juce::String (result.blockRms[i], 5);
+
+        json << "],\n";
         json << "  \"sectionConfident\": " << (result.sectionConfident ? "true" : "false") << ",\n";
         json << "  \"strongBoundaries\": " << result.strongBoundaries
              << ", \"strongestNovelty\": " << juce::String (result.strongestNovelty, 4) << ",\n";

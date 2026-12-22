@@ -53,6 +53,10 @@ public:
         /** Whether the analyser read a structure it is willing to name. When this is
             false, sections holds one band with no name: one honest neutral stretch is
             better than a confident wrong label. */
+        /** The mean RMS of every four-bar block, in order. Printed so a label can be
+            traced to the energy it was given rather than argued about. */
+        std::vector<double> blockRms;
+
         bool sectionConfident = false;
         double strongestNovelty = 0.0;
         int strongBoundaries = 0;

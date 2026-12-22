@@ -983,11 +983,25 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
         for (int beat = firstBlock; beat + blockBeats <= numBeats; beat += blockBeats)
         {
             double sum = 0.0;
+            int counted = 0;
 
             for (int i = 0; i < blockBeats; ++i)
-                sum += features[static_cast<size_t> (beat + i + beatsBefore)].rms;
+            {
+                // The first block can start before the audio does, when the bar grid runs
+                // back past the beginning of the file. Casting that negative index to
+                // size_t read outside the feature array and put 1.4e13 into the first
+                // block's energy, which then made the intro the loudest part of the track
+                // and had it labelled a drop.
+                const int index = beat + i + beatsBefore;
 
-            energy.push_back (sum / blockBeats);
+                if (index < 0 || index >= static_cast<int> (features.size()))
+                    continue;
+
+                sum += features[static_cast<size_t> (index)].rms;
+                ++counted;
+            }
+
+            energy.push_back (counted > 0 ? sum / counted : 0.0);
         }
 
         if (energy.size() >= 4)
@@ -1243,6 +1257,7 @@ TrackAnalyzer::Result TrackAnalyzer::analyse (const juce::AudioBuffer<float>& au
             // structure, whatever the peak picker found. One band, no name, no claim.
             const bool confident = strongBoundaries >= 2 && segments.size() >= 3;
 
+            result.blockRms = energy;
             result.sectionConfident = confident;
             result.strongestNovelty = strongestPeak;
             result.strongBoundaries = strongBoundaries;

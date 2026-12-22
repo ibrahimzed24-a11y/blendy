@@ -1752,19 +1752,10 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         deckA->setSyncEnabled (engine.deck (1).getBpm() > 0.0);
         deckB->setSyncEnabled (engine.deck (0).getBpm() > 0.0);
 
-        // Both lanes are drawn on one timeline: the longer of the two tracks. The same
-        // screen column is then the same moment in each, so two grids in phase line up
-        // and two grids drifting do not.
-        {
-            const double shared = juce::jmax (engine.deck (0).getDurationSeconds(),
-                                              engine.deck (1).getDurationSeconds());
-
-            if (shared > 0.0)
-            {
-                deckA->waveform().setTimelineSeconds (shared);
-                deckB->waveform().setTimelineSeconds (shared);
-            }
-        }
+        // Both lanes show the same number of beats around their own playhead, so a bar is
+        // the same width in each and two grids in phase line up column for column.
+        deckA->waveform().setStripBeats (128);
+        deckB->waveform().setStripBeats (128);
 
         // Capture staging: the seek belongs to the track the queue just loaded, so
         // it happens here, after setTrack. On a timer tick it can land while the

@@ -85,10 +85,11 @@ public:
     bool isMixOutActive() const noexcept { return mixOutActive; }
     void setZoomSeconds (double seconds);
 
-    /** The shared timeline both lanes are drawn on, in seconds. Both decks are given the
-        longer of the two tracks, so the same screen column is the same moment in each
-        lane and two grids in phase line up while two grids drifting do not. */
-    void setTimelineSeconds (double seconds);
+    /** How many beats one lane shows, centred on its own playhead. Both lanes are given
+        the same count, so a bar occupies the same width in each whatever the track length
+        or the tempo: beat nought of each grid sits on the same column when the two are in
+        phase, and drift shows as a horizontal offset. */
+    void setStripBeats (int beats);
 
     /** 0 = frequency bands, 1 = a single outline. */
     /** The reference draws its detailed waveform vertically, time running down, so
@@ -149,7 +150,7 @@ private:
     int barPhase = 0;
     double duration = 0.0;
     double zoomSeconds = 8.0;
-    double timelineSeconds = 0.0;
+    int stripBeats = 128;   // thirty-two bars at four beats
     bool vertical = true;
     bool overviewOnly = false;
     bool detailOnly = false;

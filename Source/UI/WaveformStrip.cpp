@@ -91,12 +91,12 @@ void WaveformStrip::resized()
     }
 }
 
-void WaveformStrip::setTimelineSeconds (double seconds)
+void WaveformStrip::setStripBeats (int beats)
 {
     for (auto* child : children)
         if (child != nullptr && child->getName() == "overview")
             if (auto* view = dynamic_cast<WaveformView*> (child))
-                view->setTimelineSeconds (seconds);
+                view->setStripBeats (beats);
 }
 
 void WaveformStrip::setSections (std::shared_ptr<const std::vector<SectionMark>> sections,
@@ -156,7 +156,7 @@ void WaveformStrip::paint (juce::Graphics& g)
     if (sectionMarks != nullptr && ! sectionMarks->empty()
         && sectionBarSeconds > 0.0 && sectionDuration > 0.0 && ! overviewArea.isEmpty())
     {
-        auto band = overviewArea.removeFromTop (20).toFloat().reduced (1.0f, 0.0f);
+        auto band = overviewArea.removeFromTop (28).toFloat().reduced (1.0f, 0.0f);
         int sectionIndex = 0;
 
         for (const auto& section : *sectionMarks)
@@ -179,7 +179,7 @@ void WaveformStrip::paint (juce::Graphics& g)
             if (block.getWidth() > 52.0f)
             {
                 g.setColour (tokens::colour::textInverse);
-                g.setFont (juce::Font (juce::FontOptions (12.0f, juce::Font::bold)));
+                g.setFont (juce::Font (juce::FontOptions (14.0f, juce::Font::bold)));
                 g.drawText (section.name.toUpperCase(), block.reduced (5.0f, 0.0f).toNearestInt(),
                             juce::Justification::centredLeft, true);
             }

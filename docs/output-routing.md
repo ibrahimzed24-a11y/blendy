@@ -75,3 +75,43 @@ reports a two-channel virtual device, so this is the path he will see first.
 3. Pair routing through the engine and the callback.
 4. Selector and persistence, split default off.
 5. Mac gate green on one SHA, then the next item in the audit list.
+
+## The selector and the memory: how it is built
+
+Where the control goes. The device box lives in the status bar
+(`MainComponent.cpp:5573`, 240 px wide, 20 px tall, taken from the right). The pair
+selector goes immediately to its left, 210 px, same height, so the two read as one
+"where does the sound go" cluster:
+
+* four or more outputs: `CUE ON 3+4` (and `CUE ON 1+2` when the pairs are swapped)
+* two outputs: `CUE SHARED ON 1+2`
+
+and its popup carries the sentence in words, because a DJ reads a sentence and not a
+settings vocabulary:
+
+* "Master on 1+2, cue on 3+4"
+* "Master on 3+4, cue on 1+2"
+* two outputs only: "Master and cue share one output. Plug in an interface with four
+  outputs for a separate stereo cue."
+
+The items are rebuilt in `refreshAudioDevices()` from the device's real output count, so a
+two-output device is never offered a pair it cannot drive.
+
+Remembering it. `juce::PropertiesFile` with `applicationName = "Blendy"`,
+`filenameSuffix = "settings"`, `folderName = "Blendy"`, `osxLibrarySubFolder =
+"Application Support"`. Keys per device, so plugging in an interface does not overwrite
+what the laptop was set to:
+
+* `output.masterPair.<device name>`
+* `output.cuePair.<device name>`
+* `output.split.<device name>`
+
+`openAudioDevice` reads them after the device is open and before the engine starts; the
+selector writes them on change and flushes. With nothing stored, the default is the rule
+already in the code: split on for exactly two outputs, off for four or more.
+
+Proving it. The existing "Output device selector, through the control" step already drives
+the device box; the pair box is driven the same way, and the deviceChange proof line grows
+the stored values it read, so the gate says what the app remembered rather than what the
+file holds. A capture at 1440 and at 1180 has to show the control without clipping the
+status bar, which is the part that has to be looked at rather than measured.

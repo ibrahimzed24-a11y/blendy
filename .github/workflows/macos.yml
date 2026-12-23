@@ -283,6 +283,17 @@ jobs:
           set -o pipefail
           "$SELFTEST" --structure | tee structure.json
 
+      - name: Which output pair carries the master and which the cue
+        run: |
+          # A runner cannot be given an interface with four outputs, so the writer is
+          # measured on the buffers a device hands over: the master on its own pair, the
+          # cue on its own pair, and the split share of one pair for a two-output device.
+          # The device side of this - that the app asks for every output the device has -
+          # is read from the app's own trail on a machine with a real device.
+          set -o pipefail
+          "$SELFTEST" --routing | tee routing.json
+          grep -q '"routingSummary": {"cases": 4, "failed": 0, "passed": true}' routing.json
+
       - name: Every transition mode measured in the recording
         continue-on-error: true
         run: |

@@ -164,6 +164,15 @@ public:
                              juce::AudioBuffer<float>& phones, float cueMix, float phonesGain,
                              bool split, bool cueActive, int numSamples) noexcept;
 
+    /** Writes the two buses into the device's own channels: the master on its output
+        pair, the cue on its own pair when the device has four or more outputs, and the
+        split share of a single pair when it has two. Pairs are numbered from zero, so
+        pair 0 is outputs 1 and 2 and pair 1 is outputs 3 and 4. */
+    static void writeToDevice (juce::AudioBuffer<float>& device, int startSample,
+                               const juce::AudioBuffer<float>& master,
+                               const juce::AudioBuffer<float>& phones,
+                               int masterPair, int cuePair, bool split) noexcept;
+
 private:
     void drainCommands() noexcept;
     void beginTransition (juce::int64 sampleIndex) noexcept;

@@ -57,6 +57,7 @@ struct Options
     bool leadIn = false;
     bool keys = false;
     bool autoCue = false;
+    bool routing = false;
     int makeLongSeconds = 0;   // write a fixture long enough that analysis takes a while
     bool audioCheck = false;   // measure the audio path: levels, sync drift, crossfader, pitch
     bool deckCheck = false;    // one deck, ten seconds, does it run at the rate it claims
@@ -111,6 +112,8 @@ Options parseOptions (int argc, char** argv)
             options.keys = true;
         else if (arg == "--autocue")
             options.autoCue = true;
+        else if (arg == "--routing")
+            options.routing = true;
         else if (arg == "--analyse" && i + 1 < argc)
             options.analyseFile = juce::String::fromUTF8 (argv[++i]);
         else if (arg == "--deckcheck")
@@ -1636,6 +1639,81 @@ int main (int argc, char** argv)
                      passed ? "true" : "false");
 
         return passed ? 0 : 1;
+    }
+
+    // Output routing: which pair of the device's outputs carries the master and which
+    // carries the cue. A runner cannot be given an interface with four outputs, so the
+    // arithmetic is measured here on the buffers a device would hand over. This proves
+    // the writer, not a device: the device side is read from the app's own trail.
+    if (options.routing)
+    {
+        struct RoutingCase
+        {
+            const char* name;
+            int channels;
+            int masterPair;
+            int cuePair;
+            bool split;
+        };
+
+        const RoutingCase cases[] = {
+            { "four outputs, master 1+2 and cue 3+4", 4, 0, 1, false },
+            { "four outputs, master 3+4 and cue 1+2", 4, 1, 0, false },
+            { "two outputs, split off", 2, 0, 1, false },
+            { "two outputs, split on", 2, 0, 1, true }
+        };
+
+        const int caseCount = static_cast<int> (sizeof (cases) / sizeof (cases[0]));
+        int failed = 0;
+
+        for (const auto& c : cases)
+        {
+            juce::AudioBuffer<float> master (2, blockSize);
+            juce::AudioBuffer<float> phones (2, blockSize);
+            juce::AudioBuffer<float> device (c.channels, blockSize);
+
+            master.clear();
+            phones.clear();
+            device.clear();
+
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                juce::FloatVectorOperations::fill (master.getWritePointer (ch), 0.5f, blockSize);
+                juce::FloatVectorOperations::fill (phones.getWritePointer (ch), 0.25f, blockSize);
+            }
+
+            MixEngine::writeToDevice (device, 0, master, phones, c.masterPair, c.cuePair, c.split);
+
+            const bool separate = c.channels >= 4;
+            const int cueStart = c.cuePair * 2;
+            juce::String measured;
+            float worst = 0.0f;
+
+            for (int ch = 0; ch < c.channels; ++ch)
+            {
+                const float expected = separate ? ((ch >= cueStart && ch < cueStart + 2) ? 0.25f : 0.5f)
+                                                : (c.split ? 0.25f : 0.5f);
+                const float got = device.getSample (ch, blockSize / 2);
+
+                worst = juce::jmax (worst, std::abs (got - expected));
+                measured << (ch == 0 ? "" : ", ") << juce::String (got, 4);
+            }
+
+            const bool passed = worst < 1.0e-6f;
+            failed += passed ? 0 : 1;
+
+            std::printf ("{\"routing\": {\"case\": \"%s\", \"channels\": %d, \"masterPair\": %d, "
+                         "\"cuePair\": %d, \"split\": %s, \"measured\": [%s], \"worstError\": %.6f, "
+                         "\"passed\": %s}}\n",
+                         c.name, c.channels, c.masterPair, c.cuePair, c.split ? "true" : "false",
+                         measured.toRawUTF8(), static_cast<double> (worst), passed ? "true" : "false");
+        }
+
+        std::printf ("{\"routingSummary\": {\"cases\": %d, \"failed\": %d, \"passed\": %s}}\n",
+                     caseCount, failed, failed == 0 ? "true" : "false");
+        std::fflush (stdout);
+
+        return failed == 0 ? 0 : 1;
     }
 
     // Bars and sections: the bar phase has to be found from the low band, not

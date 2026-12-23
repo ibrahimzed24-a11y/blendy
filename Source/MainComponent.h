@@ -431,6 +431,11 @@ private:
 
     MixEngine engine;
     juce::AudioDeviceManager deviceManager;
+    // Which pair of the device's outputs carries what, numbered from zero: pair 0 is
+    // outputs 1 and 2. A four-output interface is the ordinary way a DJ hears the master
+    // in the room and the cue in the headphones at the same time.
+    int masterOutputPair = 0;
+    int cueOutputPair = 1;
     bool deviceReopenPending = false;
     bool deviceReopenSuppressed = false;   // the no-device proof simulates absent hardware
     // A device that has opened once is one the app must get back. Without this the app

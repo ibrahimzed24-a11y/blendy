@@ -173,6 +173,54 @@ void MixEngine::routePhones (const juce::AudioBuffer<float>& master, const juce:
     }
 }
 
+void MixEngine::writeToDevice (juce::AudioBuffer<float>& device, int startSample,
+                               const juce::AudioBuffer<float>& master,
+                               const juce::AudioBuffer<float>& phones,
+                               int masterPair, int cuePair, bool split) noexcept
+{
+    const int channels = device.getNumChannels();
+    const int frames = juce::jmin (device.getNumSamples() - startSample,
+                                   juce::jmin (master.getNumSamples(), phones.getNumSamples()));
+
+    if (channels <= 0 || frames <= 0 || startSample < 0)
+        return;
+
+    // Four or more outputs: two pairs, one each. Two outputs: the master goes out, and
+    // split shares the pair, which is how a laptop with no interface still pre-listens.
+    const bool separateOutputs = channels >= 4;
+    const bool splitOnTwoChannels = ! separateOutputs && split;
+
+    const int masterStart = juce::jlimit (0, channels - 1, masterPair * 2);
+    const int cueStart = juce::jlimit (0, channels - 1, cuePair * 2);
+
+    const auto sourceChannel = [] (int channel, int pairStart, const juce::AudioBuffer<float>& source)
+    {
+        return juce::jlimit (0, source.getNumChannels() - 1, channel - pairStart);
+    };
+
+    for (int ch = 0; ch < channels; ++ch)
+    {
+        if (separateOutputs)
+        {
+            const bool inCuePair = ch >= cueStart && ch < cueStart + 2;
+            const bool inMasterPair = ch >= masterStart && ch < masterStart + 2;
+            const bool onCue = inCuePair && ! inMasterPair;
+            const auto& source = onCue ? phones : master;
+
+            device.copyFrom (ch, startSample, source,
+                             sourceChannel (ch, onCue ? cueStart : masterStart, source), 0, frames);
+        }
+        else if (splitOnTwoChannels)
+        {
+            device.copyFrom (ch, startSample, phones, juce::jmin (ch, 1), 0, frames);
+        }
+        else
+        {
+            device.copyFrom (ch, startSample, master, sourceChannel (ch, 0, master), 0, frames);
+        }
+    }
+}
+
 void MixEngine::setCrossfader (float position) noexcept
 {
     crossfader.store (juce::jlimit (0.0f, 1.0f, position), std::memory_order_relaxed);

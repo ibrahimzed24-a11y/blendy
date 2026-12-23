@@ -517,31 +517,15 @@ void MixEngineSource::renderInto (const juce::AudioSourceChannelInfo& info, int 
         }
     }
 
-    // Four or more outputs: the master keeps 1/2 and the headphones take 3/4.
-    // Two outputs: the master goes out, unless split is on, in which case the
-    // master takes the left channel and the cue mix the right.
-    const bool separateOutputs = deviceChannels >= 4;
-    const bool splitOnTwoChannels = ! separateOutputs && engine.isSplitOutput();
-    const int destStart = info.startSample + offset;
+    // Four or more outputs: the master keeps its pair and the headphones take theirs.
+    // Two outputs: the master goes out, unless split is on, in which case the master
+    // takes the left channel and the cue mix the right. The channel writing itself lives
+    // in the engine so the harness can measure it on a four-channel buffer; a device
+    // cannot be made to have four outputs on a runner.
+    juce::ignoreUnused (deviceChannels);
 
-    for (int ch = 0; ch < deviceChannels; ++ch)
-    {
-        if (separateOutputs)
-        {
-            const auto& source = ch < 2 ? buffer : phones;
-            const int srcCh = ch < 2 ? ch : juce::jmin (ch - 2, source.getNumChannels() - 1);
-            info.buffer->copyFrom (ch, destStart, source, srcCh, 0, numSamples);
-        }
-        else if (splitOnTwoChannels)
-        {
-            info.buffer->copyFrom (ch, destStart, phones, juce::jmin (ch, 1), 0, numSamples);
-        }
-        else
-        {
-            const int srcCh = juce::jmin (ch, buffer.getNumChannels() - 1);
-            info.buffer->copyFrom (ch, destStart, buffer, srcCh, 0, numSamples);
-        }
-    }
+    MixEngine::writeToDevice (*info.buffer, info.startSample + offset, buffer, phones,
+                             masterOutputPair, cueOutputPair, engine.isSplitOutput());
 }
 
 // ---------------------------------------------------------------------------

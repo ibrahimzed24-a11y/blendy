@@ -445,6 +445,11 @@ public:
 
     void shutdown() override
     {
+        // Where the process died is the one thing a crash at exit leaves no record of, so
+        // each step of the teardown writes its own line. The Windows modes run finished
+        // every case and then exited with an access violation, and nothing said whether
+        // that was the faceplate going, the device manager closing, or the look and feel.
+        trail::write ("SHUTDOWN  runners down");
         proof = nullptr;
         loadTapProof = nullptr;
         noDeviceProof = nullptr;
@@ -460,10 +465,13 @@ public:
         gridProof = nullptr;
         soak = nullptr;
         capture = nullptr;
+        trail::write ("SHUTDOWN  runners gone");
         captureComponent = nullptr;
+        trail::write ("SHUTDOWN  faceplate gone");
         mainWindow = nullptr;
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
         lookAndFeel = nullptr;
+        trail::write ("SHUTDOWN  done");
     }
 
     void systemRequestedQuit() override

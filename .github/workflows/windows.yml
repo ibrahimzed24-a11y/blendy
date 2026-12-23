@@ -200,6 +200,11 @@ jobs:
           Write-Output "PROOF EXIT=$LASTEXITCODE"
           & $bin --modeproof 26 2>&1 | Tee-Object -FilePath audio-modes.out
           Write-Output "MODES EXIT=$LASTEXITCODE"
+          # The modes run is the one that died with an access violation on f26cd6f, and the
+          # only record of where it died is the trail. Copied here, before anything else,
+          # so a crash at exit still leaves the last line it wrote on disk in the artifact.
+          Copy-Item (Join-Path $env:APPDATA 'Blendy\trail.log') trail-modes.log -ErrorAction SilentlyContinue
+          if (Test-Path trail-modes.log) { Get-Content trail-modes.log -Tail 25 }
           Get-Content audio-proof.out -Tail 12
           Get-Content audio-modes.out -Tail 12
 
@@ -237,3 +242,4 @@ jobs:
             resize-proof.out
             audio-proof.out
             audio-modes.out
+            trail-modes.log

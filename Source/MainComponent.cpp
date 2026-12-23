@@ -525,7 +525,8 @@ void MixEngineSource::renderInto (const juce::AudioSourceChannelInfo& info, int 
     juce::ignoreUnused (deviceChannels);
 
     MixEngine::writeToDevice (*info.buffer, info.startSample + offset, buffer, phones,
-                             masterOutputPair, cueOutputPair, engine.isSplitOutput());
+                             engine.getMasterOutputPair(), engine.getCueOutputPair(),
+                             engine.isSplitOutput());
 }
 
 // ---------------------------------------------------------------------------
@@ -5022,8 +5023,8 @@ juce::String MainComponent::proofDeviceChangeState() const
          // pair. Without these three the routing work has no reading on a real device.
          + ", \"outputsAvailable\": " + juce::String (hasDevice ? device->getOutputChannelNames().size() : 0)
          + ", \"outputsOpen\": " + juce::String (hasDevice ? device->getActiveOutputChannels().countNumberOfSetBits() : 0)
-         + ", \"masterPair\": " + juce::String (masterOutputPair)
-         + ", \"cuePair\": " + juce::String (cueOutputPair)
+         + ", \"masterPair\": " + juce::String (engine.getMasterOutputPair())
+         + ", \"cuePair\": " + juce::String (engine.getCueOutputPair())
          + ", \"split\": " + (engine.isSplitOutput() ? "true" : "false")
          + ", \"status\": \"" + statusLabel.getText() + "\"}}";
 }

@@ -63,6 +63,18 @@ public:
     float getPhonesLevelDb() const noexcept { return phonesDbAtomic.load (std::memory_order_relaxed); }
     void setSplitOutput (bool on) noexcept { splitAtomic.store (on, std::memory_order_relaxed); }
     bool isSplitOutput() const noexcept { return splitAtomic.load (std::memory_order_relaxed); }
+
+    /** Which pair of the device's outputs carries what, numbered from zero: pair 0 is
+        outputs 1 and 2. Four or more outputs is the ordinary way a DJ hears the master in
+        the room and the cue in the headphones at once. */
+    void setOutputPairs (int masterPairToUse, int cuePairToUse) noexcept
+    {
+        masterPairAtomic.store (juce::jmax (0, masterPairToUse), std::memory_order_relaxed);
+        cuePairAtomic.store (juce::jmax (0, cuePairToUse), std::memory_order_relaxed);
+    }
+
+    int getMasterOutputPair() const noexcept { return masterPairAtomic.load (std::memory_order_relaxed); }
+    int getCueOutputPair() const noexcept { return cuePairAtomic.load (std::memory_order_relaxed); }
     bool isAnyDeckCued() const noexcept
     {
         for (const auto& flag : cueEnabled)
@@ -206,6 +218,8 @@ private:
     std::atomic<float> cueMixAtomic { 0.0f };
     std::atomic<float> phonesDbAtomic { 0.0f };
     std::atomic<bool> splitAtomic { true };
+    std::atomic<int> masterPairAtomic { 0 };
+    std::atomic<int> cuePairAtomic { 1 };
     std::atomic<float> masterPeakAtomic { 0.0f };
     std::atomic<float> cuePeakAtomic { 0.0f };
     juce::AudioBuffer<float> cueScratch;

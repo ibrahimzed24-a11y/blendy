@@ -5017,6 +5017,14 @@ juce::String MainComponent::proofDeviceChangeState() const
          + ", \"reopenAttempts\": " + juce::String (deviceRetryAttempts)
          + ", \"reopenPending\": " + (deviceReopenPending ? "true" : "false")
          + ", \"name\": \"" + (hasDevice ? device->getName() : juce::String()) + "\""
+         // What the device actually gave, not what was asked for: how many outputs it
+         // has, how many are open, and whether split is on because there is only one
+         // pair. Without these three the routing work has no reading on a real device.
+         + ", \"outputsAvailable\": " + juce::String (hasDevice ? device->getOutputChannelNames().size() : 0)
+         + ", \"outputsOpen\": " + juce::String (hasDevice ? device->getActiveOutputChannels().countNumberOfSetBits() : 0)
+         + ", \"masterPair\": " + juce::String (masterOutputPair)
+         + ", \"cuePair\": " + juce::String (cueOutputPair)
+         + ", \"split\": " + (engine.isSplitOutput() ? "true" : "false")
          + ", \"status\": \"" + statusLabel.getText() + "\"}}";
 }
 

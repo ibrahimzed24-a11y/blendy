@@ -224,15 +224,21 @@ void WaveformStrip::paint (juce::Graphics& g)
             ++sectionIndex;
         }
 
-        // Where the deck is on that shape. Two pixels of the brightest ink in the window,
-        // with a small cap so it reads against a block of any colour.
+        // Where the deck is on that shape. Two pixels of the band's own ink, with a small
+        // cap so it reads against a block of any colour. The cap is clamped inside the
+        // band: at the start of a track the mark sits on the band's left edge, and a cap
+        // drawn from x - 4 hung four pixels outside it, which reads as a stray tick on the
+        // card rather than a mark on the band.
         if (trackFraction >= 0.0 && trackFraction <= 1.0)
         {
             const float x = band.getX() + band.getWidth() * static_cast<float> (trackFraction);
+            const float capLeft = juce::jlimit (band.getX(),
+                                                juce::jmax (band.getX(), band.getRight() - 8.0f),
+                                                x - 4.0f);
 
             g.setColour (tokens::colour::textInverse);
             g.fillRect (juce::Rectangle<float> (x - 1.0f, band.getY(), 2.0f, band.getHeight()));
-            g.fillRect (juce::Rectangle<float> (x - 4.0f, band.getY(), 8.0f, 3.0f));
+            g.fillRect (juce::Rectangle<float> (capLeft, band.getY(), 8.0f, 3.0f));
         }
     }
 

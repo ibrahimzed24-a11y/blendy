@@ -54,8 +54,15 @@ void WaveformStrip::adopt (juce::Component* component)
 }
 
 void WaveformStrip::setSection (const juce::String& text, juce::Colour colour,
-                                int bars, int barsDone, double fraction)
+                                int bars, int barsDone, double fraction,
+                                double trackFractionToUse)
 {
+    if (! juce::approximatelyEqual (trackFractionToUse, trackFraction))
+    {
+        trackFraction = trackFractionToUse;
+        repaint (sectionBandArea);
+    }
+
     if (text == sectionText && colour == sectionTint && bars == sectionBars
         && barsDone == sectionBarsDone && std::abs (fraction - sectionFraction) < 0.001)
         return;
@@ -215,6 +222,17 @@ void WaveformStrip::paint (juce::Graphics& g)
             }
 
             ++sectionIndex;
+        }
+
+        // Where the deck is on that shape. Two pixels of the brightest ink in the window,
+        // with a small cap so it reads against a block of any colour.
+        if (trackFraction >= 0.0 && trackFraction <= 1.0)
+        {
+            const float x = band.getX() + band.getWidth() * static_cast<float> (trackFraction);
+
+            g.setColour (tokens::colour::textInverse);
+            g.fillRect (juce::Rectangle<float> (x - 1.0f, band.getY(), 2.0f, band.getHeight()));
+            g.fillRect (juce::Rectangle<float> (x - 4.0f, band.getY(), 8.0f, 3.0f));
         }
     }
 

@@ -31,7 +31,8 @@ public:
     /** The section the playhead is in, as the strip draws it: the name and bars left
         in the section's colour, and the bar meter under it. */
     void setSection (const juce::String& text, juce::Colour colour,
-                     int bars, int barsDone, double fraction);
+                     int bars, int barsDone, double fraction,
+                     double trackFraction = -1.0);
 
     /** The structure the analyser found, drawn as a band along the top of the lane: one
         block per section in that section's colour, with its name where there is room.
@@ -83,6 +84,11 @@ private:
     int sectionBars = 0;
     int sectionBarsDone = 0;
     double sectionFraction = 0.0;
+
+    // How far through the whole track the deck is, for the mark on the structure band:
+    // the band shows the song's shape, and without a mark on it a DJ can see the drop
+    // coming but not how far away it is.
+    double trackFraction = -1.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (WaveformStrip)
 };

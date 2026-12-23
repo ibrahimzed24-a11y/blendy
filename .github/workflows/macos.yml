@@ -312,6 +312,15 @@ jobs:
             exit 1
           fi
 
+      - name: Ten minutes with the EQ knobs moving, counting every allocation
+        run: |
+          # The audit asked for the callback's allocations counted rather than read: ten
+          # minutes of audio at 48 kHz in 64-sample blocks with all three EQ knobs sweeping,
+          # and one allocation made on purpose first so a zero means the counter works.
+          set -o pipefail
+          "$SELFTEST" --eqalloc | tee eqalloc.json
+          grep -q '"allocations": 0, "controlAllocations": [1-9]' eqalloc.json
+
       - name: Every transition mode measured in the recording
         continue-on-error: true
         run: |

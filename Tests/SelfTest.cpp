@@ -11,8 +11,11 @@
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
+#include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -24,6 +27,30 @@
 #include "Queue/AutoMixQueue.h"
 
 using namespace blendy;
+
+namespace
+{
+// Allocations are counted only while a case asks for it. The point is the audio callback:
+// a knob moving used to call JUCE's coefficient makers every 64 samples, and each of those
+// allocates. A number from this counter is the only honest answer to "does the callback
+// allocate", because reading the code cannot see inside JUCE.
+std::atomic<long long> allocationCount { 0 };
+std::atomic<bool> countingAllocations { false };
+}
+
+void* operator new (std::size_t size)
+{
+    if (countingAllocations.load (std::memory_order_relaxed))
+        allocationCount.fetch_add (1, std::memory_order_relaxed);
+
+    if (auto* memory = std::malloc (size == 0 ? 1 : size))
+        return memory;
+
+    throw std::bad_alloc();
+}
+
+void operator delete (void* memory) noexcept { std::free (memory); }
+void operator delete (void* memory, std::size_t) noexcept { std::free (memory); }
 
 namespace
 {
@@ -59,6 +86,7 @@ struct Options
     bool autoCue = false;
     bool routing = false;
     bool eqCoeff = false;
+    bool eqAlloc = false;
     int makeLongSeconds = 0;   // write a fixture long enough that analysis takes a while
     bool audioCheck = false;   // measure the audio path: levels, sync drift, crossfader, pitch
     bool deckCheck = false;    // one deck, ten seconds, does it run at the rate it claims
@@ -117,6 +145,8 @@ Options parseOptions (int argc, char** argv)
             options.routing = true;
         else if (arg == "--eqcoeff")
             options.eqCoeff = true;
+        else if (arg == "--eqalloc")
+            options.eqAlloc = true;
         else if (arg == "--analyse" && i + 1 < argc)
             options.analyseFile = juce::String::fromUTF8 (argv[++i]);
         else if (arg == "--deckcheck")
@@ -1640,6 +1670,82 @@ int main (int argc, char** argv)
                      reordered ? "true" : "false", removed ? "true" : "false",
                      markerUsed ? "true" : "false", markerByPath ? "true" : "false",
                      passed ? "true" : "false");
+
+        return passed ? 0 : 1;
+    }
+
+    // Ten minutes of audio through the real engine with all three EQ knobs moving, with
+    // every allocation counted. The callback must allocate nothing: a knob moving is the
+    // one time the coefficient maths runs, and it used to make three new objects a block.
+    if (options.eqAlloc)
+    {
+        constexpr int eqBlock = 64;
+        const double eqRate = 48000.0;
+        const double eqSeconds = 90.0;
+
+        TrackInfo info;
+        info.title = "eqalloc";
+        info.bpm = 124.0;
+        info.bpmConfidence = 1.0;
+        info.firstBeatSeconds = 0.0;
+        info.durationSeconds = eqSeconds;
+        info.sampleRate = eqRate;
+        info.numChannels = 2;
+
+        auto eqTrack = [] (juce::AudioBuffer<float>&& audio, const TrackInfo& trackInfo)
+        {
+            auto loaded = std::make_shared<Deck::LoadedTrack>();
+            loaded->audio = std::make_shared<juce::AudioBuffer<float>> (std::move (audio));
+            loaded->info = trackInfo;
+            loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+            loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+            return loaded;
+        };
+
+        MixEngine engine;
+        engine.prepare (eqRate, eqBlock);
+        engine.deck (0).setTrack (eqTrack (makeSyntheticTrack (124.0, 0, false, eqSeconds, eqRate), info));
+        engine.deck (0).setRate (1.0);
+        engine.deck (0).setPlaying (true);
+
+        juce::AudioBuffer<float> master (2, eqBlock);
+        juce::AudioBuffer<float> cue (2, eqBlock);
+
+        const int blocks = static_cast<int> (eqRate / eqBlock) * 600;   // ten minutes
+        long long measured = 0;
+
+        // The counter has to be shown to work before a zero means anything: one allocation
+        // made on purpose, counted, then the count is put back to zero.
+        allocationCount.store (0);
+        countingAllocations.store (true);
+        {
+            // An explicit call, because the compiler is allowed to throw away a new and a
+            // delete of the same pointer, and then the control counts nothing and a zero
+            // means nothing either.
+            void* control = ::operator new (64);
+            ::operator delete (control);
+        }
+        const long long controlCount = allocationCount.load();
+        allocationCount.store (0);
+
+        for (int i = 0; i < blocks; ++i)
+        {
+            const auto sweep = static_cast<float> (std::sin (i * 0.004));
+            engine.deck (0).setEqDb (0, 12.0f * sweep);
+            engine.deck (0).setEqDb (1, -12.0f * sweep);
+            engine.deck (0).setEqDb (2, 6.0f * sweep);
+            engine.render (master, cue, eqBlock);
+        }
+
+        countingAllocations.store (false);
+        measured = allocationCount.load();
+
+        const bool passed = measured == 0 && controlCount > 0;
+
+        std::printf ("{\"eqAlloc\": {\"seconds\": 600, \"blockSize\": %d, \"blocks\": %d, "
+                     "\"allocations\": %lld, \"controlAllocations\": %lld, \"passed\": %s}}\n",
+                     eqBlock, blocks, measured, controlCount, passed ? "true" : "false");
+        std::fflush (stdout);
 
         return passed ? 0 : 1;
     }

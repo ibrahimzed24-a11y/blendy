@@ -5888,8 +5888,12 @@ void MainComponent::resized()
         // Which pair carries what, beside SPLIT, because they answer the same question:
         // where does the cue go. Only shown when there is a choice to make.
         mixer.removeFromLeft (metrics::space3);
-        outputPairBox.setBounds (mixer.removeFromLeft (juce::jmin (pairWidth, mixer.getWidth()))
-                                       .withSizeKeepingCentre (juce::jmin (pairWidth, mixer.getWidth()), 24));
+
+        // Read the width before taking it: jmin of what is left after the removal is zero,
+        // and a zero-width box is a control that exists in the code and not on the screen.
+        const int pairCell = juce::jmin (pairWidth, mixer.getWidth());
+        outputPairBox.setBounds (mixer.removeFromLeft (pairCell)
+                                       .withSizeKeepingCentre (pairCell, 24));
     }
 
     const float scale = juce::jmin (static_cast<float> (getWidth()) / static_cast<float> (layoutWidth),

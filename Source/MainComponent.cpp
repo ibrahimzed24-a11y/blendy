@@ -3483,12 +3483,19 @@ void MainComponent::proofSetMode (int modeIndex)
 
 void MainComponent::proofSetBeats (int beats)
 {
-    if (beats == 4)
-        beats4.triggerClick();
-    else if (beats == 16)
-        beats16.triggerClick();
-    else
-        beats8.triggerClick();
+    // The faceplate offers bars now (4, 16 and 64), so no button means eight beats any
+    // more: pressing the old button names asked the engine for 64 or 256 beats while the
+    // check measured the windows of an 8 or 16 beat transition, and ECHO OUT read a deck
+    // still playing where the handover should have been. The proof sets the engine's own
+    // length, and the faceplate shows whichever of its choices that length is.
+    applyTransitionBeats (beats);
+
+    beats4.setToggleState (beats == 16, juce::dontSendNotification);
+    beats8.setToggleState (beats == 64, juce::dontSendNotification);
+    beats16.setToggleState (beats == 256, juce::dontSendNotification);
+
+    std::printf ("{\"modeBeats\": {\"asked\": %d, \"engine\": %d}}\n",
+                 beats, engine.getTransitionBeats());
 }
 
 void MainComponent::proofClickPlay (int deck)

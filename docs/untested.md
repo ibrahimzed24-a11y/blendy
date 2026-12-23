@@ -53,3 +53,17 @@ Not tested on a Mac runner: the popup never appears there (three runners, three 
 `menuNeverOpened` true after 5400 ms each time, one window). It is tested on Linux, where
 the list opens, is drawn, and shows its selected item ticked. On his own machine it has not
 been tested at all.
+
+## Output routing to two pairs
+
+The writer that puts the master on one output pair and the cue on another is measured in
+the harness (`blendy_selftest --routing`): four cases on four- and two-channel buffers, the
+pairs in both orders, split off and on, worst error 0.000000. That is the arithmetic.
+
+What no runner has measured is a real interface with four outputs. The Mac runner's device
+reports two channels, so the branch that asks for every output cannot be exercised there
+either: the gate reads the app's own trail line (`DEVICE  opened ... N outputs`, and
+`DEVICE  split on|off for N outputs`) and that is all it can say. Whether a particular
+interface opens all four of its outputs, whether CoreAudio accepts the full-channel setup,
+and whether an aggregate device behaves the same way are untested until someone plugs one
+in.

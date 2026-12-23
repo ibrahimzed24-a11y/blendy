@@ -4320,8 +4320,45 @@ void MainComponent::openAudioDevice (const juce::String& preferredName)
 
     // An empty name asks for whatever macOS is currently using, so a fresh machine
     // and a machine whose headphones just unplugged both land somewhere real.
-    const auto error = deviceManager.initialise (0, 2, nullptr, true, preferredName);
+    auto error = deviceManager.initialise (0, 2, nullptr, true, preferredName);
     auto* device = deviceManager.getCurrentAudioDevice();
+
+    // A device is asked for every output it has, not for two. An interface with four
+    // outputs is the ordinary way a DJ hears the master in the room and the cue in the
+    // headphones at the same time, and a two-channel open made that unreachable: the
+    // routing could put the cue on outputs 3 and 4, but the device never had a 3 or a 4.
+    if (error.isEmpty() && device != nullptr)
+    {
+        const int deviceOutputs = device->getOutputChannelNames().size();
+        const int openOutputs = device->getActiveOutputChannels().countNumberOfSetBits();
+
+        if (deviceOutputs > openOutputs && deviceOutputs > 2)
+        {
+            auto fullSetup = deviceManager.getAudioDeviceSetup();
+            fullSetup.useDefaultOutputChannels = false;
+            fullSetup.outputChannels.clear();
+            fullSetup.outputChannels.setRange (0, deviceOutputs, true);
+
+            const auto fullError = deviceManager.setAudioDeviceSetup (fullSetup, true);
+            auto* opened = deviceManager.getCurrentAudioDevice();
+
+            if (fullError.isNotEmpty() || opened == nullptr)
+            {
+                // Ask for more than the device will give and it may close entirely, which
+                // leaves a DJ with no sound at all. The two-channel setup goes back.
+                trail::write ("DEVICE  every output refused (" + juce::String (deviceOutputs)
+                              + "): " + (fullError.isNotEmpty() ? fullError
+                                                                : juce::String ("the device closed")));
+
+                error = deviceManager.initialise (0, 2, nullptr, true, preferredName);
+                device = deviceManager.getCurrentAudioDevice();
+            }
+            else
+            {
+                device = opened;
+            }
+        }
+    }
 
     if (error.isNotEmpty() || device == nullptr)
     {
@@ -4346,6 +4383,17 @@ void MainComponent::openAudioDevice (const juce::String& preferredName)
                   + juce::String (device->getCurrentSampleRate(), 0) + " Hz  "
                   + juce::String (device->getCurrentBufferSizeSamples()) + " frames  "
                   + juce::String (device->getActiveOutputChannels().countNumberOfSetBits()) + " outputs");
+
+    // Split shares one stereo output between the master and the cue, which is what a
+    // laptop with no interface needs to pre-listen at all, and is wrong the moment there
+    // are two pairs: a four-output device gets a real stereo master and a real stereo cue
+    // without anyone touching a setting. The selector overrides this and persists it.
+    {
+        const int openOutputs = device->getActiveOutputChannels().countNumberOfSetBits();
+        engine.setSplitOutput (openOutputs < 4);
+        trail::write (juce::String ("DEVICE  split ") + (openOutputs < 4 ? "on" : "off")
+                      + " for " + juce::String (openOutputs) + " outputs");
+    }
 
     if (engineSource == nullptr)
         engineSource = std::make_unique<MixEngineSource> (engine);

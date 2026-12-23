@@ -4434,6 +4434,15 @@ void MainComponent::reopenAudioDevice()
 
     openAudioDevice ({});
 
+    // What the attempt did, on stdout, because the recovery path had no record a proof
+    // could read: the device change proof could only report that the app ended with no
+    // output, not whether it asked for one or what it was told when it did.
+    std::printf ("{\"deviceReopen\": {\"attempt\": %d, \"hasDevice\": %s, \"deviceOpen\": %s}}\n",
+                 deviceRetryAttempts,
+                 deviceManager.getCurrentAudioDevice() != nullptr ? "true" : "false",
+                 deviceOpen ? "true" : "false");
+    std::fflush (stdout);
+
     if (! deviceOpen)
     {
         // The attempt itself fires another change, so the next one is scheduled here

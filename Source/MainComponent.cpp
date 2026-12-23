@@ -5685,11 +5685,9 @@ void MainComponent::resized()
     status.removeFromRight (metrics::space3);
     audioDeviceBox.setBounds (status.removeFromRight (juce::jmin (240, status.getWidth() / 2))
                                     .withSizeKeepingCentre (juce::jmin (240, status.getWidth() / 2), 20));
-    status.removeFromRight (metrics::space3);
-    // Narrow on purpose: the status line to its left has real information on it, and at
-    // 1180 wide a wider box pushed that line into an ellipsis.
-    outputPairBox.setBounds (status.removeFromRight (juce::jmin (160, status.getWidth() / 4))
-                                   .withSizeKeepingCentre (juce::jmin (160, status.getWidth() / 4), 20));
+    // The pair selector lives with the mixer, next to SPLIT, not in the status bar: in the
+    // status bar it took room the library line needs, and at 1180 that line ended in an
+    // ellipsis it does not end in without the control.
     status.removeFromRight (metrics::space3);
     midiLastLabel.setBounds (status.removeFromRight (juce::jmin (150, status.getWidth() / 4)));
     status.removeFromRight (metrics::space3);
@@ -5848,6 +5846,17 @@ void MainComponent::resized()
         mixer.removeFromLeft (metrics::space2);
         splitButton.setBounds (mixer.removeFromLeft (juce::jmin (64, mixer.getWidth()))
                                     .withSizeKeepingCentre (juce::jmin (64, mixer.getWidth()), 26));
+
+        // Which pair carries what, beside SPLIT, because they answer the same question:
+        // where does the cue go. Only shown when there is a choice to make.
+        mixer.removeFromLeft (metrics::space3);
+        const int pairWidth = juce::jmin (200, mixer.getWidth());
+
+        if (pairWidth > 90)
+            outputPairBox.setBounds (mixer.removeFromLeft (pairWidth)
+                                           .withSizeKeepingCentre (pairWidth, 24));
+        else
+            outputPairBox.setBounds ({});
     }
 
     const float scale = juce::jmin (static_cast<float> (getWidth()) / static_cast<float> (layoutWidth),

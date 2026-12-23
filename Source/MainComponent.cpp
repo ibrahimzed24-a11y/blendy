@@ -5113,15 +5113,15 @@ void MainComponent::refreshOutputPairs()
     if (outputs >= 4)
     {
         // The words a DJ reads, not settings vocabulary: what is on each pair.
-        outputPairBox.addItem ("MASTER 1+2, CUE 3+4", 1);
-        outputPairBox.addItem ("MASTER 3+4, CUE 1+2", 2);
+        outputPairBox.addItem ("MASTER 1+2  CUE 3+4", 1);
+        outputPairBox.addItem ("MASTER 3+4  CUE 1+2", 2);
 
         const bool swapped = engine.getMasterOutputPair() == 1;
         outputPairBox.setSelectedId (swapped ? 2 : 1, juce::dontSendNotification);
     }
     else if (outputs == 2)
     {
-        outputPairBox.addItem ("CUE SHARED ON 1+2", 1);
+        outputPairBox.addItem ("CUE SHARED 1+2", 1);
         outputPairBox.setSelectedId (1, juce::dontSendNotification);
         outputPairBox.setTooltip ("Master and cue share one output. Plug in an interface with four "
                                   "outputs for a separate stereo cue.");
@@ -5686,8 +5686,10 @@ void MainComponent::resized()
     audioDeviceBox.setBounds (status.removeFromRight (juce::jmin (240, status.getWidth() / 2))
                                     .withSizeKeepingCentre (juce::jmin (240, status.getWidth() / 2), 20));
     status.removeFromRight (metrics::space3);
-    outputPairBox.setBounds (status.removeFromRight (juce::jmin (210, status.getWidth() / 3))
-                                   .withSizeKeepingCentre (juce::jmin (210, status.getWidth() / 3), 20));
+    // Narrow on purpose: the status line to its left has real information on it, and at
+    // 1180 wide a wider box pushed that line into an ellipsis.
+    outputPairBox.setBounds (status.removeFromRight (juce::jmin (160, status.getWidth() / 4))
+                                   .withSizeKeepingCentre (juce::jmin (160, status.getWidth() / 4), 20));
     status.removeFromRight (metrics::space3);
     midiLastLabel.setBounds (status.removeFromRight (juce::jmin (150, status.getWidth() / 4)));
     status.removeFromRight (metrics::space3);

@@ -475,9 +475,11 @@ private:
     juce::File libraryCacheFile;
 
     juce::TextButton transitionButton { "TRANSITION" };
-    juce::TextButton beats4 { "4" };
-    juce::TextButton beats8 { "8" };
-    juce::TextButton beats16 { "16" };
+    // Three visible lengths, in bars now rather than beats: his rule is a phrase, and the
+    // engine takes beats, so the numbers on the buttons are bars and the handlers convert.
+    juce::TextButton beats4 { "4" };      // 4 bars
+    juce::TextButton beats8 { "16" };     // 16 bars
+    juce::TextButton beats16 { "64" };    // 64 bars
     juce::ComboBox modeBox;
     juce::Slider crossfader { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };
     juce::Slider cueMixSlider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
@@ -578,7 +580,7 @@ private:
     void updateMidiStatusLabels();
 
     juce::Label crossfaderLabel { {}, "CROSSFADER" };
-    juce::Label beatsLabel { {}, "LENGTH" };
+    juce::Label beatsLabel { {}, "BARS" };
     juce::Label modeLabel { {}, "MODE" };
 
     double transitionProgress = 0.0;

@@ -646,13 +646,16 @@ MainComponent::MainComponent()
         addAndMakeVisible (*button);
     }
 
-    beats8.setToggleState (true, juce::dontSendNotification);
+    // Four bars is the default: one of the three visible choices, and short enough that a
+    // hand-fired transition is a mix rather than a wait.
+    beats4.setToggleState (true, juce::dontSendNotification);
     // The control and the queue are set together: one knob, one length, whether the
     // transition is fired by hand or by the queue.
-    beats4.onClick = [this] { if (beats4.getToggleState()) applyTransitionBeats (4); };
-    beats8.onClick = [this] { if (beats8.getToggleState()) applyTransitionBeats (8); };
-    beats16.onClick = [this] { if (beats16.getToggleState()) applyTransitionBeats (16); };
-    engine.setTransitionBeats (8);
+    // Four beats to a bar: 4 bars, 16 bars and the 64 bars his rule asks for.
+    beats4.onClick = [this] { if (beats4.getToggleState()) applyTransitionBeats (16); };
+    beats8.onClick = [this] { if (beats8.getToggleState()) applyTransitionBeats (64); };
+    beats16.onClick = [this] { if (beats16.getToggleState()) applyTransitionBeats (256); };
+    applyTransitionBeats (16);
 
     modeBox.addItem ("FILTER WASH", 1);
     modeBox.addItem ("ECHO OUT", 2);

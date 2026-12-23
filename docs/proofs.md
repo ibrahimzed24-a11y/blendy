@@ -86,3 +86,16 @@ line that says the popup was not tested there.
 Rule taken from it: when a proof cannot run on a platform, say so in the job with the
 readings that justify it. A proof that is quietly absent is indistinguishable from a proof
 that passed.
+
+### Case 9: the mark on the structure band was placed on a different time base
+
+The band's blocks are placed by the analyser's duration (`sectionDuration`, from
+`setSections`); the mark that shows where the deck is was placed by the deck's own
+duration. On the Mac sections capture at commit 8785e7f the deck reported position 40.500
+of a 90.00 s track (0.45), and the mark's cap landed at x = 530..536 with the band's first
+block starting at x = 37 - about 16 px, or 1.3 s, to the right of where the sections put
+0.45. Two durations a percent and a half apart is enough to move a mark on a 1100 px band.
+
+The mark now takes the deck's position in seconds and divides by the same `sectionDuration`
+the blocks use, so the two cannot drift apart however the analyser's duration and the
+deck's duration differ.

@@ -243,7 +243,7 @@ private:
     void updateCueButtons (const std::array<double, Deck::numCuePoints>& cues,
                            const std::vector<juce::String>& cueSections);
     void refreshSectionMeter();
-    double trackFraction() const;
+    double trackPositionSeconds() const;
 
     /** Where the playhead is in the song's structure: the section, how many of its bars
         have gone, and how far through it the playhead is. */

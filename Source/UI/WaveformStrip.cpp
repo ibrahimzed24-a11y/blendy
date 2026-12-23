@@ -55,11 +55,11 @@ void WaveformStrip::adopt (juce::Component* component)
 
 void WaveformStrip::setSection (const juce::String& text, juce::Colour colour,
                                 int bars, int barsDone, double fraction,
-                                double trackFractionToUse)
+                                double positionSecondsToUse)
 {
-    if (! juce::approximatelyEqual (trackFractionToUse, trackFraction))
+    if (! juce::approximatelyEqual (positionSecondsToUse, trackPositionSeconds))
     {
-        trackFraction = trackFractionToUse;
+        trackPositionSeconds = positionSecondsToUse;
         repaint (sectionBandArea);
     }
 
@@ -229,9 +229,12 @@ void WaveformStrip::paint (juce::Graphics& g)
         // band: at the start of a track the mark sits on the band's left edge, and a cap
         // drawn from x - 4 hung four pixels outside it, which reads as a stray tick on the
         // card rather than a mark on the band.
-        if (trackFraction >= 0.0 && trackFraction <= 1.0)
+        // The same time base as the blocks above: the analyser's duration, not the
+        // deck's, so the mark lands where the sections say it should.
+        if (trackPositionSeconds >= 0.0 && sectionDuration > 0.0)
         {
-            const float x = band.getX() + band.getWidth() * static_cast<float> (trackFraction);
+            const auto through = juce::jlimit (0.0, 1.0, trackPositionSeconds / sectionDuration);
+            const float x = band.getX() + band.getWidth() * static_cast<float> (through);
             const float capLeft = juce::jlimit (band.getX(),
                                                 juce::jmax (band.getX(), band.getRight() - 8.0f),
                                                 x - 4.0f);

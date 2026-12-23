@@ -1068,17 +1068,14 @@ DeckView::SectionNow DeckView::currentSection() const
     return now;
 }
 
-double DeckView::trackFraction() const
+double DeckView::trackPositionSeconds() const
 {
     if (deck == nullptr)
         return -1.0;
 
-    const double duration = deck->getDurationSeconds();
-
-    if (duration <= 0.0)
-        return -1.0;
-
-    return juce::jlimit (0.0, 1.0, deck->getPositionSeconds() / duration);
+    // Seconds into the track, not a fraction of it: the band's blocks are placed by the
+    // analyser's duration, and the deck's own duration is a different number.
+    return deck->getPositionSeconds();
 }
 
 void DeckView::refreshSectionMeter()
@@ -1091,7 +1088,7 @@ void DeckView::refreshSectionMeter()
         || now.index >= static_cast<int> (trackSections->size()))
     {
         if (waveformStrip != nullptr)
-            waveformStrip->setSection ({}, colour::textTertiary, 0, 0, 0.0, trackFraction());
+            waveformStrip->setSection ({}, colour::textTertiary, 0, 0, 0.0, trackPositionSeconds());
 
         sectionIndex = -1;
         return;
@@ -1103,7 +1100,7 @@ void DeckView::refreshSectionMeter()
                       + (remaining <= 1 ? juce::String ("NOW") : juce::String (remaining) + " BARS");
 
     waveformStrip->setSection (text, sectionColour (section.name), section.barCount,
-                               now.barsDone, now.fraction, trackFraction());
+                               now.barsDone, now.fraction, trackPositionSeconds());
 
     sectionIndex = now.index;
     sectionBarCount = now.barCount;

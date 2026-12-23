@@ -58,6 +58,7 @@ struct Options
     bool keys = false;
     bool autoCue = false;
     bool routing = false;
+    bool eqCoeff = false;
     int makeLongSeconds = 0;   // write a fixture long enough that analysis takes a while
     bool audioCheck = false;   // measure the audio path: levels, sync drift, crossfader, pitch
     bool deckCheck = false;    // one deck, ten seconds, does it run at the rate it claims
@@ -114,6 +115,8 @@ Options parseOptions (int argc, char** argv)
             options.autoCue = true;
         else if (arg == "--routing")
             options.routing = true;
+        else if (arg == "--eqcoeff")
+            options.eqCoeff = true;
         else if (arg == "--analyse" && i + 1 < argc)
             options.analyseFile = juce::String::fromUTF8 (argv[++i]);
         else if (arg == "--deckcheck")
@@ -1639,6 +1642,73 @@ int main (int argc, char** argv)
                      passed ? "true" : "false");
 
         return passed ? 0 : 1;
+    }
+
+    // The EQ's coefficients written in place against JUCE's own makers, at the frequencies
+    // and Q values the deck really uses. The deck stopped calling makeLowShelf and friends
+    // from the audio thread because each call allocates; this proves the numbers did not
+    // change when the calls went away.
+    if (options.eqCoeff)
+    {
+        int failed = 0;
+        int cases = 0;
+
+        for (const double rate : { 44100.0, 48000.0 })
+        {
+            for (const double db : { -24.0, -12.0, -6.0, -3.0, 0.0, 3.0, 6.0, 12.0 })
+            {
+                const auto linear = juce::Decibels::decibelsToGain (static_cast<float> (db));
+
+                struct BandCase
+                {
+                    const char* name;
+                    std::function<juce::dsp::IIR::Coefficients<float>::Ptr()> juce;
+                    std::function<void (juce::dsp::IIR::Coefficients<float>&)> mine;
+                };
+
+                const BandCase bands[] = {
+                    { "low",  [&] { return juce::dsp::IIR::Coefficients<float>::makeLowShelf (rate, 200.0, 0.7f, linear); },
+                              [&] (juce::dsp::IIR::Coefficients<float>& c) { Deck::writeLowShelfCoefficients (c, rate, 200.0, 0.7, linear); } },
+                    { "mid",  [&] { return juce::dsp::IIR::Coefficients<float>::makePeakFilter (rate, 1000.0, 0.9f, linear); },
+                              [&] (juce::dsp::IIR::Coefficients<float>& c) { Deck::writePeakCoefficients (c, rate, 1000.0, 0.9, linear); } },
+                    { "high", [&] { return juce::dsp::IIR::Coefficients<float>::makeHighShelf (rate, 4000.0, 0.7f, linear); },
+                              [&] (juce::dsp::IIR::Coefficients<float>& c) { Deck::writeHighShelfCoefficients (c, rate, 4000.0, 0.7, linear); } }
+                };
+
+                for (const auto& band : bands)
+                {
+                    ++cases;
+                    const auto expected = band.juce();
+                    juce::dsp::IIR::Coefficients<float> mine (*expected);
+                    band.mine (mine);
+
+                    float worst = 0.0f;
+                    juce::String detail;
+
+                    for (int i = 0; i < 5; ++i)
+                    {
+                        const float got = mine.coefficients[i];
+                        const float want = expected->coefficients[i];
+                        worst = juce::jmax (worst, std::abs (got - want));
+                        detail << (i == 0 ? "" : ", ") << juce::String (got, 6);
+                    }
+
+                    const bool passed = worst < 1.0e-6f;
+                    failed += passed ? 0 : 1;
+
+                    std::printf ("{\"eqCoeff\": {\"rate\": %.0f, \"gainDb\": %.1f, \"band\": \"%s\", "
+                                 "\"measured\": [%s], \"worstError\": %.8f, \"passed\": %s}}\n",
+                                 rate, db, band.name, detail.toRawUTF8(),
+                                 static_cast<double> (worst), passed ? "true" : "false");
+                }
+            }
+        }
+
+        std::printf ("{\"eqCoeffSummary\": {\"cases\": %d, \"failed\": %d, \"passed\": %s}}\n",
+                     cases, failed, failed == 0 ? "true" : "false");
+        std::fflush (stdout);
+
+        return failed == 0 ? 0 : 1;
     }
 
     // Output routing: which pair of the device's outputs carries the master and which

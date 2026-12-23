@@ -220,6 +220,95 @@ void Deck::clearKeepAlive()
     keepAlive.clear();
 }
 
+
+namespace
+{
+// The five numbers an IIR::Coefficients holds, normalised by a0 the way JUCE normalises
+// them when it builds one from the six-value array its makers return.
+inline void writeBiquad (juce::dsp::IIR::Coefficients<float>& target,
+                         double b0, double b1, double b2,
+                         double a0, double a1, double a2) noexcept
+{
+    auto& c = target.coefficients;
+
+    if (c.size() != 5 || std::abs (a0) < 1.0e-12)
+        return;
+
+    const double scale = 1.0 / a0;
+    c.setUnchecked (0, static_cast<float> (b0 * scale));
+    c.setUnchecked (1, static_cast<float> (b1 * scale));
+    c.setUnchecked (2, static_cast<float> (b2 * scale));
+    c.setUnchecked (3, static_cast<float> (a1 * scale));
+    c.setUnchecked (4, static_cast<float> (a2 * scale));
+}
+
+// JUCE's own shelf gain: the square root of the linear gain, with its floor.
+inline double shelfGain (double gain) noexcept
+{
+    return std::sqrt (juce::Decibels::gainWithLowerBound (gain, -300.0));
+}
+}
+
+void Deck::writeLowShelfCoefficients (juce::dsp::IIR::Coefficients<float>& target,
+                                      double sampleRate, double frequency,
+                                      double q, double gain) noexcept
+{
+    const double A = shelfGain (gain);
+    const double aminus1 = A - 1.0;
+    const double aplus1 = A + 1.0;
+    const double omega = 2.0 * juce::MathConstants<double>::pi * juce::jmax (frequency, 2.0) / sampleRate;
+    const double coso = std::cos (omega);
+    const double beta = std::sin (omega) * std::sqrt (A) / q;
+    const double aminus1TimesCoso = aminus1 * coso;
+
+    writeBiquad (target,
+                 A * (aplus1 - aminus1TimesCoso + beta),
+                 A * 2.0 * (aminus1 - aplus1 * coso),
+                 A * (aplus1 - aminus1TimesCoso - beta),
+                 aplus1 + aminus1TimesCoso + beta,
+                 -2.0 * (aminus1 + aplus1 * coso),
+                 aplus1 + aminus1TimesCoso - beta);
+}
+
+void Deck::writeHighShelfCoefficients (juce::dsp::IIR::Coefficients<float>& target,
+                                       double sampleRate, double frequency,
+                                       double q, double gain) noexcept
+{
+    const double A = shelfGain (gain);
+    const double aminus1 = A - 1.0;
+    const double aplus1 = A + 1.0;
+    const double omega = 2.0 * juce::MathConstants<double>::pi * juce::jmax (frequency, 2.0) / sampleRate;
+    const double coso = std::cos (omega);
+    const double beta = std::sin (omega) * std::sqrt (A) / q;
+    const double aminus1TimesCoso = aminus1 * coso;
+
+    writeBiquad (target,
+                 A * (aplus1 + aminus1TimesCoso + beta),
+                 A * -2.0 * (aminus1 + aplus1 * coso),
+                 A * (aplus1 + aminus1TimesCoso - beta),
+                 aplus1 - aminus1TimesCoso + beta,
+                 2.0 * (aminus1 - aplus1 * coso),
+                 aplus1 - aminus1TimesCoso - beta);
+}
+
+void Deck::writePeakCoefficients (juce::dsp::IIR::Coefficients<float>& target,
+                                  double sampleRate, double frequency,
+                                  double q, double gain) noexcept
+{
+    const double A = shelfGain (gain);
+    const double omega = 2.0 * juce::MathConstants<double>::pi * juce::jmax (frequency, 2.0) / sampleRate;
+    const double alpha = std::sin (omega) / (q * 2.0);
+    const double c2 = -2.0 * std::cos (omega);
+
+    writeBiquad (target,
+                 1.0 + alpha * A,
+                 c2,
+                 1.0 - alpha * A,
+                 1.0 + alpha / A,
+                 c2,
+                 1.0 - alpha / A);
+}
+
 void Deck::updateCoefficients (bool force) noexcept
 {
     for (int band = 0; band < numEqBands; ++band)
@@ -235,19 +324,18 @@ void Deck::updateCoefficients (bool force) noexcept
         {
             auto& filter = eqFilters[band][ch];
 
+            // Written in place: the coefficient object was created in prepare and is never
+            // replaced, so a knob moving costs no allocation on the audio thread.
             switch (band)
             {
                 case 0:
-                    filter.coefficients = juce::dsp::IIR::Coefficients<float>::makeLowShelf (
-                        engineSampleRate, eqLowHz, 0.7f, linear);
+                    writeLowShelfCoefficients (*filter.coefficients, engineSampleRate, eqLowHz, 0.7, linear);
                     break;
                 case 1:
-                    filter.coefficients = juce::dsp::IIR::Coefficients<float>::makePeakFilter (
-                        engineSampleRate, eqMidHz, eqMidQ, linear);
+                    writePeakCoefficients (*filter.coefficients, engineSampleRate, eqMidHz, eqMidQ, linear);
                     break;
                 default:
-                    filter.coefficients = juce::dsp::IIR::Coefficients<float>::makeHighShelf (
-                        engineSampleRate, eqHighHz, 0.7f, linear);
+                    writeHighShelfCoefficients (*filter.coefficients, engineSampleRate, eqHighHz, 0.7, linear);
                     break;
             }
         }

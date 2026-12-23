@@ -131,6 +131,25 @@ public:
 private:
     void updateCoefficients (bool force) noexcept;
 
+public:
+    /** The deck's EQ biquads, written into a coefficient array that already exists. The
+        make* functions in juce::dsp::IIR return a new reference-counted object on every
+        call, and the audio callback called them every sixty-four samples while a knob
+        moved, which is an allocation on the audio thread. These write the same numbers in
+        place, taken line for line from the vendored JUCE 8.0.4 source. Public so the
+        harness can check them against JUCE's own makers, coefficient for coefficient. */
+    static void writeLowShelfCoefficients (juce::dsp::IIR::Coefficients<float>& target,
+                                           double sampleRate, double frequency,
+                                           double q, double gain) noexcept;
+    static void writePeakCoefficients (juce::dsp::IIR::Coefficients<float>& target,
+                                       double sampleRate, double frequency,
+                                       double q, double gain) noexcept;
+    static void writeHighShelfCoefficients (juce::dsp::IIR::Coefficients<float>& target,
+                                            double sampleRate, double frequency,
+                                            double q, double gain) noexcept;
+
+private:
+
     double engineSampleRate = 48000.0;
     int blockSize = 256;
 

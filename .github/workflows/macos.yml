@@ -294,6 +294,20 @@ jobs:
           "$SELFTEST" --routing | tee routing.json
           grep -q '"routingSummary": {"cases": 4, "failed": 0, "passed": true}' routing.json
 
+      - name: The EQ coefficients are the same numbers, written without allocating
+        run: |
+          # The callback used to call JUCE's make* functions every 64 samples while a knob
+          # moved, and each of those allocates. The coefficients are now written in place,
+          # and this fails the gate unless they are identical to JUCE's own at every gain
+          # and both sample rates, and unless no allocating maker is left in the deck.
+          set -o pipefail
+          "$SELFTEST" --eqcoeff | tee eqcoeff.json
+          grep -q '"eqCoeffSummary": {"cases": 48, "failed": 0, "passed": true}' eqcoeff.json
+          if grep -n "makeLowShelf\|makePeakFilter\|makeHighShelf" Source/Audio/Deck.cpp | grep -v "the deck stopped calling\|//"; then
+            echo "::error::an allocating coefficient maker is still in the deck"
+            exit 1
+          fi
+
       - name: Every transition mode measured in the recording
         continue-on-error: true
         run: |

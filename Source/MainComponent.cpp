@@ -4475,6 +4475,11 @@ void MainComponent::describeCurrentDevice()
         return;
 
     deviceOpen = true;
+    // A device that arrives through a change message rather than through an open is still
+    // a device the app has: without this the app never learned it had one, so it never
+    // noticed the loss either, and the device change proof measured an app that had gone
+    // quiet without anything pending.
+    deviceHasOpened = true;
     deviceFormat = juce::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz  "
                  + juce::String (device->getCurrentBufferSizeSamples()) + " frames";
     deviceDescription = device->getName() + "  " + deviceFormat;
@@ -4976,6 +4981,9 @@ juce::String MainComponent::proofDeviceChangeState() const
 
     return juce::String ("{\"deviceChange\": {\"hasDevice\": ") + (hasDevice ? "true" : "false")
          + ", \"deviceOpen\": " + (deviceOpen ? "true" : "false")
+         + ", \"everOpened\": " + (deviceHasOpened ? "true" : "false")
+         + ", \"reopenAttempts\": " + juce::String (deviceRetryAttempts)
+         + ", \"reopenPending\": " + (deviceReopenPending ? "true" : "false")
          + ", \"name\": \"" + (hasDevice ? device->getName() : juce::String()) + "\""
          + ", \"status\": \"" + statusLabel.getText() + "\"}}";
 }

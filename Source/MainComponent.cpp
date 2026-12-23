@@ -5823,7 +5823,20 @@ void MainComponent::resized()
 
         // The crossfade is the X-curve block from the reference: two curves crossing in a
         // recessed lane, with the fader running across it.
-        auto crossArea = mixer.removeFromLeft (juce::jmax (200, mixer.getWidth() / 2));
+        // The right-hand cluster is placed from the right edge inwards and the crossfade
+        // takes whatever is left. A shorter fader still works; SPLIT and the pair selector
+        // simply stop existing if the row runs out before them, which is what the 1180
+        // capture of b5c5d2c showed: BARS arrived and took their room.
+        const int knobWidth   = juce::jmax (44, juce::jmin (52, mixer.getWidth() / 12));
+        const int splitWidth  = 64;
+        const int pairWidth   = 170;
+        const int lengthWidth = 104;
+        const int chipWidth   = juce::jmin (208, mixer.getWidth() / 4);
+
+        const int reserved = knobWidth * 3 + splitWidth + pairWidth + lengthWidth + chipWidth
+                             + metrics::space2 * 3 + metrics::space3 * 4;
+
+        auto crossArea = mixer.removeFromLeft (juce::jmax (200, mixer.getWidth() - reserved));
         crossfaderLabel.setBounds (crossArea.removeFromTop (12).reduced (metrics::space3, 0));
         // The lane starts under the label, so the handle can never ride over the word.
         crossBlockBounds = crossArea;
@@ -5833,7 +5846,7 @@ void MainComponent::resized()
 
         // The transition plugin, as a chip in its own colour: the only place colour
         // means "which plugin" and nothing else.
-        pluginChipBounds = mixer.removeFromLeft (juce::jmin (208, mixer.getWidth() / 3)).reduced (0, 4);
+        pluginChipBounds = mixer.removeFromLeft (chipWidth).reduced (0, 4);
         mixer.removeFromLeft (metrics::space3);
 
         auto placeKnob = [&mixer] (juce::Slider& slider, juce::Label& label, int width)
@@ -5847,7 +5860,7 @@ void MainComponent::resized()
         // BARS 4 16 64, before the knobs: a phrase length is read at a glance, and it is
         // the control the audit said the app did not have at all.
         {
-            auto lengthArea = mixer.removeFromLeft (juce::jmin (132, mixer.getWidth()));
+            auto lengthArea = mixer.removeFromLeft (lengthWidth);
 
             beatsLabel.setBounds (lengthArea.removeFromTop (12));
             beatsLabel.setJustificationType (juce::Justification::centredLeft);
@@ -5864,25 +5877,19 @@ void MainComponent::resized()
             mixer.removeFromLeft (metrics::space3);
         }
 
-        placeKnob (masterSlider, masterLabel, juce::jmax (44, mixer.getWidth() / 6));
+        placeKnob (masterSlider, masterLabel, knobWidth);
         mixer.removeFromLeft (metrics::space2);
-        placeKnob (cueMixSlider, cueMixLabel, juce::jmax (44, mixer.getWidth() / 6));
+        placeKnob (cueMixSlider, cueMixLabel, knobWidth);
         mixer.removeFromLeft (metrics::space2);
-        placeKnob (phonesSlider, phonesLabel, juce::jmax (44, mixer.getWidth() / 6));
+        placeKnob (phonesSlider, phonesLabel, knobWidth);
         mixer.removeFromLeft (metrics::space2);
-        splitButton.setBounds (mixer.removeFromLeft (juce::jmin (64, mixer.getWidth()))
-                                    .withSizeKeepingCentre (juce::jmin (64, mixer.getWidth()), 26));
+        splitButton.setBounds (mixer.removeFromLeft (splitWidth).withSizeKeepingCentre (splitWidth, 26));
 
         // Which pair carries what, beside SPLIT, because they answer the same question:
         // where does the cue go. Only shown when there is a choice to make.
         mixer.removeFromLeft (metrics::space3);
-        const int pairWidth = juce::jmin (170, mixer.getWidth());
-
-        if (pairWidth > 90)
-            outputPairBox.setBounds (mixer.removeFromLeft (pairWidth)
-                                           .withSizeKeepingCentre (pairWidth, 24));
-        else
-            outputPairBox.setBounds ({});
+        outputPairBox.setBounds (mixer.removeFromLeft (juce::jmin (pairWidth, mixer.getWidth()))
+                                       .withSizeKeepingCentre (juce::jmin (pairWidth, mixer.getWidth()), 24));
     }
 
     const float scale = juce::jmin (static_cast<float> (getWidth()) / static_cast<float> (layoutWidth),

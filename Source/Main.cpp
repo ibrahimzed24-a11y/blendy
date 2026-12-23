@@ -2247,7 +2247,10 @@ public:
                               const juce::String& fileToUse)
             : owner (ownerToUse), component (componentToUse), file (fileToUse)
         {
-            startTimer (250);
+            // Fifty milliseconds, not two hundred and fifty. A ten minute track analysed in
+            // two samples at the slower rate, so the proof saw the percentage jump 56 to 100
+            // and could not tell a moving readout from a stuck one.
+            startTimer (50);
         }
 
         ~AnalysingProofRunner() override { stopTimer(); }

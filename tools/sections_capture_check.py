@@ -37,7 +37,11 @@ def main(path):
         failures.append("the section has no bars")
     if not deck.get("text"):
         failures.append("the meter has no text to draw")
-    if deck.get("rowHeight", 0) < 8 or deck.get("rowWidth", 0) < 100:
+    # The strip reserves six pixels for this row and draws the meter in it, so a drawn
+    # meter is six tall. This asked for eight, a number nobody measured, and it failed a
+    # meter that was drawn correctly: 1132 x 6 px, on a deck in GROOVE with eight bars.
+    # What the check is for is a row that is not there at all, which reads zero.
+    if deck.get("rowHeight", 0) < 4 or deck.get("rowWidth", 0) < 100:
         failures.append("the meter's row is %s x %s px"
                         % (deck.get("rowWidth"), deck.get("rowHeight")))
 

@@ -5808,10 +5808,13 @@ void MainComponent::resized()
 
         // Nothing from the old middle column is on screen any more. Its state is still
         // what the engine follows, which is why these are hidden rather than deleted.
+        // The length control comes back: the engine takes 4 to 64 bars now, and a length a
+        // DJ cannot reach from the faceplate is a length that does not exist for him. The
+        // transition button, its state line and the mode list stay off the faceplate.
         const std::initializer_list<juce::Component*> retired
         {
-            &transitionButton, &transitionValueLabel, &transitionStateLabel, &beatsLabel,
-            &beats4, &beats8, &beats16, &modeLabel, &modeBox
+            &transitionButton, &transitionValueLabel, &transitionStateLabel,
+            &modeLabel, &modeBox
         };
 
         for (auto* component : retired)
@@ -5841,6 +5844,26 @@ void MainComponent::resized()
                                                           juce::jmax (20, cell.getHeight() - 2)));
         };
 
+        // BARS 4 16 64, before the knobs: a phrase length is read at a glance, and it is
+        // the control the audit said the app did not have at all.
+        {
+            auto lengthArea = mixer.removeFromLeft (juce::jmin (132, mixer.getWidth()));
+
+            beatsLabel.setBounds (lengthArea.removeFromTop (12));
+            beatsLabel.setJustificationType (juce::Justification::centredLeft);
+
+            const int buttonWidth = juce::jmin (30, lengthArea.getWidth() / 3);
+
+            for (auto* button : { &beats4, &beats8, &beats16 })
+            {
+                button->setBounds (lengthArea.removeFromLeft (buttonWidth)
+                                              .withSizeKeepingCentre (buttonWidth, 22));
+                lengthArea.removeFromLeft (2);
+            }
+
+            mixer.removeFromLeft (metrics::space3);
+        }
+
         placeKnob (masterSlider, masterLabel, juce::jmax (44, mixer.getWidth() / 6));
         mixer.removeFromLeft (metrics::space2);
         placeKnob (cueMixSlider, cueMixLabel, juce::jmax (44, mixer.getWidth() / 6));
@@ -5853,7 +5876,7 @@ void MainComponent::resized()
         // Which pair carries what, beside SPLIT, because they answer the same question:
         // where does the cue go. Only shown when there is a choice to make.
         mixer.removeFromLeft (metrics::space3);
-        const int pairWidth = juce::jmin (200, mixer.getWidth());
+        const int pairWidth = juce::jmin (170, mixer.getWidth());
 
         if (pairWidth > 90)
             outputPairBox.setBounds (mixer.removeFromLeft (pairWidth)

@@ -1997,7 +1997,19 @@ public:
                 return;
             }
 
-            if (tick >= 10)
+            // Twenty-eight seconds, not seven. The app cannot ask for a device until the
+            // manager has actually let go of the old one, which on the Mac runner took
+            // about four seconds, and then it waits its own two before the first attempt.
+            // Reading at seven measured an app with a reopen pending and no attempt made,
+            // which looks like a failure to recover and was a failure to wait.
+            if (tick == 12 || tick == 20 || tick == 30)
+            {
+                std::printf ("%s\n", component.proofDeviceChangeState().toRawUTF8());
+                std::fflush (stdout);
+                return;
+            }
+
+            if (tick >= 40)
             {
                 std::printf ("%s\n", component.proofDeviceChangeState().toRawUTF8());
                 std::fflush (stdout);

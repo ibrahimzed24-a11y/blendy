@@ -99,3 +99,19 @@ block starting at x = 37 - about 16 px, or 1.3 s, to the right of where the sect
 The mark now takes the deck's position in seconds and divides by the same `sectionDuration`
 the blocks use, so the two cannot drift apart however the analyser's duration and the
 deck's duration differ.
+
+### Case 10: the EQ coefficients written in place did not match JUCE's
+
+The audio callback called `makeLowShelf`, `makePeakFilter` and `makeHighShelf` every 64
+samples while a knob moved, and each of those returns a new reference-counted object: an
+allocation on the audio thread. The fix is to write the five coefficients into the array
+the filter already holds, but only if the numbers come out identical, so a harness case
+(`blendy_selftest --eqcoeff`) compares the written-in-place values against JUCE's own
+makers across two sample rates, three bands and eight gains.
+
+It failed on the first attempt, which is the point of having it: the peak filter matched to
+1.2e-7, the low shelf was out by up to 5.3e-3, and the high shelf by up to 2.7e-1. The
+shelf formulae written from the standard reference are not JUCE's. The change was reverted
+rather than shipped with coefficients that sound slightly different from the EQ that was
+measured, and the next attempt reads the formula out of the vendored JUCE source instead of
+from memory.

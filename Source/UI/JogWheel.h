@@ -29,6 +29,14 @@ public:
     /** The reference puts the tempo inside the platter, with the offset it applied. */
     void setTempo (double bpm, double offsetPercent);
 
+    /** The number drawn in the hub, as the hub draws it: one decimal, or empty when the
+        deck has no tempo yet. A proof that reads the tempo has to read this, because the
+        strip header no longer prints one. */
+    juce::String tempoText() const
+    {
+        return tempoBpm > 0.0 ? juce::String (tempoBpm, 1) : juce::String();
+    }
+
     /** seconds: how far the platter turned. isHeld: true while the hand is on it. */
     std::function<void (double seconds, bool isHeld)> onTurn;
 

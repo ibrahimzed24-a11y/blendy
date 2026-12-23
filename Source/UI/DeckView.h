@@ -147,7 +147,9 @@ public:
     bool isSyncLit() const { return syncButton.getToggleState(); }
 
     /** What the tempo readout says, which is the number a DJ compares across decks. */
-    juce::String tempoReadoutText() const { return bpmLabel.getText(); }
+    /** The tempo the deck shows: the hub's number. The strip header's label is emptied on
+        purpose, so reading it reported an empty tempo on a deck that was displaying one. */
+    juce::String tempoReadoutText() const { return jog.tempoText(); }
     void setCueState (const std::array<double, Deck::numCuePoints>& cues,
                       const std::vector<juce::String>& cueSections = {});
 

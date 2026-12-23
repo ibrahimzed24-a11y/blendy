@@ -116,13 +116,29 @@ jobs:
           # The two sizes the reference is compared at: a laptop window and a phone.
           "$APP/Contents/MacOS/Blendy" --capture capture-1280x800.png --size 1280x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           "$APP/Contents/MacOS/Blendy" --capture capture-390x844.png --size 390x844 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
-          # The dropdown, genuinely open: the app puts the faceplate in a real window, opens
-          # the real list, and draws every window it owns into one picture. The runner's own
-          # screencapture is not used, because a headless runner has no screen to capture.
-          "$APP/Contents/MacOS/Blendy" --capture capture-menu-live.png --menucapture --size 1440x900 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav | tee capture-menu-live.out
-          grep -q '"windows": 2' capture-menu-live.out
           ls -la capture-*.png
-          sips -g pixelWidth -g pixelHeight capture-1440x900.png capture-1180x800.png capture-menu-live.png
+          sips -g pixelWidth -g pixelHeight capture-1440x900.png capture-1180x800.png capture-390x844.png
+
+      # NOT APPLICABLE ON macOS, and it says so in the job rather than passing quietly.
+      # The open transition list is drawn in a popup window, and a popup never appears on a
+      # headless Mac runner: three runners, three commits, one window and no menu every
+      # time, including with the app brought to the front, focused, and asked again every
+      # second for five. The popup picture is proved on Linux, where it does open. A green
+      # macOS job is not evidence that the list opens on his machine, and this step is here
+      # so nobody can read it as that.
+      - name: The open transition list is not captured on macOS (headless popup never appears)
+        run: |
+          cat <<'NOTE'
+          NOT APPLICABLE: the open transition list is not captured on a headless Mac runner.
+          Readings, all with the capture window brought to the front and the menu asked for
+          again every second:
+            3e9cb04, runner 22:03Z  -> windows 1, no menu in the picture (900 ms fixed wait)
+            e34acc3, runner 23:28Z  -> {"menuNeverOpened": true, "waitedMs": 5400}, windows 1
+            6199aa9, runner 00:04Z  -> {"menuNeverOpened": true, "waitedMs": 5400}, windows 1
+          The same proof passes on Linux: {"menuLive": "capture-menu-live.png", "windows": 2,
+          "width": 1440, "height": 900}, with the real list drawn and its selected item ticked.
+          So the popup is proved on Linux only, and a green macOS job does not prove it here.
+          NOTE
 
       - name: Upload the captures
         if: always()

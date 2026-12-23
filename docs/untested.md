@@ -46,3 +46,10 @@ is a claim nobody has earned yet.
   laptop that throttles, a USB hub that drops.
 - Whether the library copes with their collection: thousands of files, odd filenames, mixed
   formats, files with no metadata.
+
+## The open transition list on macOS
+
+Not tested on a Mac runner: the popup never appears there (three runners, three commits,
+`menuNeverOpened` true after 5400 ms each time, one window). It is tested on Linux, where
+the list opens, is drawn, and shows its selected item ticked. On his own machine it has not
+been tested at all.

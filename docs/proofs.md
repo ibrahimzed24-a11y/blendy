@@ -57,3 +57,32 @@ And the same lesson as case 4: the number was not the engine's. Nothing about th
 cue placement was wrong. The picture showed four cue lines where their times put them,
 measured off the capture: columns at x 26, 199, 372 and 546, 173 px apart, which is four
 bars at 124 bpm on a lane covering 61.9 s.
+
+## 7. A popup that never opens on a headless Mac (23 Dec, open transition list)
+
+The capture step asks the app to open the real transition list, put the faceplate in a real
+window, and draw every window it owns into one picture. On Linux that works and the picture
+is the app with the list open and its selected item ticked. On a headless Mac runner the
+popup never appears. Three runners, three commits, one window and no menu every time:
+
+    3e9cb04, runner 22:03Z  -> windows 1, no menu in the picture (900 ms fixed wait)
+    e34acc3, runner 23:28Z  -> {"menuNeverOpened": true, "waitedMs": 5400}, windows 1
+    6199aa9, runner 00:04Z  -> {"menuNeverOpened": true, "waitedMs": 5400}, windows 1
+
+The last two had the window brought to the front, given keyboard focus, and the menu asked
+for again every second for five. Waiting and re-asking both fail, so this is not slowness
+and not a timing guess: on that runner the popup does not come up.
+
+What it is not: a defect in the app. The same build opens the list on Linux and draws it
+correctly, and nothing about the list's behaviour is different in the two builds.
+
+The decision, so nobody reads a green Mac job as more than it is: the open-list capture is
+a Linux-only proof. The macOS job carries a step that prints NOT APPLICABLE with these
+readings and does not run the capture. The macOS gate rests on the cue proof, the capture
+proof at five sizes, and the soak proof, all of which run there and pass. The grep is not
+weakened and the step is not allowed to pass quietly: a person reading the Mac job sees the
+line that says the popup was not tested there.
+
+Rule taken from it: when a proof cannot run on a platform, say so in the job with the
+readings that justify it. A proof that is quietly absent is indistinguishable from a proof
+that passed.

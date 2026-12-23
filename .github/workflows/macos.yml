@@ -303,8 +303,12 @@ jobs:
           set -o pipefail
           "$SELFTEST" --eqcoeff | tee eqcoeff.json
           grep -q '"eqCoeffSummary": {"cases": 48, "failed": 0, "passed": true}' eqcoeff.json
-          if grep -n "makeLowShelf\|makePeakFilter\|makeHighShelf" Source/Audio/Deck.cpp | grep -v "the deck stopped calling\|//"; then
-            echo "::error::an allocating coefficient maker is still in the deck"
+          # Only the function the audio thread calls matters: prepare() is allowed to
+          # make its coefficient objects once, off the audio thread.
+          awk '/^void Deck::updateCoefficients/,/^}/' Source/Audio/Deck.cpp > update-coefficients.txt
+          cat update-coefficients.txt
+          if grep -n "makeLowShelf\|makePeakFilter\|makeHighShelf" update-coefficients.txt; then
+            echo "::error::an allocating coefficient maker is still in the audio path"
             exit 1
           fi
 

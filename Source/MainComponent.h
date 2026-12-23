@@ -403,6 +403,8 @@ private:
     // status line and the play gate all read the same state.
     void openAudioDevice (const juce::String& preferredName);
     void refreshAudioDevices();
+    void refreshOutputPairs();
+    void saveOutputPairs();
 
     /** The selector says no device when nothing is open. A device name left sitting
         in the box while no output is running is a small lie, and the box is read
@@ -542,6 +544,11 @@ private:
     juce::TextButton midiLearnButton { "MIDI LEARN" };
     juce::ComboBox midiTargetBox;
     juce::ComboBox audioDeviceBox;
+
+    /** Which pair of the device's outputs carries the master and which carries the cue,
+        in words. Hidden when there is nothing to choose: a two-output device shares its
+        one pair and says so. */
+    juce::ComboBox outputPairBox;
     juce::TextButton displayButton { "SETTINGS" };
     // Owned as a plain Component because the panel class lives in the .cpp; the
     // only place that knows its type is the code that creates it.

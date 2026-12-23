@@ -534,6 +534,27 @@ void MixEngineSource::renderInto (const juce::AudioSourceChannelInfo& info, int 
 // ---------------------------------------------------------------------------
 namespace
 {
+
+/** Where the app remembers what a DJ chose: which pair of the device's outputs carries
+    what, and whether split is on. Kept per device name, so plugging an interface in does
+    not overwrite what the laptop was set to. There was no settings file in the app at all
+    before this. */
+juce::PropertiesFile& outputSettings()
+{
+    static std::unique_ptr<juce::PropertiesFile> properties;
+
+    if (properties == nullptr)
+    {
+        juce::PropertiesFile::Options options;
+        options.applicationName = "Blendy";
+        options.filenameSuffix = "settings";
+        options.folderName = "Blendy";
+        options.osxLibrarySubFolder = "Application Support";
+        properties = std::make_unique<juce::PropertiesFile> (options);
+    }
+
+    return *properties;
+}
 /** Where the app keeps its files. A proof can point this somewhere of its own, which
     is what stops two proofs running at the same time from writing each other's cue
     store: the gate launches several in parallel and they were sharing one. */
@@ -979,6 +1000,34 @@ MainComponent::MainComponent()
         refreshAudioDevices();
     };
     addAndMakeVisible (audioDeviceBox);
+
+    // Which pair carries what, in words. The device box says where the sound goes; this
+    // says which half of it is the master and which is the cue, which is the first thing
+    // a DJ with an interface looks for.
+    outputPairBox.setColour (juce::ComboBox::backgroundColourId, colour::surfaceRaised);
+    outputPairBox.setColour (juce::ComboBox::outlineColourId, colour::lineHairline);
+    outputPairBox.setColour (juce::ComboBox::textColourId, colour::textSecondary);
+    outputPairBox.setColour (juce::ComboBox::arrowColourId, colour::textTertiary);
+    outputPairBox.onChange = [this]
+    {
+        const int id = outputPairBox.getSelectedId();
+        auto* device = deviceManager.getCurrentAudioDevice();
+        const int outputs = device != nullptr ? device->getActiveOutputChannels().countNumberOfSetBits() : 0;
+
+        if (outputs >= 4)
+        {
+            // Two pairs: item 2 is the swapped one.
+            engine.setOutputPairs (id == 2 ? 1 : 0, id == 2 ? 0 : 1);
+        }
+        else
+        {
+            engine.setSplitOutput (true);
+        }
+
+        saveOutputPairs();
+        refreshOutputPairs();
+    };
+    addAndMakeVisible (outputPairBox);
 
     deviceManager.addChangeListener (this);
 
@@ -4396,6 +4445,24 @@ void MainComponent::openAudioDevice (const juce::String& preferredName)
                       + " for " + juce::String (openOutputs) + " outputs");
     }
 
+    // What this device was last set to, if it has been seen before. The default above is
+    // the rule; this is the DJ's own choice overriding it, kept per device name.
+    {
+        auto& settings = outputSettings();
+        const auto deviceName = device->getName();
+
+        const int storedMaster = settings.getIntValue ("output.masterPair." + deviceName, -1);
+        const int storedCue = settings.getIntValue ("output.cuePair." + deviceName, -1);
+
+        if (storedMaster >= 0 && storedCue >= 0)
+            engine.setOutputPairs (storedMaster, storedCue);
+
+        if (settings.containsKey ("output.split." + deviceName))
+            engine.setSplitOutput (settings.getBoolValue ("output.split." + deviceName));
+
+        refreshOutputPairs();
+    }
+
     if (engineSource == nullptr)
         engineSource = std::make_unique<MixEngineSource> (engine);
 
@@ -5036,6 +5103,52 @@ void MainComponent::showNoDeviceInSelector()
     audioDeviceBox.setColour (juce::ComboBox::textColourId, colour::stateError);
 }
 
+void MainComponent::refreshOutputPairs()
+{
+    auto* device = deviceManager.getCurrentAudioDevice();
+    const int outputs = device != nullptr ? device->getActiveOutputChannels().countNumberOfSetBits() : 0;
+
+    outputPairBox.clear (juce::dontSendNotification);
+
+    if (outputs >= 4)
+    {
+        // The words a DJ reads, not settings vocabulary: what is on each pair.
+        outputPairBox.addItem ("MASTER 1+2, CUE 3+4", 1);
+        outputPairBox.addItem ("MASTER 3+4, CUE 1+2", 2);
+
+        const bool swapped = engine.getMasterOutputPair() == 1;
+        outputPairBox.setSelectedId (swapped ? 2 : 1, juce::dontSendNotification);
+    }
+    else if (outputs == 2)
+    {
+        outputPairBox.addItem ("CUE SHARED ON 1+2", 1);
+        outputPairBox.setSelectedId (1, juce::dontSendNotification);
+        outputPairBox.setTooltip ("Master and cue share one output. Plug in an interface with four "
+                                  "outputs for a separate stereo cue.");
+    }
+    else
+    {
+        outputPairBox.addItem ("NO OUTPUT", 1);
+        outputPairBox.setSelectedId (0, juce::dontSendNotification);
+    }
+
+    // Nothing to choose on one pair, so the control says what is happening and cannot be
+    // opened into a list of options that do not exist.
+    outputPairBox.setEnabled (outputs >= 4);
+}
+
+void MainComponent::saveOutputPairs()
+{
+    auto* device = deviceManager.getCurrentAudioDevice();
+    const auto deviceName = device != nullptr ? device->getName() : juce::String ("none");
+
+    auto& settings = outputSettings();
+    settings.setValue ("output.masterPair." + deviceName, engine.getMasterOutputPair());
+    settings.setValue ("output.cuePair." + deviceName, engine.getCueOutputPair());
+    settings.setValue ("output.split." + deviceName, engine.isSplitOutput() ? 1 : 0);
+    settings.saveIfNeeded();
+}
+
 void MainComponent::refreshAudioDevices()
 {
     audioDeviceBox.clear (juce::dontSendNotification);
@@ -5572,6 +5685,9 @@ void MainComponent::resized()
     status.removeFromRight (metrics::space3);
     audioDeviceBox.setBounds (status.removeFromRight (juce::jmin (240, status.getWidth() / 2))
                                     .withSizeKeepingCentre (juce::jmin (240, status.getWidth() / 2), 20));
+    status.removeFromRight (metrics::space3);
+    outputPairBox.setBounds (status.removeFromRight (juce::jmin (210, status.getWidth() / 3))
+                                   .withSizeKeepingCentre (juce::jmin (210, status.getWidth() / 3), 20));
     status.removeFromRight (metrics::space3);
     midiLastLabel.setBounds (status.removeFromRight (juce::jmin (150, status.getWidth() / 4)));
     status.removeFromRight (metrics::space3);

@@ -228,7 +228,9 @@ void MixEngine::setCrossfader (float position) noexcept
 
 void MixEngine::setTransitionBeats (int beats) noexcept
 {
-    beatsAtomic.store (juce::jlimit (4, 32, beats), std::memory_order_relaxed);
+    // Four beats to sixty-four bars, which is his rule: a transition is a phrase, not a
+    // gesture, and sixty-four bars at four beats a bar is 256 beats.
+    beatsAtomic.store (juce::jlimit (4, 256, beats), std::memory_order_relaxed);
 }
 
 void MixEngine::setRackMode (int mode) noexcept
@@ -280,7 +282,7 @@ void MixEngine::drainCommands() noexcept
                 break;
 
             case CommandType::setBeats:
-                beatsAtomic.store (juce::jlimit (4, 32, static_cast<int> (command.value)), std::memory_order_relaxed);
+                beatsAtomic.store (juce::jlimit (4, 256, static_cast<int> (command.value)), std::memory_order_relaxed);
                 break;
 
             case CommandType::setRackMode:

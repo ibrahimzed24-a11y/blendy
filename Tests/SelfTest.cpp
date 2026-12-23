@@ -87,6 +87,7 @@ struct Options
     bool routing = false;
     bool eqCoeff = false;
     bool eqAlloc = false;
+    bool transitionLength = false;
     int makeLongSeconds = 0;   // write a fixture long enough that analysis takes a while
     bool audioCheck = false;   // measure the audio path: levels, sync drift, crossfader, pitch
     bool deckCheck = false;    // one deck, ten seconds, does it run at the rate it claims
@@ -147,6 +148,8 @@ Options parseOptions (int argc, char** argv)
             options.eqCoeff = true;
         else if (arg == "--eqalloc")
             options.eqAlloc = true;
+        else if (arg == "--transitionlength")
+            options.transitionLength = true;
         else if (arg == "--analyse" && i + 1 < argc)
             options.analyseFile = juce::String::fromUTF8 (argv[++i]);
         else if (arg == "--deckcheck")
@@ -1672,6 +1675,100 @@ int main (int argc, char** argv)
                      passed ? "true" : "false");
 
         return passed ? 0 : 1;
+    }
+
+    // How long a transition really lasts, against the beats it was asked for: four beats,
+    // sixteen, and the sixty-four bars his rule asks for. The length used to stop at
+    // thirty-two beats, so the last case is the one that would have been clamped.
+    if (options.transitionLength)
+    {
+        int failed = 0;
+        int cases = 0;
+
+        for (const int beats : { 4, 16, 64, 256 })
+        {
+            const double rate = 48000.0;
+            const int block = 256;
+            const double bpm = 124.0;
+            const double seconds = 400.0;
+
+            TrackInfo info;
+            info.title = "length";
+            info.bpm = bpm;
+            info.bpmConfidence = 1.0;
+            info.firstBeatSeconds = 0.0;
+            info.durationSeconds = seconds;
+            info.sampleRate = rate;
+            info.numChannels = 2;
+
+            auto makeLoaded = [] (juce::AudioBuffer<float>&& audio, const TrackInfo& trackInfo)
+            {
+                auto loaded = std::make_shared<Deck::LoadedTrack>();
+                loaded->audio = std::make_shared<juce::AudioBuffer<float>> (std::move (audio));
+                loaded->info = trackInfo;
+                loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+                loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+                return loaded;
+            };
+
+            MixEngine engine;
+            engine.prepare (rate, block);
+            engine.deck (0).setTrack (makeLoaded (makeSyntheticTrack (bpm, 0, false, seconds, rate), info));
+            engine.deck (1).setTrack (makeLoaded (makeSyntheticTrack (bpm, 5, false, seconds, rate), info));
+            engine.deck (0).setRate (1.0);
+            engine.deck (1).setRate (1.0);
+            engine.deck (0).setPlaying (true);
+            engine.deck (1).setPlaying (true);
+            engine.setCrossfader (0.0f);
+            engine.setTransitionBeats (beats);
+            engine.startTransition();
+
+            juce::AudioBuffer<float> master (2, block);
+            juce::AudioBuffer<float> cue (2, block);
+
+            juce::int64 rendered = 0;
+            const juce::int64 limit = static_cast<juce::int64> (rate) * 200;   // two hundred seconds
+
+            // The transition arms and starts on the next bar, so the wait before it runs is
+            // not part of its length: measured from the arm, every length came out exactly
+            // one bar long, which is the arm and not the transition.
+            while (rendered < limit && engine.getTransitionState() != MixEngine::TransitionState::running)
+            {
+                engine.render (master, cue, block);
+                rendered += block;
+            }
+
+            juce::int64 running = 0;
+
+            while (running < limit)
+            {
+                engine.render (master, cue, block);
+                running += block;
+
+                if (engine.getTransitionProgress() >= 1.0f)
+                    break;
+            }
+
+            const double measuredSeconds = static_cast<double> (running) / rate;
+            const double expectedSeconds = beats * (60.0 / bpm);
+            const double error = std::abs (measuredSeconds - expectedSeconds);
+
+            // One block of slack: the transition ends inside the block it finishes in.
+            const bool passed = error <= (static_cast<double> (block) / rate) * 1.5;
+            failed += passed ? 0 : 1;
+            ++cases;
+
+            std::printf ("{\"transitionLength\": {\"beats\": %d, \"bars\": %.2f, \"expectedSeconds\": %.3f, "
+                         "\"measuredSeconds\": %.3f, \"errorSeconds\": %.3f, \"passed\": %s}}\n",
+                         beats, beats / 4.0, expectedSeconds, measuredSeconds, error,
+                         passed ? "true" : "false");
+        }
+
+        std::printf ("{\"transitionLengthSummary\": {\"cases\": %d, \"failed\": %d, \"passed\": %s}}\n",
+                     cases, failed, failed == 0 ? "true" : "false");
+        std::fflush (stdout);
+
+        return failed == 0 ? 0 : 1;
     }
 
     // Ten minutes of audio through the real engine with all three EQ knobs moving, with

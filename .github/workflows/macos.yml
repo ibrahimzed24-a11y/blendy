@@ -321,6 +321,15 @@ jobs:
           "$SELFTEST" --eqalloc | tee eqalloc.json
           grep -q '"allocations": 0, "controlAllocations": [1-9]' eqalloc.json
 
+      - name: A transition is as long as the bars it was asked for
+        run: |
+          # His rule is 64 bars, and the engine stopped at 32 beats: four bars. This measures
+          # the length the engine really produces at 1, 4, 16 and 64 bars against the tempo,
+          # from the moment the transition starts running, not from the moment it arms.
+          set -o pipefail
+          "$SELFTEST" --transitionlength | tee transitionlength.json
+          grep -q '"transitionLengthSummary": {"cases": 4, "failed": 0, "passed": true}' transitionlength.json
+
       - name: Every transition mode measured in the recording
         continue-on-error: true
         run: |

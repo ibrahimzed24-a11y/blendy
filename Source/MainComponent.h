@@ -433,6 +433,12 @@ private:
     juce::AudioDeviceManager deviceManager;
     bool deviceReopenPending = false;
     bool deviceReopenSuppressed = false;   // the no-device proof simulates absent hardware
+    // A device that has opened once is one the app must get back. Without this the app
+    // only asked for another device when the manager broadcast a change, and a close that
+    // arrives after the broadcast left it with no output and nothing pending: the proof
+    // measured hasDevice false, no reopen attempted, and a status line still naming the
+    // device that had gone.
+    bool deviceHasOpened = false;
     juce::AudioSourcePlayer sourcePlayer;
     std::unique_ptr<MixEngineSource> engineSource;
     juce::AudioBuffer<float> cueBuffer;

@@ -4353,6 +4353,7 @@ void MainComponent::openAudioDevice (const juce::String& preferredName)
     }
 
     deviceOpen = true;
+    deviceHasOpened = true;
     // A device is here: nothing is pending, and the next loss starts from a clean count.
     deviceReopenPending = false;
     deviceRetryAttempts = 0;
@@ -5230,6 +5231,16 @@ void MainComponent::updateTransitionUi()
 
 void MainComponent::timerCallback()
 {
+    // A device that is gone is gone whether or not a change message said so. The manager
+    // can close after it has broadcast, which left the app with no output, nothing pending
+    // and a status line still naming the device that had left.
+    if (! deviceReopenPending && ! deviceReopenSuppressed && deviceHasOpened
+        && deviceManager.getCurrentAudioDevice() == nullptr)
+    {
+        deviceReopenPending = true;
+        deviceRetryTicks = retryDelayTicks (deviceRetryAttempts);
+    }
+
     if (deviceReopenPending && --deviceRetryTicks <= 0)
     {
         deviceReopenPending = false;

@@ -43,6 +43,11 @@ public:
     /** The same lane, read backwards, for the incoming deck: highs, mids, bass, kick. */
     void processStagesIn (juce::AudioBuffer<float>& buffer, float progress) noexcept;
 
+    /** The handover's tail: the outgoing deck's kick and bass keep playing after the
+        crossfader has left them, at the level this gain gives them, and nothing above
+        them survives. His rule is sixteen bars of it. */
+    void processTailLow (juce::AudioBuffer<float>& buffer, float gain) noexcept;
+
     /** The four bands' gains at a point in the transition, for the readout and the
         proofs: kick, bass, mids, highs. */
     static void stageGainsOut (float progress, float* gains) noexcept;
@@ -75,6 +80,10 @@ private:
     float lpKick[2] { 0.0f, 0.0f };
     float lpBass[2] { 0.0f, 0.0f };
     float lpMid[2] { 0.0f, 0.0f };
+    float lpKickTail[2] { 0.0f, 0.0f };
+    float lpKickTail2[2] { 0.0f, 0.0f };
+    float lpBassTail[2] { 0.0f, 0.0f };
+    float lpBassTail2[2] { 0.0f, 0.0f };
     float lpKickIn[2] { 0.0f, 0.0f };
     float lpBassIn[2] { 0.0f, 0.0f };
     float lpMidIn[2] { 0.0f, 0.0f };

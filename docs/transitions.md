@@ -70,3 +70,11 @@ The audit's item 4. His written rule, which the app does not follow:
 
 Still to come from the plan: the sixteen bar tail on the low band, and the faceplate
 readout of the bar the transition will start on.
+
+* **The sixteen bar tail** (this build): after the handover the outgoing deck's kick and
+  bass keep playing for sixteen bars and then stop, and everything above them stops at the
+  handover. The rack's own effect tail stays available at zero bars, so the mode
+  measurements keep the numbers they were written against. Measured in `docs/proofs.md`
+  case 13.
+
+Still to come from the plan: the faceplate readout of the bar the transition will start on.

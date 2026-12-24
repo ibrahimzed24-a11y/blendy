@@ -150,3 +150,24 @@ Measured: kick at 0.28 of the transition, bass at 0.46, mids at 0.54, highs at 0
 order, and each inside its own stretch. Twelve decibels is a drop a DJ hears; one decibel
 would be the crossfade, which moves every band together and would make any order look
 plausible.
+
+### Case 13: the handover's tail is sixteen bars, and only the kick and bass
+
+`blendy_selftest --tail` plays a track of two steady tones, 80 Hz and 5 kHz, runs a four
+bar transition with the tail set to sixteen bars, and measures four points: the level of
+each tone before the transition, the high tone four bars after the handover, the low tone
+fifteen bars after it, and the low tone seventeen bars after it.
+
+Measured: high tone -14.2 dB before and -56.5 dB four bars after; low tone -14.2 dB before,
+-15.3 dB a bar after the handover, -16.5 dB at fifteen bars, and -120.0 dB at seventeen. So
+the low band holds through the sixteen bars and the tail ends, and nothing above it
+survives the handover.
+
+The first attempt failed twice on the high tone, and both failures were the filter rather
+than the test. One pole at each crossover left the hats at -43 dB under the tail, which is
+audible: two poles on the kick corner and two on the bass corner took it to -56 dB, which
+is what "the kick and bass only" has to mean.
+
+The rack's own short effect tail is unchanged when the tail is set to zero bars, which is
+what the mode measurements were written against; the app asks for sixteen bars, and the
+tail case asks for sixteen explicitly.

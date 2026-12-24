@@ -95,6 +95,10 @@ void TransitionRack::reset()
         lpKick[ch] = 0.0f;
         lpBass[ch] = 0.0f;
         lpMid[ch] = 0.0f;
+        lpKickTail[ch] = 0.0f;
+        lpKickTail2[ch] = 0.0f;
+        lpBassTail[ch] = 0.0f;
+        lpBassTail2[ch] = 0.0f;
         lpKickIn[ch] = 0.0f;
         lpBassIn[ch] = 0.0f;
         lpMidIn[ch] = 0.0f;
@@ -246,6 +250,48 @@ void TransitionRack::processStagesIn (juce::AudioBuffer<float>& buffer, float pr
         lpKickIn[ch] = kick;
         lpBassIn[ch] = bass;
         lpMidIn[ch] = mid;
+    }
+}
+
+void TransitionRack::processTailLow (juce::AudioBuffer<float>& buffer, float gain) noexcept
+{
+    if (! prepared || buffer.getNumSamples() <= 0)
+        return;
+
+    // Kick and bass only: below the bass crossover, so the hats and the vocal of the
+    // outgoing track are gone and what is left is the part that makes two tracks sound
+    // like one for a few bars after the handover.
+    const int channels = juce::jmin (2, buffer.getNumChannels());
+
+    for (int ch = 0; ch < channels; ++ch)
+    {
+        float* data = buffer.getWritePointer (ch);
+        float kick = lpKickTail[ch];
+        float kick2 = lpKickTail2[ch];
+        float bass = lpBassTail[ch];
+        float bass2 = lpBassTail2[ch];
+
+        for (int i = 0; i < buffer.getNumSamples(); ++i)
+        {
+            const float x = data[i];
+
+            // Two poles on each corner, not one: the tail is meant to be the kick and the
+            // bass, and a single pole leaves the hats audible under it, measured at -29 dB
+            // when the claim was that nothing above the bass survives.
+            kick += alphaKick * (x - kick);
+            kick2 += alphaKick * (kick - kick2);
+
+            const float rest = x - kick;
+            bass += alphaBass * (rest - bass);
+            bass2 += alphaBass * (bass - bass2);
+
+            data[i] = (kick2 + bass2) * gain;
+        }
+
+        lpKickTail[ch] = kick;
+        lpKickTail2[ch] = kick2;
+        lpBassTail[ch] = bass;
+        lpBassTail2[ch] = bass2;
     }
 }
 

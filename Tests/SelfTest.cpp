@@ -90,6 +90,7 @@ struct Options
     bool transitionLength = false;
     bool phrases = false;
     bool stages = false;
+    bool tail = false;
     int makeLongSeconds = 0;   // write a fixture long enough that analysis takes a while
     bool audioCheck = false;   // measure the audio path: levels, sync drift, crossfader, pitch
     bool deckCheck = false;    // one deck, ten seconds, does it run at the rate it claims
@@ -156,6 +157,8 @@ Options parseOptions (int argc, char** argv)
             options.phrases = true;
         else if (arg == "--stages")
             options.stages = true;
+        else if (arg == "--tail")
+            options.tail = true;
         else if (arg == "--analyse" && i + 1 < argc)
             options.analyseFile = juce::String::fromUTF8 (argv[++i]);
         else if (arg == "--deckcheck")
@@ -1925,6 +1928,154 @@ int main (int argc, char** argv)
         std::fflush (stdout);
 
         return failed == 0 ? 0 : 1;
+    }
+
+    // The handover's tail: his rule has the outgoing kick and bass still playing sixteen
+    // bars after the handover, and nothing above them. Measured on two tones, one low and
+    // one high, because "the low band is still there and the highs are gone" is a claim
+    // about two numbers.
+    if (options.tail)
+    {
+        const double rate = 48000.0;
+        const int block = 256;
+        const double bpm = 124.0;
+        const double seconds = 120.0;
+        const double beatSeconds = 60.0 / bpm;
+        const double barSeconds = 4.0 * beatSeconds;
+        const int beats = 16;                 // a four bar transition, so the tail is the thing measured
+        const double lengthSeconds = beats * beatSeconds;
+        const int tailBars = 16;
+
+        const double lowHz = 80.0;
+        const double highHz = 5000.0;
+
+        auto makeTones = [rate, seconds, lowHz, highHz] (double lowGain, double highGain)
+        {
+            juce::AudioBuffer<float> buffer (2, static_cast<int> (seconds * rate));
+            buffer.clear();
+
+            for (int i = 0; i < buffer.getNumSamples(); ++i)
+            {
+                const double t = static_cast<double> (i) / rate;
+                const double value = lowGain * std::sin (2.0 * juce::MathConstants<double>::pi * lowHz * t)
+                                     + highGain * std::sin (2.0 * juce::MathConstants<double>::pi * highHz * t);
+                buffer.setSample (0, i, static_cast<float> (value));
+                buffer.setSample (1, i, static_cast<float> (value));
+            }
+
+            return buffer;
+        };
+
+        TrackInfo info;
+        info.title = "tail";
+        info.bpm = bpm;
+        info.bpmConfidence = 1.0;
+        info.firstBeatSeconds = 0.0;
+        info.durationSeconds = seconds;
+        info.sampleRate = rate;
+        info.numChannels = 2;
+
+        auto makeLoaded = [] (juce::AudioBuffer<float>&& audio, const TrackInfo& trackInfo)
+        {
+            auto loaded = std::make_shared<Deck::LoadedTrack>();
+            loaded->audio = std::make_shared<juce::AudioBuffer<float>> (std::move (audio));
+            loaded->info = trackInfo;
+            loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+            loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+            return loaded;
+        };
+
+        MixEngine engine;
+        engine.prepare (rate, block);
+        engine.deck (0).setTrack (makeLoaded (makeTones (0.20, 0.20), info));
+        engine.deck (1).setTrack (makeLoaded (makeTones (0.0, 0.0), info));
+        engine.deck (0).setRate (1.0);
+        engine.deck (1).setRate (1.0);
+        engine.deck (0).setPlaying (true);
+        engine.setCrossfader (0.0f);
+        engine.setPhraseBeats (4);
+        engine.setTransitionBeats (beats);
+        engine.setTailBars (tailBars);
+        engine.setStagedRemoval (false);
+        engine.setModeAmount (0.0f);
+        engine.startTransition();
+
+        juce::AudioBuffer<float> master (2, block);
+        juce::AudioBuffer<float> cue (2, block);
+
+        const double totalSeconds = lengthSeconds + tailBars * barSeconds + 4.0;
+        juce::AudioBuffer<float> capture (2, static_cast<int> (totalSeconds * rate));
+        capture.clear();
+
+        int written = 0;
+        juce::int64 rendered = 0;
+        const juce::int64 limit = static_cast<juce::int64> (rate) * 200;
+
+        while (rendered < limit && engine.getTransitionState() != MixEngine::TransitionState::running)
+        {
+            engine.render (master, cue, block);
+            rendered += block;
+        }
+
+        while (rendered < limit && written + block <= capture.getNumSamples())
+        {
+            engine.render (master, cue, block);
+            rendered += block;
+
+            for (int ch = 0; ch < 2; ++ch)
+                capture.copyFrom (ch, written, master, ch, 0, block);
+
+            written += block;
+
+            if (engine.getTransitionState() == MixEngine::TransitionState::idle)
+                break;
+        }
+
+        const int window = static_cast<int> (rate * 0.5);
+        auto at = [&] (double secondsFromStart)
+        {
+            return static_cast<int> (secondsFromStart * rate);
+        };
+
+        const double lowBefore = toneDb (capture, at (0.5), window, lowHz, rate);
+        const double highBefore = toneDb (capture, at (0.5), window, highHz, rate);
+
+        // A bar after the handover the low has to still be there, and four bars after it
+        // the highs have to be gone: the tail filter is fed the deck's whole signal at the
+        // handover, so its own settling is a bar of the measurement and not a claim.
+        const double oneBarAfter = lengthSeconds + barSeconds;
+        const double highOneBarAfter = toneDb (capture, at (oneBarAfter), window, highHz, rate);
+        const double lowOneBarAfter = toneDb (capture, at (oneBarAfter), window, lowHz, rate);
+
+        const double fourBarsAfter = lengthSeconds + 4.0 * barSeconds;
+        const double highAtFourBars = toneDb (capture, at (fourBarsAfter), window, highHz, rate);
+
+        // Fifteen bars after the handover the low is still playing; seventeen bars after,
+        // the tail has ended and it is gone.
+        const double lowAtFifteen = toneDb (capture, at (lengthSeconds + 15.0 * barSeconds), window, lowHz, rate);
+        const double lowAtSeventeen = toneDb (capture, at (lengthSeconds + 17.0 * barSeconds), window, lowHz, rate);
+
+        const bool highsGone = highAtFourBars <= highBefore - 35.0;
+        const bool lowStillThere = lowOneBarAfter >= lowBefore - 6.0;
+        const bool lowHeld = lowAtFifteen >= lowBefore - 6.0;
+        const bool lowEnded = lowAtSeventeen <= lowBefore - 40.0;
+
+        const bool passed = highsGone && lowStillThere && lowHeld && lowEnded;
+
+        std::printf ("{\"tail\": {\"lowBefore\": %.1f, \"highBefore\": %.1f, "
+                     "\"highOneBarAfter\": %.1f, \"highAt4Bars\": %.1f, \"lowOneBarAfter\": %.1f, "
+                     "\"lowAt15Bars\": %.1f, \"lowAt17Bars\": %.1f, \"highsGone\": %s, "
+                     "\"lowHeld\": %s, \"lowEnded\": %s, \"passed\": %s}}\n",
+                     lowBefore, highBefore, highOneBarAfter, highAtFourBars, lowOneBarAfter,
+                     lowAtFifteen, lowAtSeventeen, highsGone ? "true" : "false",
+                     lowHeld ? "true" : "false", lowEnded ? "true" : "false",
+                     passed ? "true" : "false");
+
+        std::printf ("{\"tailSummary\": {\"cases\": 1, \"failed\": %d, \"passed\": %s}}\n",
+                     passed ? 0 : 1, passed ? "true" : "false");
+        std::fflush (stdout);
+
+        return passed ? 0 : 1;
     }
 
     // Staged element removal: four steady tones, one in each band the lane works on, and

@@ -666,6 +666,11 @@ MainComponent::MainComponent()
     engine.setPhraseBeats (proofRun ? 4 : 64);
     engine.setStagedRemoval (! proofRun);
 
+    // His rule has the outgoing kick and bass running sixteen bars past the handover. A
+    // proof run keeps the rack's own short effect tail, which is what the mode
+    // measurements were written against.
+    engine.setTailBars (proofRun ? 0 : 16);
+
     modeBox.addItem ("FILTER WASH", 1);
     modeBox.addItem ("ECHO OUT", 2);
     modeBox.addItem ("TAPE DROP", 3);

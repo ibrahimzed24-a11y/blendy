@@ -167,6 +167,11 @@ public:
     void setStagedRemoval (bool on) noexcept { stagedAtomic.store (on, std::memory_order_relaxed); }
     bool isStagedRemoval() const noexcept { return stagedAtomic.load (std::memory_order_relaxed); }
 
+    /** How long the outgoing deck's kick and bass keep playing after the handover, in
+        bars. His rule is sixteen. */
+    void setTailBars (int bars) noexcept { tailBarsAtomic.store (juce::jlimit (0, 64, bars), std::memory_order_relaxed); }
+    int getTailBars() const noexcept { return tailBarsAtomic.load (std::memory_order_relaxed); }
+
     /** How much of the rack mode's own macro is applied, 0 to 1. */
     void setModeAmount (float amount) noexcept { modeAmountAtomic.store (juce::jlimit (0.0f, 1.0f, amount), std::memory_order_relaxed); }
 
@@ -259,6 +264,7 @@ private:
     std::atomic<bool> shortenedAtomic { false };
     std::atomic<bool> stagedAtomic { true };
     std::atomic<float> modeAmountAtomic { 1.0f };
+    std::atomic<int> tailBarsAtomic { 16 };
     std::atomic<int> rackModeAtomic { 0 };
     std::atomic<TransitionState> stateAtomic { TransitionState::idle };
     std::atomic<float> progressAtomic { 0.0f };
@@ -297,6 +303,9 @@ private:
     int transitionSamples = 1;
     int tailElapsedSamples = 0;
     int tailSamples = 1;
+    int effectTailSamples = 1;
+    int tailBarsActive = 0;
+    float lowTailGain = 1.0f;
     float startCrossfader = 0.0f;
     float targetCrossfader = 1.0f;
     double transitionBpm = 120.0;

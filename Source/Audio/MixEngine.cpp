@@ -58,6 +58,7 @@ void MixEngine::prepare (double newSampleRate, int maxBlockSize)
     cueScratch.setSize (2, blockSize, false, true, true);
 
     tailSamples = static_cast<int> (sampleRate * 1.6);
+    effectTailSamples = tailSamples;
     reset();
 }
 
@@ -467,6 +468,18 @@ void MixEngine::beginTransition (juce::int64 sampleIndex) noexcept
         }
     }
 
+    // The handover's tail is his sixteen bars, not the one and a half seconds the rack's
+    // own effects used to ring for: the outgoing kick and bass carry the mix past the
+    // handover, which is what makes two tracks sound like one for a phrase.
+    {
+        const int tailBars = tailBarsAtomic.load (std::memory_order_relaxed);
+        tailBarsActive = tailBars;
+        const double barSeconds = 4.0 * (60.0 / transitionBpm);
+        tailSamples = tailBars > 0 ? static_cast<int> (tailBars * barSeconds * sampleRate)
+                                   : static_cast<int> (sampleRate * 1.6);
+        effectTailSamples = static_cast<int> (sampleRate * 1.6);
+    }
+
     transitionBeatsUsedAtomic.store (beats, std::memory_order_relaxed);
     shortenedAtomic.store (shortened, std::memory_order_relaxed);
     transitionSamples = std::max (1, static_cast<int> (beats * (60.0 / transitionBpm) * sampleRate));
@@ -584,17 +597,37 @@ void MixEngine::renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer
         tailElapsedSamples += numSamples;
         const float tailProgress = juce::jlimit (0.0f, 1.0f, static_cast<float> (tailElapsedSamples)
                                                             / static_cast<float> (tailSamples));
-        // Hold the wash for the first 0.3 s, then let it fall away.
-        const float release = juce::jlimit (0.0f, 1.0f, (tailProgress - 0.1875f) / 0.8125f);
-        macro = 1.0f - release;
         effectiveCrossfader = targetCrossfader;
 
-        // The crossfader is on the incoming deck by now, so its gain on the outgoing
-        // bus is zero. Fading that bus with it mutes the rack's own tail along with
-        // the deck, and ECHO OUT's echo vanished the instant the handover completed.
-        // Over the tail the outgoing bus carries the rack's output at a level that
-        // decays to nothing, which is what a tail is.
-        tailBusGain = juce::jlimit (0.0f, 1.0f, 1.0f - tailProgress);
+        if (tailBarsActive > 0)
+        {
+            macro = 0.0f;
+            tailBusGain = 1.0f;
+
+            // The kick and bass hold for the whole tail and step out over its last bar, so
+            // the rule's sixteen bars are sixteen bars and the handover does not end on a
+            // click.
+            const double tailSeconds = static_cast<double> (tailSamples) / sampleRate;
+            const double lastBarSeconds = 4.0 * (60.0 / transitionBpm);
+            const double heldSeconds = juce::jmax (0.0, tailSeconds - lastBarSeconds);
+            const double elapsedSeconds = static_cast<double> (tailElapsedSamples) / sampleRate;
+
+            lowTailGain = elapsedSeconds <= heldSeconds
+                              ? 1.0f
+                              : juce::jlimit (0.0f, 1.0f,
+                                              static_cast<float> (1.0 - (elapsedSeconds - heldSeconds)
+                                                                  / juce::jmax (0.05, tailSeconds - heldSeconds)));
+        }
+        else
+        {
+            // No tail bars: the rack's own effects ring out for a second and a half, which
+            // is what every proof that measures a mode was written against.
+            const float effectProgress = juce::jlimit (0.0f, 1.0f, static_cast<float> (tailElapsedSamples)
+                                                                     / static_cast<float> (juce::jmax (1, tailSamples)));
+            const float release = juce::jlimit (0.0f, 1.0f, (effectProgress - 0.1875f) / 0.8125f);
+            macro = 1.0f - release;
+            tailBusGain = juce::jlimit (0.0f, 1.0f, 1.0f - effectProgress);
+        }
     }
     else
     {
@@ -625,6 +658,21 @@ void MixEngine::renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer
         }
 
         float channelGain = (index == 0) ? gainA : (index == 1 ? gainB : 0.0f);
+
+        if (index == outgoing && state == TransitionState::tailing && tailBarsActive > 0)
+        {
+            // The handover is done: the crossfader has left this deck, and what carries it
+            // on is its own kick and bass, nothing above them.
+            rack.processTailLow (deckBus, lowTailGain);
+
+            for (int ch = 0; ch < output.getNumChannels(); ++ch)
+            {
+                const int srcCh = juce::jmin (ch, deckBus.getNumChannels() - 1);
+                output.addFrom (ch, offset, deckBus, srcCh, 0, numSamples);
+            }
+
+            continue;
+        }
 
         if (index == outgoing && state == TransitionState::tailing)
             channelGain = tailBusGain;

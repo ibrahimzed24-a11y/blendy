@@ -341,6 +341,16 @@ jobs:
           "$SELFTEST" --phrases | tee phrases.json
           grep -q '"phrasesSummary": {"cases": 2, "failed": 0, "passed": true}' phrases.json
 
+      - name: The kick and bass carry the mix past the handover
+        run: |
+          # His rule: the outgoing kick and bass keep going for sixteen bars after the
+          # handover, and nothing above them does. Two tones, one low and one high: the low
+          # has to still be there fifteen bars after the handover and gone by seventeen, and
+          # the high has to be gone.
+          set -o pipefail
+          "$SELFTEST" --tail | tee tail.json
+          grep -q '"tailSummary": {"cases": 1, "failed": 0, "passed": true}' tail.json
+
       - name: The elements leave in stages, not all at once
         run: |
           # Four steady tones, one in each band the lane works on, and the order they fall

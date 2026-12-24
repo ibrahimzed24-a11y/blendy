@@ -5369,10 +5369,15 @@ void MainComponent::updateTransitionUi()
 
             transitionStateLabel.setText (armedText, juce::dontSendNotification);
 
+            // Only when he armed it by hand. A queued mix writes a line naming both
+            // tracks, and replacing that with the bar number loses which handover is
+            // about to happen, which is the thing the queue is there to say.
             if (armedText != lastArmedStatus)
             {
                 lastArmedStatus = armedText;
-                setStatus (armedText);
+
+                if (statusLabel.getText().startsWith ("TRANSITION ARMED"))
+                    setStatus (armedText);
             }
 
             transitionValueLabel.setText ("ARMED", juce::dontSendNotification);

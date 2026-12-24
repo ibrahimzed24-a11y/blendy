@@ -115,3 +115,38 @@ shelf formulae written from the standard reference are not JUCE's. The change wa
 rather than shipped with coefficients that sound slightly different from the EQ that was
 measured, and the next attempt reads the formula out of the vendored JUCE source instead of
 from memory.
+
+### Case 11: phrase alignment, and what the two ends are measured against
+
+`blendy_selftest --phrases` runs two transitions with the phrase set to sixteen bars and
+the length asked for at sixty-four bars, and measures three things each time: the beat the
+transition starts on, the number of beats it actually ran, and the incoming deck's beat at
+the handover.
+
+The press is placed mid-phrase on purpose (3.3 s into a 124 BPM track, which is beat 6.8).
+Case 0 is the ordinary one: the incoming deck is stopped, the rack starts it on its own
+downbeat, so its phrases fall where the outgoing deck's do. The start came out at beat
+64.003, the length at 256 beats, and the handover at beat 256.005 of the incoming deck:
+both ends on a phrase, to within a two hundredth of a beat.
+
+Case 1 is the two grids that cannot agree: the incoming deck is already playing, cued at
+2.0 s, which is beat 4.13 of its own grid. No length can put the end on a phrase of both
+decks, so the transition gives up one phrase and says so. It ran 192 beats instead of 256,
+`shortened` came back true, and the status line names the shortfall.
+
+The first attempt measured the end after the tail rather than at the handover and read
+3.3 beats late, which is exactly the 1.6 s tail at 124 BPM. The measurement was wrong, not
+the engine: the tail is the outgoing deck's sound ringing on while the incoming deck keeps
+playing.
+
+### Case 12: the elements leave in stages, and the order is the claim
+
+`blendy_selftest --stages` builds a track of four steady tones, one in each band the lane
+works on (80, 250, 800 and 5000 Hz), runs a sixteen-bar transition with the lane on and the
+mode's own colour off, and measures when each tone has fallen twelve decibels below its
+level before the transition.
+
+Measured: kick at 0.28 of the transition, bass at 0.46, mids at 0.54, highs at 0.66. In
+order, and each inside its own stretch. Twelve decibels is a drop a DJ hears; one decibel
+would be the crossfade, which moves every band together and would make any order look
+plausible.

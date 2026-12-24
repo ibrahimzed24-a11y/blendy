@@ -88,6 +88,8 @@ struct Options
     bool eqCoeff = false;
     bool eqAlloc = false;
     bool transitionLength = false;
+    bool phrases = false;
+    bool stages = false;
     int makeLongSeconds = 0;   // write a fixture long enough that analysis takes a while
     bool audioCheck = false;   // measure the audio path: levels, sync drift, crossfader, pitch
     bool deckCheck = false;    // one deck, ten seconds, does it run at the rate it claims
@@ -150,6 +152,10 @@ Options parseOptions (int argc, char** argv)
             options.eqAlloc = true;
         else if (arg == "--transitionlength")
             options.transitionLength = true;
+        else if (arg == "--phrases")
+            options.phrases = true;
+        else if (arg == "--stages")
+            options.stages = true;
         else if (arg == "--analyse" && i + 1 < argc)
             options.analyseFile = juce::String::fromUTF8 (argv[++i]);
         else if (arg == "--deckcheck")
@@ -451,6 +457,34 @@ double rmsDb (const juce::AudioBuffer<float>& buffer, int start, int length)
 
     const double rms = std::sqrt (sum / static_cast<double> (end - start));
     return juce::Decibels::gainToDecibels (rms, -120.0);
+}
+
+/** The level of one frequency in one window, by the Goertzel recurrence: a single bin of
+    the DFT, which is what a measurement of one tone in a mix needs. */
+double toneDb (const juce::AudioBuffer<float>& buffer, int start, int length,
+               double frequency, double sampleRate)
+{
+    const int end = juce::jmin (buffer.getNumSamples(), start + length);
+
+    if (end <= start)
+        return -120.0;
+
+    const double w = 2.0 * juce::MathConstants<double>::pi * frequency / sampleRate;
+    const double coeff = 2.0 * std::cos (w);
+
+    double s1 = 0.0, s2 = 0.0;
+
+    for (int i = start; i < end; ++i)
+    {
+        const double s0 = buffer.getSample (0, i) + coeff * s1 - s2;
+        s2 = s1;
+        s1 = s0;
+    }
+
+    const double power = s1 * s1 + s2 * s2 - coeff * s1 * s2;
+    const double amplitude = 2.0 * std::sqrt (std::max (0.0, power)) / static_cast<double> (end - start);
+
+    return juce::Decibels::gainToDecibels (amplitude, -120.0);
 }
 
 /** Rough spectral centroid over one window, using a Goertzel-free DFT bin sweep. */
@@ -1769,6 +1803,286 @@ int main (int argc, char** argv)
         std::fflush (stdout);
 
         return failed == 0 ? 0 : 1;
+    }
+
+    // Phrase alignment at both ends: the start waits for the outgoing deck's next phrase,
+    // and the length is a whole number of phrases so the handover lands on one too. The
+    // case where the two grids cannot agree is measured as well, because "shorter by a
+    // phrase and say so" is a claim and a claim needs a number.
+    if (options.phrases)
+    {
+        int failed = 0;
+        int cases = 0;
+
+        const double rate = 48000.0;
+        const int block = 256;
+        const double bpm = 124.0;
+        const double seconds = 400.0;
+        const double beatSeconds = 60.0 / bpm;
+        const int phraseBeats = 64;          // sixteen bars
+        const int requestedBeats = 256;      // sixty-four bars
+
+        for (const int scenario : { 0, 1 })
+        {
+            TrackInfo info;
+            info.title = "phrase";
+            info.bpm = bpm;
+            info.bpmConfidence = 1.0;
+            info.firstBeatSeconds = 0.0;
+            info.durationSeconds = seconds;
+            info.sampleRate = rate;
+            info.numChannels = 2;
+
+            auto makeLoaded = [] (juce::AudioBuffer<float>&& audio, const TrackInfo& trackInfo)
+            {
+                auto loaded = std::make_shared<Deck::LoadedTrack>();
+                loaded->audio = std::make_shared<juce::AudioBuffer<float>> (std::move (audio));
+                loaded->info = trackInfo;
+                loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+                loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+                return loaded;
+            };
+
+            MixEngine engine;
+            engine.prepare (rate, block);
+            engine.deck (0).setTrack (makeLoaded (makeSyntheticTrack (bpm, 0, false, seconds, rate), info));
+            engine.deck (1).setTrack (makeLoaded (makeSyntheticTrack (bpm, 5, false, seconds, rate), info));
+            engine.deck (0).setRate (1.0);
+            engine.deck (1).setRate (1.0);
+            engine.setPhraseBeats (phraseBeats);
+            engine.setTransitionBeats (requestedBeats);
+            engine.setCrossfader (0.0f);
+
+            // The press lands mid-phrase on purpose: that is what the alignment is for.
+            engine.deck (0).seekSeconds (3.3);
+            engine.deck (0).setPlaying (true);
+
+            if (scenario == 1)
+            {
+                // The incoming deck is already playing and is not on a phrase, so the two
+                // grids cannot agree: the transition has to give up a phrase and say so.
+                engine.deck (1).seekSeconds (2.0);
+                engine.deck (1).setPlaying (true);
+            }
+
+            engine.startTransition();
+
+            juce::AudioBuffer<float> master (2, block);
+            juce::AudioBuffer<float> cue (2, block);
+
+            juce::int64 rendered = 0;
+            const juce::int64 limit = static_cast<juce::int64> (rate) * 200;
+
+            while (rendered < limit && engine.getTransitionState() != MixEngine::TransitionState::running)
+            {
+                engine.render (master, cue, block);
+                rendered += block;
+            }
+
+            const double startBeat = (engine.deck (0).getPositionSeconds() - info.firstBeatSeconds) / beatSeconds;
+            const double startRemainder = std::fmod (startBeat, static_cast<double> (phraseBeats));
+            const double startOff = std::min (startRemainder, phraseBeats - startRemainder);
+
+            const int used = engine.getTransitionBeatsUsed();
+            const bool shortened = engine.wasShortenedByPhrase();
+
+            // Run the transition out, then ask where the incoming deck is: the handover
+            // has to land on a phrase of that deck as well as of this one. Measured at
+            // the handover and not after the tail, because the tail is the outgoing deck's
+            // sound ringing on while the incoming deck keeps playing.
+            while (rendered < limit && engine.getTransitionProgress() < 1.0f)
+            {
+                engine.render (master, cue, block);
+                rendered += block;
+            }
+
+            const double endBeat = (engine.deck (1).getPositionSeconds() - info.firstBeatSeconds) / beatSeconds;
+            const double endRemainder = std::fmod (endBeat, static_cast<double> (phraseBeats));
+            const double endOff = std::min (endRemainder, phraseBeats - endRemainder);
+
+            const int expectedUsed = scenario == 0 ? requestedBeats : requestedBeats - phraseBeats;
+            const bool startAligned = startOff <= 0.05;
+            const bool endAligned = endOff <= 0.05;
+            const bool lengthRight = used == expectedUsed;
+            const bool flagRight = shortened == (scenario == 1);
+            const bool passed = startAligned && lengthRight && flagRight && (scenario == 1 || endAligned);
+
+            failed += passed ? 0 : 1;
+            ++cases;
+
+            std::printf ("{\"phrases\": {\"scenario\": %d, \"startBeat\": %.3f, \"startOffPhrase\": %.3f, "
+                         "\"beatsUsed\": %d, \"expectedBeats\": %d, \"shortened\": %s, "
+                         "\"endBeat\": %.3f, \"endOffPhrase\": %.3f, \"startAligned\": %s, "
+                         "\"endAligned\": %s, \"passed\": %s}}\n",
+                         scenario, startBeat, startOff, used, expectedUsed,
+                         shortened ? "true" : "false", endBeat, endOff,
+                         startAligned ? "true" : "false", endAligned ? "true" : "false",
+                         passed ? "true" : "false");
+        }
+
+        std::printf ("{\"phrasesSummary\": {\"cases\": %d, \"failed\": %d, \"passed\": %s}}\n",
+                     cases, failed, failed == 0 ? "true" : "false");
+        std::fflush (stdout);
+
+        return failed == 0 ? 0 : 1;
+    }
+
+    // Staged element removal: four steady tones, one in each band the lane works on, and
+    // the order they leave in is the claim. The kick goes first, then the bass, then the
+    // mids, then the highs, each inside its own stretch of the transition.
+    if (options.stages)
+    {
+        const double rate = 48000.0;
+        const int block = 256;
+        const double bpm = 124.0;
+        const double seconds = 40.0;
+        const double beatSeconds = 60.0 / bpm;
+        const int beats = 64;                 // sixteen bars: long enough to see four stages
+        const double lengthSeconds = beats * beatSeconds;
+
+        const double frequencies[4] = { 80.0, 250.0, 800.0, 5000.0 };
+        const char* names[4] = { "kick", "bass", "mids", "highs" };
+
+        // One tone per band, all steady, so a band going quiet is the lane and nothing else.
+        juce::AudioBuffer<float> tones (2, static_cast<int> (seconds * rate));
+        tones.clear();
+
+        for (int i = 0; i < tones.getNumSamples(); ++i)
+        {
+            const double t = static_cast<double> (i) / rate;
+            double value = 0.0;
+
+            for (const double f : frequencies)
+                value += 0.15 * std::sin (2.0 * juce::MathConstants<double>::pi * f * t);
+
+            tones.setSample (0, i, static_cast<float> (value));
+            tones.setSample (1, i, static_cast<float> (value));
+        }
+
+        juce::AudioBuffer<float> silence (2, tones.getNumSamples());
+        silence.clear();
+
+        TrackInfo info;
+        info.title = "tones";
+        info.bpm = bpm;
+        info.bpmConfidence = 1.0;
+        info.firstBeatSeconds = 0.0;
+        info.durationSeconds = seconds;
+        info.sampleRate = rate;
+        info.numChannels = 2;
+
+        auto makeLoaded = [] (juce::AudioBuffer<float>&& audio, const TrackInfo& trackInfo)
+        {
+            auto loaded = std::make_shared<Deck::LoadedTrack>();
+            loaded->audio = std::make_shared<juce::AudioBuffer<float>> (std::move (audio));
+            loaded->info = trackInfo;
+            loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+            loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+            return loaded;
+        };
+
+        MixEngine engine;
+        engine.prepare (rate, block);
+        engine.deck (0).setTrack (makeLoaded (std::move (tones), info));
+        engine.deck (1).setTrack (makeLoaded (std::move (silence), info));
+        engine.deck (0).setRate (1.0);
+        engine.deck (1).setRate (1.0);
+        engine.deck (0).setPlaying (true);
+        engine.setCrossfader (0.0f);
+        engine.setPhraseBeats (4);
+        engine.setTransitionBeats (beats);
+        engine.setStagedRemoval (true);
+        // The mode's own colour is left out, so what is measured is the lane and not the
+        // filter sweep the mode happens to be on.
+        engine.setModeAmount (0.0f);
+        engine.startTransition();
+
+        juce::AudioBuffer<float> master (2, block);
+        juce::AudioBuffer<float> cue (2, block);
+
+        const int totalSamples = static_cast<int> (lengthSeconds * rate) + static_cast<int> (rate * 2.0);
+        juce::AudioBuffer<float> capture (2, totalSamples);
+        capture.clear();
+
+        int written = 0;
+        juce::int64 rendered = 0;
+        const juce::int64 limit = static_cast<juce::int64> (rate) * 60;
+
+        while (rendered < limit && engine.getTransitionState() != MixEngine::TransitionState::running)
+        {
+            engine.render (master, cue, block);
+            rendered += block;
+        }
+
+        while (rendered < limit && written + block <= totalSamples)
+        {
+            engine.render (master, cue, block);
+            rendered += block;
+
+            for (int ch = 0; ch < 2; ++ch)
+                capture.copyFrom (ch, written, master, ch, 0, block);
+
+            written += block;
+
+            if (engine.getTransitionProgress() >= 1.0f)
+                break;
+        }
+
+        // The level of each tone before the transition, and the point in the transition
+        // where it has fallen twelve decibels. Twelve is a drop a DJ hears; a single
+        // decibel would be the crossfade rather than the lane.
+        const int preWindow = static_cast<int> (rate * 0.5);
+        double preLevel[4];
+        double fellAt[4];
+        bool fell[4];
+
+        for (int band = 0; band < 4; ++band)
+        {
+            preLevel[band] = toneDb (capture, 0, preWindow, frequencies[band], rate);
+            fell[band] = false;
+            fellAt[band] = 1.0;
+
+            for (double p = 0.02; p <= 1.0; p += 0.02)
+            {
+                const int start = static_cast<int> (p * lengthSeconds * rate);
+                const int window = static_cast<int> (rate * 0.10);
+                const double level = toneDb (capture, start, window, frequencies[band], rate);
+
+                if (level <= preLevel[band] - 12.0)
+                {
+                    fell[band] = true;
+                    fellAt[band] = p;
+                    break;
+                }
+            }
+        }
+
+        const bool order = fell[0] && fell[1] && fell[2] && fell[3]
+                           && fellAt[0] < fellAt[1] && fellAt[1] < fellAt[2] && fellAt[2] < fellAt[3];
+
+        // And each one leaves inside its own stretch, so the order is the lane's and not
+        // four bands drifting down together.
+        const double stageWindows[4][2] = { { 0.00, 0.30 }, { 0.10, 0.55 }, { 0.28, 0.78 }, { 0.50, 0.95 } };
+        bool inside = true;
+
+        for (int band = 0; band < 4; ++band)
+            inside = inside && fell[band]
+                     && fellAt[band] >= stageWindows[band][0]
+                     && fellAt[band] <= stageWindows[band][1];
+
+        const bool passed = order && inside;
+
+        for (int band = 0; band < 4; ++band)
+            std::printf ("{\"stage\": {\"band\": \"%s\", \"preDb\": %.1f, \"fellAt\": %.2f, \"fell\": %s}}\n",
+                         names[band], preLevel[band], fellAt[band], fell[band] ? "true" : "false");
+
+        std::printf ("{\"stagesSummary\": {\"cases\": 4, \"failed\": %d, \"order\": %s, \"inWindow\": %s, "
+                     "\"passed\": %s}}\n",
+                     passed ? 0 : 1, order ? "true" : "false", inside ? "true" : "false",
+                     passed ? "true" : "false");
+        std::fflush (stdout);
+
+        return passed ? 0 : 1;
     }
 
     // Ten minutes of audio through the real engine with all three EQ knobs moving, with

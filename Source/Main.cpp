@@ -355,6 +355,7 @@ public:
             // one: the faceplate is laid out at the exact design size offscreen and
             // snapshotted, which is the only way to get a true 1440x900 on a
             // 1024x768 runner.
+            MainComponent::proofRun = true;
             captureComponent = std::make_unique<MainComponent>();
             std::printf ("BLENDY COMPONENT BUILT\n");
             std::fflush (stdout);

@@ -347,6 +347,35 @@ double MixEngine::nextBeatFor (int deckIndex) const noexcept
     return next + ahead;
 }
 
+double MixEngine::nextPhraseFor (int deckIndex) const noexcept
+{
+    // A phrase is his unit: sixteen bars from the track's first downbeat, so the
+    // transition starts where a phrase starts and not wherever the press landed. The
+    // grid is the deck's own, moved by hand when the analyser read the downbeat wrong.
+    const auto& deckRef = decks[static_cast<size_t> (juce::jlimit (0, maxDecks - 1, deckIndex))];
+
+    const double bpm = deckRef.getBpm();
+
+    if (bpm <= 0.0 || ! deckRef.hasTrack())
+        return 0.0;
+
+    const double beatSeconds = 60.0 / bpm;
+    const double beat = (deckRef.getPositionSeconds() - deckRef.getFirstBeatSeconds()) / beatSeconds;
+    const double phrase = static_cast<double> (phraseBeatsAtomic.load (std::memory_order_relaxed));
+    const double phase = static_cast<double> (deckRef.getBarPhaseBeats());
+
+    const double next = std::floor (beat) + 1.0;
+
+    double remainder = std::fmod (next - phase, phrase);
+
+    if (remainder < 0.0)
+        remainder += phrase;
+
+    const double ahead = remainder < 1.0e-9 ? 0.0 : phrase - remainder;
+
+    return next + ahead;
+}
+
 double MixEngine::samplesUntilBeat (int deckIndex, double targetBeat) const noexcept
 {
     const auto& deckRef = decks[static_cast<size_t> (deckIndex)];
@@ -389,7 +418,57 @@ void MixEngine::beginTransition (juce::int64 sampleIndex) noexcept
     const double bpm = decks[static_cast<size_t> (master)].getBpm();
     transitionBpm = bpm > 0.0 ? bpm : 120.0;
 
-    const int beats = beatsAtomic.load (std::memory_order_relaxed);
+    const int requestedBeats = beatsAtomic.load (std::memory_order_relaxed);
+    const int phraseBeats = phraseBeatsAtomic.load (std::memory_order_relaxed);
+    int beats = requestedBeats;
+    bool shortened = false;
+
+    // Both ends land on a phrase. The start already does, because the armed wait held it
+    // for one; the end does when the length is a whole number of phrases, so a length
+    // that is not gets snapped down to the nearest one it contains.
+    if (phraseBeats > 4 && beats >= phraseBeats && beats % phraseBeats != 0)
+        beats = (beats / phraseBeats) * phraseBeats;
+
+    // The incoming deck's grid has to agree, and the case that matters is the one where
+    // he has already cued it somewhere. A deck the rack starts itself begins on its own
+    // downbeat, so its phrases fall exactly where the outgoing deck's do. A deck already
+    // playing mid-phrase keeps its own grid, the end cannot land on a phrase of both, and
+    // the transition gives up one phrase and says so rather than landing off the phrase.
+    {
+        const auto& incomingRef = decks[static_cast<size_t> (incoming)];
+        const double nominalSeconds = requestedBeats * (60.0 / transitionBpm);
+        const double remaining = incomingRef.getDurationSeconds() - incomingRef.getPositionSeconds();
+        const bool parkedAtTop = incomingRef.getPositionSeconds() < 0.5;
+        const bool willRestart = ! incomingRef.isPlaying()
+                                 || remaining < nominalSeconds + 0.25
+                                 || parkedAtTop;
+
+        bool offPhrase = false;
+
+        if (phraseBeats > 4 && ! willRestart && incomingRef.getBpm() > 0.0)
+        {
+            const double inBeatSeconds = 60.0 / incomingRef.getBpm();
+            const double inBeat = (incomingRef.getPositionSeconds() - incomingRef.getFirstBeatSeconds())
+                                  / inBeatSeconds;
+            const double phase = static_cast<double> (incomingRef.getBarPhaseBeats());
+
+            double remainder = std::fmod (inBeat + beats - phase, static_cast<double> (phraseBeats));
+
+            if (remainder < 0.0)
+                remainder += phraseBeats;
+
+            offPhrase = std::min (remainder, phraseBeats - remainder) > 0.02;
+        }
+
+        if (offPhrase && beats > phraseBeats)
+        {
+            beats -= phraseBeats;
+            shortened = true;
+        }
+    }
+
+    transitionBeatsUsedAtomic.store (beats, std::memory_order_relaxed);
+    shortenedAtomic.store (shortened, std::memory_order_relaxed);
     transitionSamples = std::max (1, static_cast<int> (beats * (60.0 / transitionBpm) * sampleRate));
 
     // The rack starts the incoming deck itself. Fading the outgoing deck out and
@@ -451,6 +530,8 @@ void MixEngine::beginTransition (juce::int64 sampleIndex) noexcept
     rack.reset();
     rack.setMode (rackModeAtomic.load (std::memory_order_relaxed));
     rack.setDepths (1.0f, 1.0f, 1.0f, 1.0f);
+    rack.setModeAmount (modeAmountAtomic.load (std::memory_order_relaxed));
+    staged = stagedAtomic.load (std::memory_order_relaxed);
 
     outgoingAtomic.store (outgoing, std::memory_order_relaxed);
     startSampleAtomic.store (sampleIndex, std::memory_order_relaxed);
@@ -554,7 +635,17 @@ void MixEngine::renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer
         deckBus.applyGain (channelGain);
 
         if (index == outgoing && (state == TransitionState::running || state == TransitionState::tailing))
+        {
+            // The staged lane first, then the mode's colour on what is left of the deck:
+            // the lane is the shape of the removal, the mode is what it sounds like.
+            if (staged && state == TransitionState::running)
+                rack.processStagesOut (deckBus, macro);
+
             rack.process (deckBus, macro, transitionBpm);
+        }
+
+        if (index == incoming && staged && state == TransitionState::running)
+            rack.processStagesIn (deckBus, macro);
 
         // The deck's own echo sits inside that deck's path, after its fader and the
         // rack, so what the room hears is the deck with its effect on it. It runs on
@@ -636,6 +727,7 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
     if (armRequest.exchange (false, std::memory_order_relaxed) && state == TransitionState::idle)
     {
         state = TransitionState::armed;
+        armedBarAtomic.store (-1, std::memory_order_relaxed);
         armedWaitSamples = 0;
         armedStallReported = false;
         armedMaster = -1;
@@ -661,7 +753,14 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
             if (master != armedMaster)
             {
                 armedMaster = master;
-                armedTargetBeat = nextBeatFor (master);
+                armedTargetBeat = phraseBeatsAtomic.load (std::memory_order_relaxed) > 4
+                                      ? nextPhraseFor (master)
+                                      : nextBeatFor (master);
+
+                const auto& armedDeck = decks[static_cast<size_t> (armedMaster)];
+                const double phase = static_cast<double> (armedDeck.getBarPhaseBeats());
+                armedBarAtomic.store (static_cast<int> (std::floor ((armedTargetBeat - phase) / 4.0)) + 1,
+                                      std::memory_order_relaxed);
             }
 
             const double samplesToBeat = samplesUntilBeat (armedMaster, armedTargetBeat);
@@ -672,11 +771,13 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
                                            ? 60.0 / masterDeck.getBpm() * sampleRate / masterRate
                                            : static_cast<double> (sampleRate);
 
-            // The wait has to allow a whole bar and a little, or the wait for the
-            // downbeat times out on every press and the fallback becomes the normal
-            // path, which would put the transition back on a beat.
+            // The wait has to allow a whole phrase and a little, or the wait for the
+            // phrase times out on every press and the fallback becomes the normal path,
+            // which would put the transition back on a beat.
+            const double waitBeats = std::max (4.2,
+                                               static_cast<double> (phraseBeatsAtomic.load (std::memory_order_relaxed)) + 0.2);
             const int waitLimit = static_cast<int> (std::max (static_cast<double> (sampleRate),
-                                                              4.2 * beatSamples));
+                                                              waitBeats * beatSamples));
 
             chunk = juce::jlimit (1, remaining, static_cast<int> (std::floor (samplesToBeat)));
             armedWaitSamples += chunk;
@@ -715,6 +816,7 @@ void MixEngine::render (juce::AudioBuffer<float>& output, juce::AudioBuffer<floa
 
                 armedWaitSamples = 0;
                 armedMaster = -1;
+                armedBarAtomic.store (-1, std::memory_order_relaxed);
                 beginTransition (renderedSamples);
             }
         }

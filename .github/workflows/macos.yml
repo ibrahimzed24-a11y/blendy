@@ -330,6 +330,27 @@ jobs:
           "$SELFTEST" --transitionlength | tee transitionlength.json
           grep -q '"transitionLengthSummary": {"cases": 4, "failed": 0, "passed": true}' transitionlength.json
 
+      - name: Both ends of a transition land on a phrase
+        run: |
+          # His rule: phrase aligned at both ends. The press lands mid-phrase on purpose,
+          # and the measurement is where the transition starts, how long it ran, and where
+          # the incoming deck is at the handover. The second case is the two grids that
+          # cannot agree: the incoming deck is already playing off its phrase, and the
+          # transition has to give up a phrase and say so.
+          set -o pipefail
+          "$SELFTEST" --phrases | tee phrases.json
+          grep -q '"phrasesSummary": {"cases": 2, "failed": 0, "passed": true}' phrases.json
+
+      - name: The elements leave in stages, not all at once
+        run: |
+          # Four steady tones, one in each band the lane works on, and the order they fall
+          # in is the claim: kick, then bass, then mids, then highs, each inside its own
+          # stretch of the transition. The mode's own colour is off for this one, so what
+          # is measured is the lane and not the filter sweep.
+          set -o pipefail
+          "$SELFTEST" --stages | tee stages.json
+          grep -q '"stagesSummary": {"cases": 4, "failed": 0, "order": true, "inWindow": true, "passed": true}' stages.json
+
       - name: Every transition mode measured in the recording
         continue-on-error: true
         run: |

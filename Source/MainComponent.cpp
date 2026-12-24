@@ -28,6 +28,8 @@
 namespace blendy
 {
 
+bool MainComponent::proofRun = false;
+
 namespace
 {
 /** The display settings popup: waveform style, colour scheme, zoom and grid.
@@ -631,7 +633,7 @@ MainComponent::MainComponent()
     transitionButton.onClick = [this]
     {
         engine.startTransition();
-        setStatus ("TRANSITION ARMED AT THE NEXT BEAT");
+        setStatus ("TRANSITION ARMED, WAITING FOR THE PHRASE");
     };
     addAndMakeVisible (transitionButton);
 
@@ -656,6 +658,13 @@ MainComponent::MainComponent()
     beats8.onClick = [this] { if (beats8.getToggleState()) applyTransitionBeats (64); };
     beats16.onClick = [this] { if (beats16.getToggleState()) applyTransitionBeats (256); };
     applyTransitionBeats (16);
+
+    // His rule: a transition is phrase aligned at both ends, sixteen bars a phrase, and the
+    // elements come out in stages rather than one macro moving everything at once. A proof
+    // run keeps the bar's grid and the lane off, so a mode measurement stays a mode
+    // measurement; the phrases and stages proofs measure the two behaviours themselves.
+    engine.setPhraseBeats (proofRun ? 4 : 64);
+    engine.setStagedRemoval (! proofRun);
 
     modeBox.addItem ("FILTER WASH", 1);
     modeBox.addItem ("ECHO OUT", 2);
@@ -3510,6 +3519,11 @@ void MainComponent::proofClickTransition()
 
 void MainComponent::proofPrepareCombo()
 {
+    // The proofs fire transitions one after another and measure each inside a fixed
+    // window, so they run on the bar's grid: waiting up to sixteen bars for a phrase is
+    // the app's behaviour and is measured by the phrases case in the harness, not here.
+    engine.setPhraseBeats (4);
+
     // Every combination starts from the same place: both decks at their beginning
     // and stopped, so one combo's leftovers cannot explain the next one's result.
     for (int index = 0; index < 2; ++index)
@@ -5326,6 +5340,8 @@ void MainComponent::updateTransitionUi()
     {
         case MixEngine::TransitionState::idle:
             transitionButton.setButtonText ("TRANSITION");
+            lastArmedStatus = juce::String();
+            phraseShortfallShown = false;
             {
                 const int beats = engine.getTransitionBeats();
                 const juce::String modeName = modeBox.getText().isNotEmpty() ? modeBox.getText()
@@ -5340,11 +5356,29 @@ void MainComponent::updateTransitionUi()
             break;
 
         case MixEngine::TransitionState::armed:
+        {
             transitionButton.setButtonText ("ARMED");
-            transitionStateLabel.setText ("WAITING FOR THE BEAT", juce::dontSendNotification);
+
+            // The wait is a phrase now, not a beat, so the line says which bar it is
+            // waiting for. A press that seems to do nothing for sixteen bars needs a
+            // reason on the screen, not a guess.
+            const int bar = engine.getArmedStartBar();
+            const juce::String armedText = bar > 0
+                                               ? ("ARMED, STARTS ON BAR " + juce::String (bar))
+                                               : juce::String ("ARMED, WAITING FOR THE PHRASE");
+
+            transitionStateLabel.setText (armedText, juce::dontSendNotification);
+
+            if (armedText != lastArmedStatus)
+            {
+                lastArmedStatus = armedText;
+                setStatus (armedText);
+            }
+
             transitionValueLabel.setText ("ARMED", juce::dontSendNotification);
             crossfader.setEnabled (false);
             break;
+        }
 
         case MixEngine::TransitionState::running:
         {
@@ -5353,6 +5387,15 @@ void MainComponent::updateTransitionUi()
             transitionButton.setButtonText ("RUNNING");
             transitionStateLabel.setText ("BEATS  " + juce::String (engine.getTransitionBeats()),
                                           juce::dontSendNotification);
+
+            // When the incoming deck's grid could not agree with the outgoing one, the
+            // transition is one phrase shorter and the screen says so.
+            if (engine.wasShortenedByPhrase() && ! phraseShortfallShown)
+            {
+                phraseShortfallShown = true;
+                setStatus ("PHRASES DISAGREE, ONE PHRASE SHORT: "
+                           + juce::String (engine.getTransitionBeatsUsed()) + " BEATS");
+            }
             transitionValueLabel.setText (juce::String (juce::roundToInt (progress * 100.0f)) + "%",
                                           juce::dontSendNotification);
             crossfader.setValue (engine.getCrossfader(), juce::dontSendNotification);

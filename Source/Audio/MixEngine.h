@@ -142,6 +142,34 @@ public:
     float getLimiterPeakReductionDb() const noexcept { return limiter.getPeakReductionDb(); }
     float getCuePeak() const noexcept { return cuePeakAtomic.load (std::memory_order_relaxed); }
     void setTransitionBeats (int beats) noexcept;
+
+    /** The phrase the transition aligns to, in beats. Sixteen bars is his unit: the start
+        waits for the outgoing deck's next phrase and the length is a whole number of
+        phrases, so both ends land on one. The engine's default is the bar, so a proof
+        that measures the rack is not made to wait sixteen bars for its start. */
+    void setPhraseBeats (int beats) noexcept
+    {
+        phraseBeatsAtomic.store (juce::jlimit (4, 256, beats), std::memory_order_relaxed);
+    }
+    int getPhraseBeats() const noexcept { return phraseBeatsAtomic.load (std::memory_order_relaxed); }
+
+    /** The bar the armed transition is waiting for, numbered from the track's first
+        downbeat, so the faceplate can say what it is waiting for. -1 when not armed. */
+    int getArmedStartBar() const noexcept { return armedBarAtomic.load (std::memory_order_relaxed); }
+
+    /** The length the last transition actually ran, in beats: shorter than the request
+        when the incoming deck's grid could not agree with the outgoing one. */
+    int getTransitionBeatsUsed() const noexcept { return transitionBeatsUsedAtomic.load (std::memory_order_relaxed); }
+    bool wasShortenedByPhrase() const noexcept { return shortenedAtomic.load (std::memory_order_relaxed); }
+
+    /** Staged element removal: the outgoing deck loses kick, bass, mids and highs one
+        after another, and the incoming deck gains them back in the reverse order. */
+    void setStagedRemoval (bool on) noexcept { stagedAtomic.store (on, std::memory_order_relaxed); }
+    bool isStagedRemoval() const noexcept { return stagedAtomic.load (std::memory_order_relaxed); }
+
+    /** How much of the rack mode's own macro is applied, 0 to 1. */
+    void setModeAmount (float amount) noexcept { modeAmountAtomic.store (juce::jlimit (0.0f, 1.0f, amount), std::memory_order_relaxed); }
+
     void setRackMode (int mode) noexcept;
     void startTransition() noexcept;
     /** Start a transition that fades away from this deck, whatever the crossfader says. */
@@ -193,6 +221,7 @@ private:
 
     std::atomic<float> masterGainAtomic { 1.0f };
     double nextBeatFor (int deckIndex) const noexcept;
+    double nextPhraseFor (int deckIndex) const noexcept;
     double samplesUntilBeat (int deckIndex, double targetBeat) const noexcept;
     void renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer<float>* cue,
                       int offset, int numSamples) noexcept;
@@ -224,6 +253,12 @@ private:
     std::atomic<float> cuePeakAtomic { 0.0f };
     juce::AudioBuffer<float> cueScratch;
     std::atomic<int> beatsAtomic { 8 };
+    std::atomic<int> phraseBeatsAtomic { 4 };
+    std::atomic<int> armedBarAtomic { -1 };
+    std::atomic<int> transitionBeatsUsedAtomic { 0 };
+    std::atomic<bool> shortenedAtomic { false };
+    std::atomic<bool> stagedAtomic { true };
+    std::atomic<float> modeAmountAtomic { 1.0f };
     std::atomic<int> rackModeAtomic { 0 };
     std::atomic<TransitionState> stateAtomic { TransitionState::idle };
     std::atomic<float> progressAtomic { 0.0f };
@@ -250,6 +285,7 @@ private:
 
     // audio-thread state
     TransitionState state = TransitionState::idle;
+    bool staged = true;
     int outgoing = -1;
     int armedWaitSamples = 0;
     bool armedStallReported = false;

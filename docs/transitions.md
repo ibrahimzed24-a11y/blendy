@@ -51,3 +51,22 @@ The audit's item 4. His written rule, which the app does not follow:
 3. The staged lane, kick and bass first, because that is the part a DJ hears.
 4. The 16 bar tail on the low band.
 5. The faceplate readout and the phrase the transition will start on.
+
+## What landed
+
+* **Length in bars** (6e18689, 31d9974): the engine clamps 4..256 beats, the faceplate
+  offers 4, 16 and 64 bars, and the length case measures 1.936 / 7.744 / 30.971 / 123.872 s
+  against 1.935 / 7.742 / 30.968 / 123.871 expected.
+* **Phrase alignment at both ends** (this build): `setPhraseBeats` sets the grid, the armed
+  wait holds for the outgoing deck's next phrase, and the length is snapped to a whole
+  number of phrases. When the incoming deck is already playing off its phrase, the
+  transition gives up one phrase and the status line says so. The app uses sixteen bars;
+  the engine's default is the bar, so the proofs that measure the rack do not wait sixteen
+  bars for every case. Measured in `docs/proofs.md` case 11.
+* **Staged removal** (this build): a four band lane on the outgoing deck (below 150 Hz,
+  150-400, 400-3000, above 3000), each band leaving over its own stretch of the transition,
+  and the same lane read backwards on the incoming deck. The mode's macro still colours
+  what is left. Measured in `docs/proofs.md` case 12.
+
+Still to come from the plan: the sixteen bar tail on the low band, and the faceplate
+readout of the bar the transition will start on.

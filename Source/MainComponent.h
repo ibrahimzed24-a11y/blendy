@@ -64,6 +64,12 @@ class MainComponent final : public juce::Component,
                             private juce::Timer
 {
 public:
+    /** A proof run measures the engine rather than the app's own defaults: the bar's grid
+        instead of a sixteen bar phrase, and no staged lane, so a mode measurement is the
+        mode and nothing else. The phrases and stages proofs measure those two behaviours
+        directly, in the harness. Set before any component is built. */
+    static bool proofRun;
+
     MainComponent();
     ~MainComponent() override;
 
@@ -584,6 +590,12 @@ private:
     juce::Label modeLabel { {}, "MODE" };
 
     double transitionProgress = 0.0;
+
+    // What the status line last said about the phrase the transition is waiting for, so
+    // it is written once rather than sixty times a second, and whether the phrase
+    // shortfall has been reported for this transition.
+    juce::String lastArmedStatus;
+    bool phraseShortfallShown = false;
 
     std::unique_ptr<LoadJob> loadJobA;
     std::unique_ptr<LoadJob> loadJobB;

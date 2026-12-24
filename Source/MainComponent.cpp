@@ -5383,6 +5383,8 @@ void MainComponent::updateTransitionUi()
 
                 if (statusLabel.getText().startsWith ("TRANSITION ARMED"))
                     setStatus (armedText);
+
+                repaint (pluginChipBounds);
             }
 
             transitionValueLabel.setText ("ARMED", juce::dontSendNotification);
@@ -5405,6 +5407,7 @@ void MainComponent::updateTransitionUi()
                 phraseShortfallShown = true;
                 setStatus ("PHRASES DISAGREE, ONE PHRASE SHORT: "
                            + juce::String (engine.getTransitionBeatsUsed()) + " BEATS");
+                repaint (pluginChipBounds);
             }
             transitionValueLabel.setText (juce::String (juce::roundToInt (progress * 100.0f)) + "%",
                                           juce::dontSendNotification);
@@ -5681,8 +5684,30 @@ void MainComponent::paint (juce::Graphics& g)
     }
 
     if (! pluginChipBounds.isEmpty())
+    {
+        // The chip is where a DJ looks to see what the transition is doing, so the bar it is
+        // waiting for belongs here and not only in the status line: a press that seems to do
+        // nothing for sixteen bars has to say why where he is already looking.
+        juce::String chipDetail ("MANUAL \xc2\xb7 FROM SETTINGS");
+        const auto transitionState = engine.getTransitionState();
+
+        if (transitionState == MixEngine::TransitionState::armed)
+        {
+            const int bar = engine.getArmedStartBar();
+            chipDetail = bar > 0 ? ("STARTS ON BAR " + juce::String (bar))
+                                 : juce::String ("WAITING FOR THE PHRASE");
+        }
+        else if (transitionState == MixEngine::TransitionState::running)
+        {
+            chipDetail = juce::String (engine.getTransitionBeatsUsed() / 4) + " BARS";
+
+            if (engine.wasShortenedByPhrase())
+                chipDetail += "  ONE PHRASE SHORT";
+        }
+
         tokens::surfaces::pluginChip (g, pluginChipBounds, transitionPluginColour(),
-                                      transitionPluginName(), "MANUAL \xc2\xb7 FROM SETTINGS");
+                                      transitionPluginName(), chipDetail);
+    }
 
     // Status bar hairline.
     g.setColour (colour::lineHairline);

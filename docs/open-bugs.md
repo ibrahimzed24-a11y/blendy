@@ -26,6 +26,21 @@ Still open: the crash itself. The launch log now names the step it died after
 Windows artifact carries a dump. Not claimed as fixed until a run that used to
 die passes and a run after that passes too.
 
+## 0a. Controls that were measured but could not be pressed - FIXED AND MEASURED
+
+Found by looking at a capture, not by a proof. On the deck's grid row the bar-phase button
+sat past the end of the row at every window size, and the forward nudge went past it at
+1180; the proofs press both directly, so both measured green. Pinning them to the end of the
+row then squeezed the bar and beat readout to nothing, which is a blank space where the bar
+and the beat should be.
+
+Fixed: the grid cluster takes its floor before the length pads take theirs, the pads and the
+loop button shrink to their own floor, and the word GRID is the only thing that gives way.
+Covered now by `--layoutproof`, which walks every button, slider, combo box and text field at
+1180x800, 1280x800, 1440x900 and 1600x1000 and fails on any control with no box or a box off
+the window, and which reads each deck's bar and beat readout against the width its own words
+need.
+
 ## 1. The app closed while he was playing (the crash) - FIXED AND MEASURED
 
 Found by reading the code, not reproduced: two background threads were asked to

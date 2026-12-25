@@ -451,10 +451,16 @@ jobs:
             else
               first="soak-music/synthetic-a.wav"
             fi
+            # The auto-mix case measures a whole transition, and a transition is thirty-two
+            # bars: about 62 seconds at 124 BPM. It was killed at 40 seconds with the
+            # handover still running, which left a recording with no frames in it and read
+            # as deck B never arriving. Every other case still gets forty.
+            limit=40
+            if [ "$n" -eq 14 ]; then limit=120; fi
             "$APP/Contents/MacOS/Blendy" --deckcase "$n" --library soak-music "$first" soak-music/synthetic-b.wav > "deckproof/case-$n.json" 2>&1 &
             pid=$!
             waited=0
-            while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt 40 ]; do sleep 1; waited=$((waited + 1)); done
+            while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt "$limit" ]; do sleep 1; waited=$((waited + 1)); done
             kill "$pid" 2>/dev/null || true
             wait "$pid" 2>/dev/null || true
             cp "$HOME/Music/Blendy/Recordings/"*.wav "deckproof/case-$n.wav" 2>/dev/null \

@@ -733,10 +733,16 @@ public:
             std::printf ("%s\n", component.proofState (700 + tick).toRawUTF8());
 
             // The auto-mix case needs longer than the rest: the queue waits for the
-            // outgoing track's own mix point, and with LENGTH at eight beats that point
-            // sits 20.3 s into a 24.2 s track. A 24 s case ended before the deck ever
-            // reached it, so the case could not measure the handover it asked for.
-            if (tick >= (caseIndex == 14 ? 38 : 18))
+            // outgoing track's own mix point, and that point sits 20.3 s into a 24.2 s
+            // track. A 24 s case ended before the deck ever reached it, so the case could
+            // not measure the handover it asked for.
+            //
+            // It needs longer again now that a transition is thirty-two bars: at 124 BPM
+            // that is about 62 seconds, so a case that stopped at 38 s measured the middle
+            // of the handover and read deck B at -62 dB, which is deck B coming up, not
+            // deck B left behind. The case now runs past the longest transition the app can
+            // ask for, so "deck B is up at the end" means the handover finished.
+            if (tick >= (caseIndex == 14 ? 95 : 18))
             {
                 component.stopRecording();
                 std::printf ("{\"deckProofDone\": true, \"ticks\": %d}\n", tick);

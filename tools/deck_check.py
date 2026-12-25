@@ -442,8 +442,18 @@ def main():
             b_played = any(row.get("deckB", {}).get("playing") for row in rows)
             duration = audio.frames / audio.rate
             b_after = audio.tone(duration - 6.0, duration - 1.0, 196.0)
+
+            # Where the handover actually lands, so a case that ends mid-transition shows
+            # deck B climbing instead of only reporting that it never arrived.
+            track = []
+            for at in (20.0, 35.0, 50.0, 65.0, 80.0):
+                if at + 4.0 < duration:
+                    track.append(f"{at:.0f}s {audio.tone(at, at + 4.0, 196.0):6.1f} dB")
+
             print(f"  measured: the queue ran {running}, the rack fired {fired}, "
                   f"deck B played {b_played}, B sits at {b_after:6.1f} dB at the end")
+            if track:
+                print(f"  measured: deck B's low tone through the mix: {', '.join(track)}")
             if not running:
                 failures.append("case 14: QUEUE START never ran the queue")
             if not fired:

@@ -639,7 +639,7 @@ MainComponent::MainComponent()
 
     // Length is three visible choices rather than a dropdown: a DJ should be able
     // to read the transition length at a glance instead of opening a menu.
-    for (auto* button : { &beats4, &beats8, &beats16 })
+    for (auto* button : { &beats4, &beats8, &beats32, &beats16 })
     {
         button->setClickingTogglesState (true);
         button->setRadioGroupId (7001);
@@ -648,16 +648,16 @@ MainComponent::MainComponent()
         addAndMakeVisible (*button);
     }
 
-    // Four bars is the default: one of the three visible choices, and short enough that a
-    // hand-fired transition is a mix rather than a wait.
-    beats4.setToggleState (true, juce::dontSendNotification);
-    // The control and the queue are set together: one knob, one length, whether the
-    // transition is fired by hand or by the queue.
-    // Four beats to a bar: 4 bars, 16 bars and the 64 bars his rule asks for.
+    // Thirty-two bars is his length: it opens there, and the shorter blends stay available
+    // without being the default. The control and the queue are set together: one knob, one
+    // length, whether the transition is fired by hand or by the queue.
+    // Four beats to a bar: 4, 16, 32 and 64 bars.
+    beats32.setToggleState (true, juce::dontSendNotification);
     beats4.onClick = [this] { if (beats4.getToggleState()) applyTransitionBeats (16); };
     beats8.onClick = [this] { if (beats8.getToggleState()) applyTransitionBeats (64); };
+    beats32.onClick = [this] { if (beats32.getToggleState()) applyTransitionBeats (128); };
     beats16.onClick = [this] { if (beats16.getToggleState()) applyTransitionBeats (256); };
-    applyTransitionBeats (16);
+    applyTransitionBeats (128);
 
     // His rule: a transition is phrase aligned at both ends, sixteen bars a phrase, and the
     // elements come out in stages rather than one macro moving everything at once. A proof
@@ -3515,6 +3515,7 @@ void MainComponent::proofSetBeats (int beats)
 
     beats4.setToggleState (beats == 16, juce::dontSendNotification);
     beats8.setToggleState (beats == 64, juce::dontSendNotification);
+    beats32.setToggleState (beats == 128, juce::dontSendNotification);
     beats16.setToggleState (beats == 256, juce::dontSendNotification);
 
     std::printf ("{\"modeBeats\": {\"asked\": %d, \"engine\": %d}}\n",
@@ -5927,7 +5928,7 @@ void MainComponent::resized()
         const int knobWidth   = juce::jmax (44, juce::jmin (52, mixer.getWidth() / 12));
         const int splitWidth  = 64;
         const int pairWidth   = 170;
-        const int lengthWidth = 104;
+        const int lengthWidth = 124;
         const int chipWidth   = juce::jmin (208, mixer.getWidth() / 4);
 
         const int reserved = knobWidth * 3 + splitWidth + pairWidth + lengthWidth + chipWidth
@@ -5962,9 +5963,9 @@ void MainComponent::resized()
             beatsLabel.setBounds (lengthArea.removeFromTop (12));
             beatsLabel.setJustificationType (juce::Justification::centredLeft);
 
-            const int buttonWidth = juce::jmin (30, lengthArea.getWidth() / 3);
+            const int buttonWidth = juce::jmin (28, lengthArea.getWidth() / 4);
 
-            for (auto* button : { &beats4, &beats8, &beats16 })
+            for (auto* button : { &beats4, &beats8, &beats32, &beats16 })
             {
                 button->setBounds (lengthArea.removeFromLeft (buttonWidth)
                                               .withSizeKeepingCentre (buttonWidth, 22));

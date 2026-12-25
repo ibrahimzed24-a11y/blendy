@@ -485,6 +485,7 @@ private:
     // engine takes beats, so the numbers on the buttons are bars and the handlers convert.
     juce::TextButton beats4 { "4" };      // 4 bars
     juce::TextButton beats8 { "16" };     // 16 bars
+    juce::TextButton beats32 { "32" };    // 32 bars, his length
     juce::TextButton beats16 { "64" };    // 64 bars
     juce::ComboBox modeBox;
     juce::Slider crossfader { juce::Slider::LinearHorizontal, juce::Slider::NoTextBox };

@@ -241,6 +241,8 @@ public:
 
     /** The cue marks as pixels: where the deck actually drew them, against where the
         window and the cue times say they belong. */
+    /** The bar and beat readout on both decks, as the layout left it. */
+    juce::String proofGridReadoutState() const;
     juce::String proofCueMarkPixels();
 
     /** The same pad, pressed on the controller: the note the DDJ-REV1 profile binds

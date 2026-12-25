@@ -1111,6 +1111,21 @@ void DeckView::refreshSectionMeter()
     sectionTextCache = text;
 }
 
+juce::String DeckView::gridReadoutState() const
+{
+    const auto text = gridValue.getText();
+    const auto needed = gridValue.getFont().getStringWidthFloat (text);
+    const auto width = gridValue.getWidth();
+    const auto deck = juce::String (index == 0 ? "A" : "B");
+
+    if (needed > static_cast<float> (width))
+        return "FAIL layout readout deck " + deck + ": " + juce::String (width)
+               + " px wide, its words need " + juce::String (needed, 1) + " (" + text + ")";
+
+    return "readout deck " + deck + ": " + juce::String (width) + " px wide, its words need "
+           + juce::String (needed, 1) + " (" + text + ")";
+}
+
 juce::String DeckView::sectionMeterState() const
 {
     const auto sections = trackSections != nullptr ? static_cast<int> (trackSections->size()) : 0;
@@ -1213,43 +1228,63 @@ void DeckView::resized()
     bounds.removeFromTop (rowGap);
 
     auto loopRow = bounds.removeFromTop (loopHeight);
-    loopLabel.setBounds (loopRow.removeFromLeft (64));
-    const int loopButtonWidth = juce::jlimit (22, 34, loopRow.getWidth() / 12);
+    loopLabel.setBounds (loopRow.removeFromLeft (juce::jlimit (44, 64, loopRow.getWidth() / 7)));
+
+    // The bar and beat readout is what a DJ reads while he mixes, so the grid cluster is
+    // measured before the length pads are given their room, and the pads take what is left.
+    // It was the other way round: at the smallest window the two nudges fell off the end of
+    // the row, and once they were pinned in place the readout itself was squeezed to
+    // nothing. The pads, the loop button and the readout each keep a floor; the word GRID
+    // is the only thing that gives way.
+    const int nudgeWidth = 22;
+    const int toggleWidth = 44;
+    const int padFloor = 18;
+    const int padsFloor = padFloor * 4 + metrics::space1 * 3;
+    // Three nudges, three gaps and a readout wide enough for "BAR 6 · BEAT 3" at nine
+    // with a little to spare, because a value that is cut is worse than a value set small.
+    const int clusterFloor = nudgeWidth * 3 + metrics::space1 * 3 + 84;
+
+    auto gridArea = loopRow.removeFromRight (juce::jlimit (clusterFloor, 240,
+                                                           loopRow.getWidth() - padsFloor
+                                                               - metrics::space1 - toggleWidth));
+
+    const bool gridWordFits = gridArea.getWidth() >= clusterFloor + 34;
+    gridLabel.setVisible (gridWordFits);
+
+    if (gridWordFits)
+        gridLabel.setBounds (gridArea.removeFromLeft (34));
+
+    gridBack.setBounds (gridArea.removeFromLeft (nudgeWidth).reduced (0, 2));
+    gridArea.removeFromLeft (metrics::space1);
+    barPhaseButton.setBounds (gridArea.removeFromRight (nudgeWidth).reduced (0, 2));
+    gridArea.removeFromRight (metrics::space1);
+    gridForward.setBounds (gridArea.removeFromRight (nudgeWidth).reduced (0, 2));
+    gridArea.removeFromRight (metrics::space1);
+
+    const int gridValueWidth = gridArea.getWidth();
+    gridValue.setBounds (gridArea);
+
+    // A value that is cut mid-word is worse than a value set smaller: at the smallest
+    // window the row is 84 px short of what the words need at eleven.
+    gridValue.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                                      gridValueWidth < 100 ? 9.0f : 11.0f,
+                                                      juce::Font::plain)));
+
+    {
+        const int toggleHere = juce::jmin (toggleWidth, loopRow.getWidth());
+        loopToggle.setBounds (loopRow.removeFromRight (toggleHere)
+                                  .withSizeKeepingCentre (toggleHere, juce::jmax (18, loopHeight - 2)));
+        loopRow.removeFromRight (metrics::space1);
+    }
+
+    const int loopButtonWidth = juce::jlimit (padFloor, 34,
+                                              (loopRow.getWidth() - metrics::space1 * 3) / 4);
 
     // Segmented: the four length pills sit against each other with no gap, the way a
     // segmented control does, and the active one is the only one a step lighter.
     for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
         button->setBounds (loopRow.removeFromLeft (loopButtonWidth)
                                .withTrimmedTop (2).withTrimmedBottom (2));
-
-    loopToggle.setBounds (loopRow.removeFromLeft (juce::jmin (56, loopRow.getWidth() / 3))
-                              .withSizeKeepingCentre (juce::jmin (56, loopRow.getWidth() / 3),
-                                                      juce::jmax (18, loopHeight - 2)));
-
-    {
-        // The two buttons on the right are taken out of the area first, and the value keeps
-        // whatever is left. Taking the value first pushed the forward nudge off the row at the
-        // smallest window, and the bar-phase button off the row at every window: the proofs
-        // click it directly, so it measured green while a DJ could not see it at all.
-        auto gridArea = loopRow.removeFromRight (juce::jmin (240, loopRow.getWidth()));
-        gridLabel.setBounds (gridArea.removeFromLeft (juce::jmin (38, gridArea.getWidth())));
-        gridBack.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
-        gridArea.removeFromLeft (metrics::space1);
-
-        barPhaseButton.setBounds (gridArea.removeFromRight (24).reduced (0, 2));
-        gridArea.removeFromRight (metrics::space1);
-        gridForward.setBounds (gridArea.removeFromRight (24).reduced (0, 2));
-        gridArea.removeFromRight (metrics::space1);
-
-        const int gridValueWidth = juce::jmax (48, juce::jmin (112, gridArea.getWidth()));
-        gridValue.setBounds (gridArea.removeFromLeft (gridValueWidth));
-
-        // A value that is cut mid-word is worse than a value set smaller: at the smallest
-        // window the row is 84 px short of what the words need at eleven.
-        gridValue.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
-                                                          gridValueWidth < 100 ? 9.0f : 11.0f,
-                                                          juce::Font::plain)));
-    }
 
     bounds.removeFromTop (rowGap);
 

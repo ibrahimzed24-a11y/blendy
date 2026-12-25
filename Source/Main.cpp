@@ -433,6 +433,26 @@ public:
                 walk (*captureComponent, "");
                 controls += here;
                 std::printf ("layout %s %d controls on screen\n", where.toRawUTF8(), here);
+
+                // The readout is text rather than a button, so the walk above cannot see it:
+                // a box too narrow for its own words reads as a blank space where the bar
+                // and the beat should be, which is how it read at the smallest window.
+                {
+                    const auto readouts = captureComponent->proofGridReadoutState();
+                    auto lines = juce::StringArray::fromLines (readouts);
+
+                    for (const auto& line : lines)
+                    {
+                        if (line.isEmpty())
+                            continue;
+
+                        if (line.startsWith ("FAIL"))
+                            ++faults;
+
+                        std::printf ("%s %s %s\n", line.startsWith ("FAIL") ? "FAIL" : "note",
+                                     where.toRawUTF8(), line.toRawUTF8());
+                    }
+                }
             }
 
             std::printf ("%s layout %d controls across %s, %d with no box on screen\n",

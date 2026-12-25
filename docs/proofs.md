@@ -189,3 +189,9 @@ clicked by a person.
 
 The run prints how many controls it found at each size and names every one without a box;
 the gate fails if it names any.
+
+It also reads the bar and beat readout on both decks at each size, because that is a label
+rather than a button: it prints the width the layout gave it and the width its own words
+need, and fails if the words need more room than they were given. A readout narrower than
+its words is a blank space where the bar and the beat should be, which is how it read at
+1180 while the two nudges beside it were pinned to the end of the row.

@@ -107,6 +107,11 @@ public:
     /** Which beat of the bar carries the downbeat, 0-3, and the button that moves it. */
     void setBarPhaseNumber (int beats);
 
+    /** The bar and beat readout as the layout left it: the width it was given and the
+        width its own words need. A readout narrower than its words is a readout that is
+        cut, which is the fault this deck has been handed twice. */
+    juce::String gridReadoutState() const;
+
     /** The loop length buttons, pressed the way a mouse presses them. */
     void clickLoopLength (int beats)
     {

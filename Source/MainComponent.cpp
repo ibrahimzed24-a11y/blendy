@@ -4741,6 +4741,19 @@ juce::String MainComponent::proofCuePadsShown() const
          + ", \"trackB\": \"" + deckTrackName (1) + "\"}}";
 }
 
+juce::String MainComponent::proofGridReadoutState() const
+{
+    juce::String out;
+
+    if (deckA != nullptr)
+        out += deckA->gridReadoutState() + "\n";
+
+    if (deckB != nullptr)
+        out += deckB->gridReadoutState() + "\n";
+
+    return out;
+}
+
 juce::String MainComponent::proofCueMarkPixels()
 {
     const auto track = engine.deck (0).getTrack();

@@ -5700,8 +5700,9 @@ void MainComponent::paint (juce::Graphics& g)
         // nothing for sixteen bars has to say why where he is already looking.
         // The phrase length is on the faceplate, not only in the engine: the number he
         // chose is the one thing that decides how long a press waits.
-        juce::String chipDetail ("MANUAL \xc2\xb7 PHRASE "
-                                 + juce::String (engine.getPhraseBeats() / 4) + " BARS");
+        const int phraseBars = engine.getPhraseBeats() / 4;
+        juce::String chipDetail ("MANUAL \xc2\xb7 PHRASE " + juce::String (phraseBars)
+                                 + (phraseBars == 1 ? " BAR" : " BARS"));
         const auto transitionState = engine.getTransitionState();
 
         if (transitionState == MixEngine::TransitionState::armed)

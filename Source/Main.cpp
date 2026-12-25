@@ -355,7 +355,10 @@ public:
             // one: the faceplate is laid out at the exact design size offscreen and
             // snapshotted, which is the only way to get a true 1440x900 on a
             // 1024x768 runner.
-            MainComponent::proofRun = true;
+            // A capture is a photograph of the app, not a measurement of it: it is taken
+            // with the settings a DJ would open, so the picture shows the phrase length and
+            // the lane he will actually get.
+            MainComponent::proofRun = options.captureFile == juce::File();
             captureComponent = std::make_unique<MainComponent>();
             std::printf ("BLENDY COMPONENT BUILT\n");
             std::fflush (stdout);

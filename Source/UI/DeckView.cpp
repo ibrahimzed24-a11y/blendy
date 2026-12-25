@@ -1253,7 +1253,7 @@ void DeckView::resized()
     // Sixteen pads in two banks: the hot cues on top, the eight loop lengths under them,
     // which is the pair of note ranges the REV1 sends from its pad section.
     auto padArea = bounds;
-    cueLabel.setBounds (padArea.removeFromLeft (64));
+    const auto padLabelColumn = padArea.removeFromLeft (64);
 
     const int padColumns = 8;
     const int padRows = 2;
@@ -1267,8 +1267,16 @@ void DeckView::resized()
         auto line = padArea.removeFromTop (padHeight);
         padArea.removeFromTop (metrics::space1);
 
-        if (row == 1)
-            loopPadsLabel.setBounds (line.removeFromLeft (64));
+        // In the label column, not out of the pad row: taking sixty-four pixels from the
+        // line cut the eighth loop pad off the card at the smallest window. Each row gets
+        // its own caption, so the two never sit on top of each other.
+        auto caption = juce::Rectangle<int> (padLabelColumn.getX(), line.getY(),
+                                             padLabelColumn.getWidth(), line.getHeight());
+
+        if (row == 0)
+            cueLabel.setBounds (caption);
+        else
+            loopPadsLabel.setBounds (caption);
 
         for (int column = 0; column < padColumns; ++column)
         {

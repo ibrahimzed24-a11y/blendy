@@ -167,7 +167,9 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     loopLabel.setText (juce::String (index == 0 ? "A" : "B") + " \xc2\xb7 TIME", juce::dontSendNotification);
     cueLabel.setText (juce::String (index == 0 ? "A" : "B") + " \xc2\xb7 CUES", juce::dontSendNotification);
 
-    for (auto* label : { &loopLabel, &cueLabel })
+    loopPadsLabel.setText ("LOOP", juce::dontSendNotification);
+
+    for (auto* label : { &loopLabel, &cueLabel, &loopPadsLabel })
     {
         label->setFont (type::label());
         label->setColour (juce::Label::textColourId, colour::textSecondary);
@@ -1229,7 +1231,14 @@ void DeckView::resized()
         gridLabel.setBounds (gridArea.removeFromLeft (juce::jmin (38, gridArea.getWidth())));
         gridBack.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
         gridArea.removeFromLeft (metrics::space1);
-        gridValue.setBounds (gridArea.removeFromLeft (juce::jmin (112, gridArea.getWidth())));
+        const int gridValueWidth = juce::jmin (112, gridArea.getWidth());
+        gridValue.setBounds (gridArea.removeFromLeft (gridValueWidth));
+
+        // A value that is cut mid-word is worse than a value set smaller: at the smallest
+        // window the row is 84 px short of what the words need at eleven.
+        gridValue.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                                          gridValueWidth < 100 ? 9.0f : 11.0f,
+                                                          juce::Font::plain)));
         gridArea.removeFromLeft (metrics::space1);
         gridForward.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
         gridArea.removeFromLeft (metrics::space1);
@@ -1257,6 +1266,9 @@ void DeckView::resized()
     {
         auto line = padArea.removeFromTop (padHeight);
         padArea.removeFromTop (metrics::space1);
+
+        if (row == 1)
+            loopPadsLabel.setBounds (line.removeFromLeft (64));
 
         for (int column = 0; column < padColumns; ++column)
         {

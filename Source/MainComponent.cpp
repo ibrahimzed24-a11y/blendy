@@ -663,7 +663,9 @@ MainComponent::MainComponent()
     // elements come out in stages rather than one macro moving everything at once. A proof
     // run keeps the bar's grid and the lane off, so a mode measurement stays a mode
     // measurement; the phrases and stages proofs measure the two behaviours themselves.
-    engine.setPhraseBeats (proofRun ? 4 : 64);
+    // His answer, 25 Dec: thirty-two bars. At 124 BPM that is about sixty-two seconds, so a
+    // press can wait that long for the phrase; the chip says which bar it is waiting for.
+    engine.setPhraseBeats (proofRun ? 4 : 128);
     engine.setStagedRemoval (! proofRun);
 
     // His rule has the outgoing kick and bass running sixteen bars past the handover. A
@@ -2802,14 +2804,21 @@ void MainComponent::proofSendControllerNote (int channel, int note, bool on)
 
 void MainComponent::updateMidiStatusLabels()
 {
-    midiDevicesLabel.setText ("MIDI: " + (midiDeviceNames.isEmpty()
-                                              ? juce::String ("NO CONTROLLER FOUND")
+    const bool noController = midiDeviceNames.isEmpty();
+
+    // Two placeholders side by side read as an unfinished panel: "NO CONTROLLER FOUND" and
+    // "NO MESSAGE YET" say the same thing twice. With nothing plugged in the line says so
+    // once and the second label stays empty until a message actually arrives.
+    midiDevicesLabel.setText ("MIDI: " + (noController
+                                              ? juce::String ("NO CONTROLLER")
                                               : midiDeviceNames.joinIntoString ("  ").toUpperCase())
                                          + (midiProfileName.isNotEmpty() ? "  PROFILE " + midiProfileName
                                                                          : juce::String()),
                               juce::dontSendNotification);
 
-    midiLastLabel.setText (midiLastText.isEmpty() ? juce::String ("NO MESSAGE YET") : midiLastText,
+    midiLastLabel.setText (midiLastText.isNotEmpty() ? midiLastText
+                                                     : (noController ? juce::String()
+                                                                     : juce::String ("NO MESSAGE YET")),
                            juce::dontSendNotification);
 }
 
@@ -5688,7 +5697,10 @@ void MainComponent::paint (juce::Graphics& g)
         // The chip is where a DJ looks to see what the transition is doing, so the bar it is
         // waiting for belongs here and not only in the status line: a press that seems to do
         // nothing for sixteen bars has to say why where he is already looking.
-        juce::String chipDetail ("MANUAL \xc2\xb7 FROM SETTINGS");
+        // The phrase length is on the faceplate, not only in the engine: the number he
+        // chose is the one thing that decides how long a press waits.
+        juce::String chipDetail ("MANUAL \xc2\xb7 PHRASE "
+                                 + juce::String (engine.getPhraseBeats() / 4) + " BARS");
         const auto transitionState = engine.getTransitionState();
 
         if (transitionState == MixEngine::TransitionState::armed)

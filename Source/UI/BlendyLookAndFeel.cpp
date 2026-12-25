@@ -113,12 +113,25 @@ void BlendyLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w
         g.setColour (colour::lineStrong);
         g.drawRect (slot, 1.0f);
 
-        const auto cap = juce::Rectangle<float> (24.0f, 14.0f)
+        // A channel fader in a deck card is short: a 24 by 14 cap on a 40 px slot is a box
+        // with a tab under it, which reads as an empty placeholder rather than a fader. A
+        // smaller cap with two grip lines reads as something you push.
+        const bool tight = area.getHeight() < 60.0f;
+        const auto cap = juce::Rectangle<float> (tight ? 16.0f : 24.0f, tight ? 10.0f : 14.0f)
                              .withCentre ({ static_cast<float> (area.getCentreX()), sliderPos });
         g.setColour (colour::surfaceRaised);
         g.fillRect (cap);
         g.setColour (colour::lineStrong);
         g.drawRect (cap, 1.0f);
+
+        g.setColour (colour::lineHighlight.withAlpha (0.7f));
+
+        for (int line = 0; line < 2; ++line)
+        {
+            const float y = cap.getCentreY() + (line == 0 ? -1.5f : 1.5f);
+            g.fillRect (juce::Rectangle<float> (cap.getWidth() - 6.0f, 1.0f)
+                            .withCentre ({ cap.getCentreX(), y }));
+        }
     }
     else
     {
@@ -219,8 +232,24 @@ void BlendyLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, 
     g.fillRoundedRectangle (bounds, radius);
     g.setColour (colour::lineHighlight);
     g.drawRoundedRectangle (bounds.reduced (0.5f), radius, 1.0f);
-    g.setColour (colour::lineStrong.withAlpha (0.85f));
-    g.drawRoundedRectangle (bounds.reduced (1.5f), radius - 1.0f, 1.0f);
+
+    // One edge, not two. The second stroke read as a focus ring drawn round every box, and
+    // in the status bar it made the output device look permanently selected.
+    //
+    // And a chevron, because without one a box that opens a list looks exactly like a box
+    // you type into, which is what the learn target looked like beside the search field.
+    {
+        const float cx = bounds.getRight() - 14.0f;
+        const float cy = bounds.getCentreY();
+        juce::Path chevron;
+        chevron.startNewSubPath (cx - 4.0f, cy - 2.0f);
+        chevron.lineTo (cx, cy + 2.0f);
+        chevron.lineTo (cx + 4.0f, cy - 2.0f);
+
+        g.setColour (box.findColour (juce::ComboBox::arrowColourId)
+                         .withAlpha (box.isEnabled() ? 1.0f : 0.4f));
+        g.strokePath (chevron, juce::PathStrokeType (1.4f));
+    }
 
     if (box.hasKeyboardFocus (true))
     {

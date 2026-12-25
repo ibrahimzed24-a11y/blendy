@@ -302,6 +302,9 @@ private:
     std::array<juce::TextButton, Deck::numCuePoints> cuePads;
     juce::Label loopLabel { {}, "BEATS" };
     juce::Label cueLabel { {}, "CUES" };
+    // The second pad row is the loop lengths, and under a CUES heading with no label of
+    // its own it read as a second row of cues.
+    juce::Label loopPadsLabel { {}, "LOOP" };
     juce::Label mixInLabel { {}, "MIX IN" };
     juce::Label mixOutLabel { {}, "MIX OUT" };
 

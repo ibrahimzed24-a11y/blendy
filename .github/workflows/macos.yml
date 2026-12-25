@@ -860,9 +860,24 @@ jobs:
           ls -la "$(dirname "$LOG")" 2>/dev/null || true
           python3 tools/trail_check.py "$LOG" | tee trail-check.out
 
+      - name: Every control a DJ can press has a box on screen
+        continue-on-error: true
+        run: |
+          # The proofs press controls directly, so a control the layout never gave a box
+          # to measures green while nobody can see it. The bar-phase button sat off the end
+          # of the grid row at every window size and the forward nudge went off it at the
+          # smallest, and no measurement said a word. This walks the window at the sizes a
+          # DJ can drag it to and names any control with no box or a box off the window.
+          "$APP/Contents/MacOS/Blendy" --layoutproof > layout.out 2>&1 || true
+          tail -c 3000 layout.out
+          grep -q '^PASS' layout.out
+
       - name: No measurement may fail
         run: |
           failed=0
+          if grep -q '^FAIL' layout.out; then
+            echo "a control has no box on screen"; failed=1
+          fi
           if grep -q '^FAIL' sections-check.out; then
             echo "the section meter was not drawn"; failed=1
           fi
@@ -1103,6 +1118,7 @@ jobs:
             export-check.out
             restart-write.out
             restart-read.out
+            layout.out
             restart-check.out
             leadin.out
             leadin-check.out

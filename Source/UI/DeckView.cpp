@@ -1227,11 +1227,21 @@ void DeckView::resized()
                                                       juce::jmax (18, loopHeight - 2)));
 
     {
-        auto gridArea = loopRow.removeFromRight (juce::jmin (206, loopRow.getWidth()));
+        // The two buttons on the right are taken out of the area first, and the value keeps
+        // whatever is left. Taking the value first pushed the forward nudge off the row at the
+        // smallest window, and the bar-phase button off the row at every window: the proofs
+        // click it directly, so it measured green while a DJ could not see it at all.
+        auto gridArea = loopRow.removeFromRight (juce::jmin (240, loopRow.getWidth()));
         gridLabel.setBounds (gridArea.removeFromLeft (juce::jmin (38, gridArea.getWidth())));
         gridBack.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
         gridArea.removeFromLeft (metrics::space1);
-        const int gridValueWidth = juce::jmin (112, gridArea.getWidth());
+
+        barPhaseButton.setBounds (gridArea.removeFromRight (24).reduced (0, 2));
+        gridArea.removeFromRight (metrics::space1);
+        gridForward.setBounds (gridArea.removeFromRight (24).reduced (0, 2));
+        gridArea.removeFromRight (metrics::space1);
+
+        const int gridValueWidth = juce::jmax (48, juce::jmin (112, gridArea.getWidth()));
         gridValue.setBounds (gridArea.removeFromLeft (gridValueWidth));
 
         // A value that is cut mid-word is worse than a value set smaller: at the smallest
@@ -1239,10 +1249,6 @@ void DeckView::resized()
         gridValue.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
                                                           gridValueWidth < 100 ? 9.0f : 11.0f,
                                                           juce::Font::plain)));
-        gridArea.removeFromLeft (metrics::space1);
-        gridForward.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
-        gridArea.removeFromLeft (metrics::space1);
-        barPhaseButton.setBounds (gridArea.removeFromLeft (24).reduced (0, 2));
     }
 
     bounds.removeFromTop (rowGap);

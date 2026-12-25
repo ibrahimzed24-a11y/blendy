@@ -49,6 +49,7 @@ struct LaunchOptions
     bool exportProof = false;         // RECORD, stop, SHOW: does it name the right folder
     int recordProofSeconds = 0;       // RECORD the mix, then play it back from the library
     bool midiFeedbackProof = false;   // a controller message in, the matching light out
+    bool layoutProof = false;         // every control a DJ can press has a box on screen
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -179,6 +180,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--tab" && i + 1 < tokens.size())
         {
             options.captureTab = tokens[++i];
+        }
+        else if (token == "--layoutproof")
+        {
+            options.layoutProof = true;
         }
         else if (token == "--library" && i + 1 < tokens.size())
         {
@@ -336,6 +341,104 @@ public:
                              image.getWidth(), image.getHeight());
             }
 
+            quit();
+            return;
+        }
+
+        // Every control a DJ can press has to be on the window, at every size the window
+        // allows. The other proofs press these controls directly, so a control the layout
+        // gave no box to measures green while nobody can see it: the bar-phase button was
+        // off the end of the grid row at every size, and the forward nudge at the smallest,
+        // and no measurement said a word about either.
+        if (options.layoutProof)
+        {
+            captureComponent = std::make_unique<MainComponent>();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
+
+            // The window's own limits, and the two design sizes: anything a DJ can drag
+            // the window to is a size this has to hold at.
+            static const int sizes[][2] = { { 1180, 800 }, { 1280, 800 }, { 1440, 900 }, { 1600, 1000 } };
+
+            auto controlName = [] (juce::Component& component) -> juce::String
+            {
+                if (component.getName().isNotEmpty())
+                    return component.getName();
+                if (auto* button = dynamic_cast<juce::TextButton*> (&component))
+                    return "button \"" + button->getButtonText() + "\"";
+                if (dynamic_cast<juce::Button*> (&component) != nullptr)
+                    return "button";
+                if (auto* combo = dynamic_cast<juce::ComboBox*> (&component))
+                    return "combo \"" + combo->getText() + "\"";
+                if (dynamic_cast<juce::Slider*> (&component) != nullptr)
+                    return "slider";
+                if (dynamic_cast<juce::TextEditor*> (&component) != nullptr)
+                    return "field";
+                return "box";
+            };
+
+            auto isControl = [] (juce::Component& component)
+            {
+                return dynamic_cast<juce::Button*> (&component) != nullptr
+                    || dynamic_cast<juce::Slider*> (&component) != nullptr
+                    || dynamic_cast<juce::ComboBox*> (&component) != nullptr
+                    || dynamic_cast<juce::TextEditor*> (&component) != nullptr;
+            };
+
+            int controls = 0;
+            int faults = 0;
+            juce::StringArray sizesSeen;
+
+            for (const auto& size : sizes)
+            {
+                captureComponent->setSize (size[0], size[1]);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (120);
+
+                const auto window = captureComponent->getLocalBounds();
+                const auto where = juce::String (size[0]) + "x" + juce::String (size[1]);
+                sizesSeen.add (where);
+                int here = 0;
+
+                std::function<void (juce::Component&, const juce::String&)> walk =
+                    [&] (juce::Component& parent, const juce::String& path)
+                    {
+                        for (auto* child : parent.getChildren())
+                        {
+                            if (child == nullptr || ! child->isVisible())
+                                continue;
+
+                            const auto label = path + "/" + controlName (*child);
+
+                            if (isControl (*child))
+                            {
+                                ++here;
+                                const auto area = captureComponent->getLocalArea (child, child->getLocalBounds());
+                                const bool hasBox = child->getWidth() > 0 && child->getHeight() > 0;
+
+                                if (! hasBox || ! window.contains (area))
+                                {
+                                    ++faults;
+                                    std::printf ("FAIL layout %s %s at %d,%d %dx%d\n", where.toRawUTF8(),
+                                                 label.toRawUTF8(), area.getX(), area.getY(),
+                                                 area.getWidth(), area.getHeight());
+                                }
+                            }
+
+                            // A list scrolled inside its own window is not a control that has
+                            // gone missing, so the rows inside a viewport are not walked.
+                            if (dynamic_cast<juce::Viewport*> (child) == nullptr)
+                                walk (*child, label);
+                        }
+                    };
+
+                walk (*captureComponent, "");
+                controls += here;
+                std::printf ("layout %s %d controls on screen\n", where.toRawUTF8(), here);
+            }
+
+            std::printf ("%s layout %d controls across %s, %d with no box on screen\n",
+                         faults == 0 ? "PASS" : "FAIL", controls,
+                         sizesSeen.joinIntoString (" ").toRawUTF8(), faults);
+            std::fflush (stdout);
             quit();
             return;
         }

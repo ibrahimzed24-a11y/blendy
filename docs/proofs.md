@@ -171,3 +171,21 @@ is what "the kick and bass only" has to mean.
 The rack's own short effect tail is unchanged when the tail is set to zero bars, which is
 what the mode measurements were written against; the app asks for sixteen bars, and the
 tail case asks for sixteen explicitly.
+
+### Case 14: every control a DJ can press has a box on the window
+
+`Blendy --layoutproof` builds the window, sizes it at 1180x800, 1280x800, 1440x900 and
+1600x1000 (the window's own minimum is 1180x800, so those are sizes a DJ can drag it to),
+walks every visible child and names any button, slider, combo box or text field with no
+box or a box that falls outside the window. The rows inside a list that scrolls in its own
+viewport are not walked, because a row scrolled out of sight is not a control that has gone
+missing.
+
+This exists because the other proofs press controls directly. A control the layout gave no
+box to still measures green, and two of them were on the faceplate at the same time: the
+bar-phase button sat past the end of the grid row at every window size, and the grid's
+forward nudge went past it at 1180. Both were clicked by proofs and neither could be
+clicked by a person.
+
+The run prints how many controls it found at each size and names every one without a box;
+the gate fails if it names any.

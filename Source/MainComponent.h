@@ -383,6 +383,31 @@ private:
     void updateMixOutMarkers();
     void handleCue (int deckIndex, int pad, bool altDown);
     void handleLoop (int deckIndex, int beats);
+    // The looper: in and out on the grid, then halved or doubled while it plays.
+    void handleLoopIn (int deckIndex);
+    void handleLoopOut (int deckIndex);
+    void handleLoopScale (int deckIndex, double factor);
+    // Beat jump: a jump of the chosen length, landed on a beat of the grid.
+    void handleBeatJump (int deckIndex, int direction);
+    double loopInSeconds[2] { -1.0, -1.0 };
+    // What the last jump and the last loop press did, so a proof can check the numbers
+    // the app itself moved by rather than inferring them from a row that was printed a
+    // second later.
+    struct JumpProof
+    {
+        int deck = -1;
+        int beats = 0;
+        int direction = 0;
+        double from = 0.0;
+        double to = 0.0;
+        bool valid = false;
+    };
+    JumpProof lastJump;
+    juce::String lastLoopAction;
+    double lastLoopStart = 0.0;
+    double lastLoopEnd = 0.0;
+    int lastLoopBeats = 0;
+    void reLayLoopOnGrid (int deckIndex);
     void handleLoopOff (int deckIndex);
     std::array<double, Deck::numCuePoints> cuesFor (const juce::String& path) const;
 

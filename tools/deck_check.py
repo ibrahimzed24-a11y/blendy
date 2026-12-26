@@ -487,6 +487,125 @@ def main():
                 if not tracks:
                     failures.append(f"case 10: the queue is still empty ({tracks})")
 
+        elif index == 21:
+            # Beat jump: deck A forward, deck A back, deck B forward, deck B back. The
+            # app reports the numbers it moved by, so this checks the arithmetic against
+            # the grid rather than reading a row printed a second later, and then checks
+            # the recording for a gap at the seam.
+            jumps = []
+            for row in rows:
+                jump = row.get("lastJump") or {}
+                if not jump.get("valid"):
+                    continue
+                if jumps and jumps[-1] == jump:
+                    continue
+                jumps.append(jump)
+
+            expected = [(0, 1), (0, -1), (1, 1), (1, -1)]
+            print(f"  measured: {len(jumps)} jump(s)")
+            for number, jump in enumerate(jumps):
+                deck = jump.get("deck")
+                beats = jump.get("beats", 0)
+                direction = jump.get("dir", 0)
+                start = jump.get("from", 0.0)
+                end = jump.get("to", 0.0)
+                state = (rows[-1].get("deckA" if deck == 0 else "deckB") or {})
+                bpm = state.get("bpm", 0.0)
+                grid = state.get("firstDownbeat", 0.0)
+                beat_seconds = 60.0 / bpm if bpm else 0.0
+                moved = end - start
+                wanted = direction * beats * beat_seconds
+                off_grid = ((end - grid) / beat_seconds) % 1.0 if beat_seconds else 0.0
+                off_grid = min(off_grid, 1.0 - off_grid)
+                print(f"  measured: deck {'AB'[deck] if deck in (0, 1) else '?'} "
+                      f"{direction:+d} x {beats} beat(s): {start:.3f} -> {end:.3f} s "
+                      f"(moved {moved:+.3f} s, wanted {wanted:+.3f}), "
+                      f"{off_grid:.3f} of a beat off the grid")
+                if number >= len(expected) or (deck, direction) != expected[number]:
+                    failures.append(f"case 21: jump {number + 1} was deck {deck} "
+                                    f"direction {direction}, not the {expected[number]} asked for")
+                if beat_seconds and abs(moved - wanted) > 0.005:
+                    failures.append(f"case 21: jump {number + 1} moved {moved:+.3f} s, "
+                                    f"not the {wanted:+.3f} s four beats are")
+                if beat_seconds and off_grid > 0.02:
+                    failures.append(f"case 21: jump {number + 1} landed {off_grid:.3f} of a "
+                                    f"beat off the grid")
+
+            if len(jumps) < len(expected):
+                failures.append(f"case 21: {len(jumps)} jumps measured, not {len(expected)}")
+
+            # No break: every fiftieth of a second of the recording has to carry sound.
+            quiet = 0
+            window = 0.02
+            at = 0.0
+            while at + window < audio.frames / audio.rate:
+                if audio.rms(at, at + window) < -55.0:
+                    quiet += 1
+                at += window
+            print(f"  measured: {quiet} silent window(s) of {window:.2f} s across the recording")
+            if quiet > 0:
+                failures.append(f"case 21: the recording has {quiet} silent windows, so a jump broke the sound")
+
+        elif index == 22:
+            # The looper: in on a beat, out on a later one, doubled, halved, released.
+            actions = []
+            for row in rows:
+                loop = row.get("lastLoop") or {}
+                action = loop.get("action")
+                if not action:
+                    continue
+                if actions and actions[-1] == loop:
+                    continue
+                actions.append(loop)
+
+            print(f"  measured: {len(actions)} loop press(es)")
+            for loop in actions:
+                print(f"  measured: {loop.get('action')}: start {loop.get('start', 0.0):.3f} s, "
+                      f"end {loop.get('end', 0.0):.3f} s, {loop.get('beats', 0)} beat(s)")
+
+            state = rows[-1].get("deckA") or {}
+            bpm = state.get("bpm", 0.0)
+            beat_seconds = 60.0 / bpm if bpm else 0.0
+            grid = state.get("firstDownbeat", 0.0)
+
+            names = [loop.get("action") for loop in actions]
+            if names[:4] != ["in", "out", "scale", "scale"]:
+                failures.append(f"case 22: the presses were {names}, not in, out, scale, scale")
+            if names and names[-1] != "release":
+                failures.append("case 22: the loop was never released")
+
+            for loop in actions:
+                if loop.get("action") not in ("out", "scale"):
+                    continue
+                start = loop.get("start", 0.0)
+                end = loop.get("end", 0.0)
+                beats = loop.get("beats", 0)
+                if beat_seconds:
+                    span_beats = (end - start) / beat_seconds
+                    off_grid = ((start - grid) / beat_seconds) % 1.0
+                    off_grid = min(off_grid, 1.0 - off_grid)
+                    print(f"  measured: loop is {span_beats:.3f} beats long, starts "
+                          f"{off_grid:.3f} of a beat off the grid")
+                    if abs(span_beats - beats) > 0.02:
+                        failures.append(f"case 22: the loop is {span_beats:.3f} beats long, "
+                                        f"not the {beats} it says")
+                    if off_grid > 0.02:
+                        failures.append(f"case 22: the loop starts {off_grid:.3f} of a beat "
+                                        f"off the grid")
+
+            # The loop has to keep playing: the deck is not quiet a loop later.
+            out = [loop for loop in actions if loop.get("action") == "out"]
+            if out and beat_seconds:
+                length = out[0].get("end", 0.0) - out[0].get("start", 0.0)
+                if length > 0.2:
+                    window = min(0.5, length * 0.25)
+                    first = audio.rms(8.0, 8.0 + window)
+                    later = audio.rms(8.0 + length, 8.0 + length + window)
+                    print(f"  measured: level in the loop {first:6.1f} dB, one loop later "
+                          f"{later:6.1f} dB")
+                    if later < -55.0:
+                        failures.append("case 22: the deck went quiet one loop later")
+
     print(f"\ncases measured: {measured}")
     print("PASS: every deck control did what it claims" if not failures
           else f"FAIL: {len(failures)} checks did not")

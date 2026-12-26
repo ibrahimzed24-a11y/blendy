@@ -195,3 +195,30 @@ rather than a button: it prints the width the layout gave it and the width its o
 need, and fails if the words need more room than they were given. A readout narrower than
 its words is a blank space where the bar and the beat should be, which is how it read at
 1180 while the two nudges beside it were pinned to the end of the row.
+
+### Case 15: a beat jump lands on a beat, four beats away, with no break
+
+`Blendy --deckcase 21` plays a flat deck and presses the jump pair four times: forward on
+deck A, back on deck A, then the same pair on deck B. The app reports the two times it
+jumped between, so the check holds the jump to its own arithmetic rather than reading a
+position a second later: exactly `direction x beats x 60/bpm` within 5 ms, and a landing
+that sits on a beat of the grid within 0.02 of a beat. It then walks the whole recording in
+20 ms windows and fails on any window below -55 dB, because a jump that drops the sound is a
+break, not a jump.
+
+The jump is a position change on the audio thread, quantised to the grid from the first
+downbeat (bar phase included), so a jump of whole beats from a beat always lands on a beat.
+
+### Case 16: the looper makes a loop that is whole beats on the grid, and resizes it
+
+`Blendy --deckcase 22` presses IN, then OUT a few seconds later, then doubles, then halves,
+then releases. The app reports the start, the end and the length of every press. The check
+holds the start to a beat of the grid within 0.02 of a beat, the length to the whole number
+of beats it claims within 0.02, and the deck to still carrying sound one loop later. Halving
+and doubling are computed as whole beats from the same start, so a resize cannot walk the
+loop off the grid.
+
+The loop itself is the deck's own sample-accurate wrap, so it repeats without a seam. If the
+grid moves under a running loop (a nudge or a bar-phase press), the loop is laid again on
+the new grid at the same length, which is what "smart" has to mean: it corrects itself
+instead of repeating a beat out.

@@ -168,8 +168,9 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     cueLabel.setText (juce::String (index == 0 ? "A" : "B") + " \xc2\xb7 CUES", juce::dontSendNotification);
 
     loopPadsLabel.setText ("LOOP", juce::dontSendNotification);
+    performLabel.setText ("PERFORM", juce::dontSendNotification);
 
-    for (auto* label : { &loopLabel, &cueLabel, &loopPadsLabel })
+    for (auto* label : { &loopLabel, &cueLabel, &loopPadsLabel, &performLabel })
     {
         label->setFont (type::label());
         label->setColour (juce::Label::textColourId, colour::textSecondary);
@@ -328,6 +329,38 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
                 onLoopSet (loopBeats[i]);
         };
         addAndMakeVisible (button);
+    }
+
+    // The performance row: the looper's four buttons and the beat jump pair. A loop made
+    // by hand and a jump by the length the pads are on, both read from the grid.
+    {
+        struct PerformButton { juce::TextButton* button; const char* tip; };
+
+        const PerformButton perform[]
+        {
+            { &loopInButton,  "Start the loop on this beat" },
+            { &loopOutButton, "End the loop on this beat and play it" },
+            { &loopHalf,      "Halve the loop, still on the beat" },
+            { &loopDouble,    "Double the loop, still on the beat" },
+            { &jumpBack,      "Jump back by the length the pads are on" },
+            { &jumpForward,   "Jump forward by the length the pads are on" }
+        };
+
+        for (const auto& entry : perform)
+        {
+            entry.button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+            entry.button->setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
+            entry.button->setColour (juce::TextButton::textColourOffId, colour::textSecondary);
+            entry.button->setTooltip (entry.tip);
+            addAndMakeVisible (*entry.button);
+        }
+
+        loopInButton.onClick = [this] { if (onLoopIn != nullptr) onLoopIn(); };
+        loopOutButton.onClick = [this] { if (onLoopOut != nullptr) onLoopOut(); };
+        loopHalf.onClick = [this] { if (onLoopScale != nullptr) onLoopScale (0.5); };
+        loopDouble.onClick = [this] { if (onLoopScale != nullptr) onLoopScale (2.0); };
+        jumpBack.onClick = [this] { if (onBeatJump != nullptr) onBeatJump (-1); };
+        jumpForward.onClick = [this] { if (onBeatJump != nullptr) onBeatJump (1); };
     }
 
     auto setUpKnob = [this] (juce::Slider& slider, juce::Label& label, juce::Label& value, const juce::String& text)
@@ -806,6 +839,14 @@ void DeckView::updateLoopButtons (bool active, int beats)
     loop2.setToggleState (beats == 2, juce::dontSendNotification);
     loop4.setToggleState (beats == 4, juce::dontSendNotification);
     loop8.setToggleState (beats == 8, juce::dontSendNotification);
+
+    // The jump pair says what it will do. A button that says only "jump" makes the
+    // performer hold the length in his head as well as the mix.
+    const auto length = juce::String (beats);
+    jumpBack.setButtonText (juce::String::fromUTF8 ("\xc2\xab") + length);
+    jumpForward.setButtonText (length + juce::String::fromUTF8 ("\xc2\xbb"));
+    jumpBack.setTooltip ("Jump back " + length + (beats == 1 ? " beat" : " beats") + ", on the grid");
+    jumpForward.setTooltip ("Jump forward " + length + (beats == 1 ? " beat" : " beats") + ", on the grid");
 }
 
 void DeckView::applyGainDb (double db)
@@ -941,29 +982,16 @@ void DeckView::applyLoopScale (double factor)
 
 void DeckView::applyLoopIn()
 {
-    if (deck == nullptr)
-        return;
-
-    loopInSeconds = deck->getPositionSeconds();
-    setMixOut (false, 0.0);
+    // The same path the button takes, so a controller press and a mouse press make the
+    // same loop: the grid decides where the loop starts, not whichever arrives first.
+    if (onLoopIn != nullptr)
+        onLoopIn();
 }
 
 void DeckView::applyLoopOut()
 {
-    if (deck == nullptr)
-        return;
-
-    const double out = deck->getPositionSeconds();
-
-    if (loopInSeconds < 0.0 || out <= loopInSeconds + 0.05)
-    {
-        // Without an in point there is no region to loop, so the press is spent
-        // making one a quarter second back from where the deck stands.
-        loopInSeconds = juce::jmax (0.0, out - 0.25);
-    }
-
-    deck->setLoop (true, loopInSeconds, out);
-    setLoopState (true, 4);
+    if (onLoopOut != nullptr)
+        onLoopOut();
 }
 
 void DeckView::applyPfl (bool on)
@@ -1291,17 +1319,19 @@ void DeckView::resized()
     auto eqRow = bounds.removeFromBottom (eqHeight);
     bounds.removeFromBottom (rowGap);
 
-    // Sixteen pads in two banks: the hot cues on top, the eight loop lengths under them,
-    // which is the pair of note ranges the REV1 sends from its pad section.
+    // Three banks: the hot cues on top, the eight loop lengths under them, which is the
+    // pair of note ranges the REV1 sends from its pad section, and the performance row
+    // under that: the looper's four buttons and the beat jump pair.
     auto padArea = bounds;
     const auto padLabelColumn = padArea.removeFromLeft (64);
 
     const int padColumns = 8;
-    const int padRows = 2;
+    const int padRows = 3;
     const int padWidth = (padArea.getWidth() - metrics::space1 * (padColumns - 1)) / padColumns;
-    // Two rows in whatever height is left, never taller than that: a floor of sixteen
-    // pushed the second row over the EQ when the card was short.
-    const int padHeight = juce::jmax (12, (padArea.getHeight() - metrics::space1) / padRows);
+    // Three rows in whatever height is left, never taller than that: a floor of twelve
+    // pushed the rows over the EQ when the card was short.
+    const int padHeight = juce::jmax (12, (padArea.getHeight() - metrics::space1 * (padRows - 1))
+                                             / padRows);
 
     for (int row = 0; row < padRows; ++row)
     {
@@ -1310,14 +1340,16 @@ void DeckView::resized()
 
         // In the label column, not out of the pad row: taking sixty-four pixels from the
         // line cut the eighth loop pad off the card at the smallest window. Each row gets
-        // its own caption, so the two never sit on top of each other.
+        // its own caption, so no two ever sit on top of each other.
         auto caption = juce::Rectangle<int> (padLabelColumn.getX(), line.getY(),
                                              padLabelColumn.getWidth(), line.getHeight());
 
         if (row == 0)
             cueLabel.setBounds (caption);
-        else
+        else if (row == 1)
             loopPadsLabel.setBounds (caption);
+        else
+            performLabel.setBounds (caption);
 
         for (int column = 0; column < padColumns; ++column)
         {
@@ -1326,8 +1358,27 @@ void DeckView::resized()
 
             if (row == 0)
                 cuePads[static_cast<size_t> (column)].setBounds (cell);
-            else
+            else if (row == 1)
                 loopPads[static_cast<size_t> (column)].setBounds (cell);
+            else
+            {
+                // Six of the eight cells: the looper's four, then the jump pair.
+                juce::TextButton* button = nullptr;
+
+                switch (column)
+                {
+                    case 0: button = &loopInButton; break;
+                    case 1: button = &loopOutButton; break;
+                    case 2: button = &loopHalf; break;
+                    case 3: button = &loopDouble; break;
+                    case 4: button = &jumpBack; break;
+                    case 5: button = &jumpForward; break;
+                    default: break;
+                }
+
+                if (button != nullptr)
+                    button->setBounds (cell);
+            }
         }
     }
 

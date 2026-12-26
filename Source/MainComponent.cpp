@@ -781,6 +781,14 @@ MainComponent::MainComponent()
     deckB->onLoopSet = [this] (int beats) { handleLoop (1, beats); };
     deckA->onLoopOff = [this] { handleLoopOff (0); };
     deckB->onLoopOff = [this] { handleLoopOff (1); };
+    deckA->onLoopIn = [this] { handleLoopIn (0); };
+    deckB->onLoopIn = [this] { handleLoopIn (1); };
+    deckA->onLoopOut = [this] { handleLoopOut (0); };
+    deckB->onLoopOut = [this] { handleLoopOut (1); };
+    deckA->onLoopScale = [this] (double factor) { handleLoopScale (0, factor); };
+    deckB->onLoopScale = [this] (double factor) { handleLoopScale (1, factor); };
+    deckA->onBeatJump = [this] (int direction) { handleBeatJump (0, direction); };
+    deckB->onBeatJump = [this] (int direction) { handleBeatJump (1, direction); };
 
     deckA->onEqChanged = [this] (int band, float db) { engine.deck (0).setEqDb (band, db); };
     deckB->onEqChanged = [this] (int band, float db) { engine.deck (1).setEqDb (band, db); };
@@ -1367,6 +1375,38 @@ double MainComponent::adjustedFirstBeat (const juce::String& path, double fallba
     return fallback;
 }
 
+namespace
+{
+/** The nearest beat of a deck's grid to a time, and the beat length of that grid. Both
+    the looper and the beat jump read the grid this way, so the two can never disagree
+    about where the beats are. */
+struct GridPoint
+{
+    double beatSeconds = 0.0;
+    double nearestBeat = 0.0;
+    bool valid = false;
+};
+
+GridPoint nearestGridBeat (const Deck& deck, double position)
+{
+    GridPoint point;
+    const double bpm = deck.getBpm();
+
+    if (bpm <= 0.0)
+        return point;
+
+    point.beatSeconds = 60.0 / bpm;
+
+    // The first downbeat, not the first detected beat: the bar phase he set by hand is
+    // part of the grid, and a loop that ignores it starts a beat out on a wrong grid.
+    const double grid = deck.getFirstDownbeatSeconds();
+    const double steps = std::round ((position - grid) / point.beatSeconds);
+    point.nearestBeat = juce::jmax (0.0, grid + steps * point.beatSeconds);
+    point.valid = true;
+    return point;
+}
+} // namespace
+
 void MainComponent::applyGridToDeck (int deckIndex)
 {
     const auto track = engine.deck (deckIndex).getTrack();
@@ -1388,6 +1428,35 @@ void MainComponent::applyGridToDeck (int deckIndex)
     // snapped to the old grid would land a beat away from the one on screen.
     if (queue.setFirstBeatSeconds (path, first))
         queueView->refresh();
+
+    // A loop laid on the old grid repeats a beat out as soon as the grid moves under it,
+    // so it is laid again on the new one: same length in beats, back on the beat.
+    reLayLoopOnGrid (deckIndex);
+}
+
+void MainComponent::reLayLoopOnGrid (int deckIndex)
+{
+    auto& deck = engine.deck (deckIndex);
+
+    if (! deck.isLoopActive())
+        return;
+
+    const auto beat = nearestGridBeat (deck, deck.getLoopStart());
+
+    if (! beat.valid)
+        return;
+
+    const int beats = juce::jmax (1, juce::roundToInt ((deck.getLoopEnd() - deck.getLoopStart())
+                                                       / beat.beatSeconds));
+    const double end = beat.nearestBeat + beats * beat.beatSeconds;
+
+    if (std::abs (end - deck.getLoopEnd()) < 1.0e-4
+        && std::abs (beat.nearestBeat - deck.getLoopStart()) < 1.0e-4)
+        return;
+
+    deck.setLoop (true, beat.nearestBeat, end);
+    loopInSeconds[deckIndex] = beat.nearestBeat;
+    (deckIndex == 0 ? *deckA : *deckB).setLoopState (true, beats);
 }
 
 int MainComponent::storedBarPhase (const juce::String& path, int analysedPhase) const
@@ -1606,7 +1675,131 @@ void MainComponent::handleLoop (int deckIndex, int beats)
 void MainComponent::handleLoopOff (int deckIndex)
 {
     engine.deck (deckIndex).setLoop (false, 0.0, 0.0);
+    lastLoopAction = "release";
+    lastLoopBeats = 0;
     (deckIndex == 0 ? *deckA : *deckB).setLoopState (false, 0);
+}
+
+void MainComponent::handleLoopIn (int deckIndex)
+{
+    auto& deck = engine.deck (deckIndex);
+    const auto beat = nearestGridBeat (deck, deck.getPositionSeconds());
+
+    if (! beat.valid)
+    {
+        setStatus ("LOAD A TRACK BEFORE SETTING A LOOP", true);
+        return;
+    }
+
+    loopInSeconds[deckIndex] = beat.nearestBeat;
+    lastLoopAction = "in";
+    lastLoopStart = beat.nearestBeat;
+    lastLoopEnd = beat.nearestBeat;
+    lastLoopBeats = 0;
+    setStatus ("LOOP IN ON THE BEAT AT " + juce::String (beat.nearestBeat, 3) + " S");
+}
+
+void MainComponent::handleLoopOut (int deckIndex)
+{
+    auto& deck = engine.deck (deckIndex);
+    const auto beat = nearestGridBeat (deck, deck.getPositionSeconds());
+
+    if (! beat.valid)
+    {
+        setStatus ("LOAD A TRACK BEFORE SETTING A LOOP", true);
+        return;
+    }
+
+    double start = loopInSeconds[deckIndex];
+
+    // An out press with no in point is the whole loop, four beats back from here, so the
+    // button does something on its own instead of asking for a second press first.
+    if (start < 0.0 || start >= beat.nearestBeat - beat.beatSeconds * 0.5)
+        start = juce::jmax (0.0, beat.nearestBeat - 4.0 * beat.beatSeconds);
+
+    const int beats = juce::jmax (1, juce::roundToInt ((beat.nearestBeat - start) / beat.beatSeconds));
+    const double end = start + beats * beat.beatSeconds;
+
+    if (end - start < beat.beatSeconds * 0.5)
+        return;
+
+    deck.setLoop (true, start, end);
+    loopInSeconds[deckIndex] = start;
+    lastLoopAction = "out";
+    lastLoopStart = start;
+    lastLoopEnd = end;
+    lastLoopBeats = beats;
+    (deckIndex == 0 ? *deckA : *deckB).setLoopState (true, beats);
+    setStatus ("LOOP " + juce::String (beats) + (beats == 1 ? " BEAT" : " BEATS")
+               + ", LOCKED TO THE GRID");
+}
+
+void MainComponent::handleLoopScale (int deckIndex, double factor)
+{
+    auto& deck = engine.deck (deckIndex);
+    const auto beat = nearestGridBeat (deck, deck.getPositionSeconds());
+
+    if (! beat.valid)
+    {
+        setStatus ("LOAD A TRACK BEFORE SETTING A LOOP", true);
+        return;
+    }
+
+    if (! deck.isLoopActive())
+    {
+        setStatus ("NO LOOP TO RESIZE", true);
+        return;
+    }
+
+    const double start = deck.getLoopStart();
+    const double end = deck.getLoopEnd();
+    const int beats = juce::jmax (1, juce::roundToInt ((end - start) / beat.beatSeconds));
+    const int scaled = juce::jlimit (1, 128, juce::roundToInt (beats * factor));
+
+    if (scaled == beats)
+        return;
+
+    // A whole number of beats from the same start, so halving and doubling stay on the
+    // grid instead of drifting a few milliseconds each press.
+    deck.setLoop (true, start, start + scaled * beat.beatSeconds);
+    loopInSeconds[deckIndex] = start;
+    lastLoopAction = "scale";
+    lastLoopStart = start;
+    lastLoopEnd = start + scaled * beat.beatSeconds;
+    lastLoopBeats = scaled;
+    (deckIndex == 0 ? *deckA : *deckB).setLoopState (true, scaled);
+    setStatus ("LOOP " + juce::String (scaled) + (scaled == 1 ? " BEAT" : " BEATS"));
+}
+
+void MainComponent::handleBeatJump (int deckIndex, int direction)
+{
+    auto& deck = engine.deck (deckIndex);
+
+    if (! deck.hasTrack())
+        return;
+
+    const double position = deck.getPositionSeconds();
+    const auto beat = nearestGridBeat (deck, position);
+
+    if (! beat.valid)
+        return;
+
+    const int beats = juce::jmax (1, (deckIndex == 0 ? *deckA : *deckB).beatJumpBeats());
+    const double wanted = position + direction * beats * beat.beatSeconds;
+    const auto landing = nearestGridBeat (deck, wanted);
+
+    // A jump of whole beats from a beat lands on a beat, and the clamp keeps the last
+    // beat of the track reachable without running off the end.
+    const double lastBeat = juce::jmax (0.0, deck.getDurationSeconds() - beat.beatSeconds * 0.5);
+    const double target = juce::jlimit (0.0, lastBeat, landing.nearestBeat);
+
+    if (std::abs (target - position) < 1.0e-4)
+        return;
+
+    deck.nudgeSeconds (target - position);
+    lastJump = { deckIndex, beats, direction, position, target, true };
+    setStatus ("JUMP " + juce::String (direction < 0 ? "-" : "+") + juce::String (beats)
+               + (beats == 1 ? " BEAT" : " BEATS") + ", ON THE GRID");
 }
 
 void MainComponent::importFolder (const juce::File& folder)
@@ -3810,6 +4003,21 @@ void MainComponent::proofDeckSetup (int step)
     if (! engine.deck (0).isPlaying())
         engine.deck (0).setPlaying (true);
 
+    // The beat jump case jumps on deck B as well, and a stopped deck has no seam to
+    // listen for, so both decks play.
+    if (deckCaseIndex == 21)
+    {
+        engine.deck (1).seekSeconds (0.0);
+        deckB->clickPlay();
+
+        if (! engine.deck (1).isPlaying())
+            engine.deck (1).setPlaying (true);
+
+        // Both decks through the middle of the crossfader, so the recording carries deck
+        // B as well and a break at its jump is something the recording can hear.
+        crossfader.setValue (0.5, juce::sendNotificationSync);
+    }
+
     // The crossfader case needs both decks sounding: one level falling while the
     // other rises is the whole claim.
     if (deckCaseIndex == 7)
@@ -3865,6 +4073,20 @@ void MainComponent::proofDeckStep (int step)
         // The loop released by the same button that set it: the case presses this
         // twelve seconds in, and the recording has to stop repeating.
         case 21: deckA->clickLoop(); break;
+        // Beat jump, four beats forward and four back, then the same on deck B: the
+        // playhead has to land on a beat of the grid both ways, and the recording has
+        // to keep sounding across the seam.
+        case 22: deckA->clickBeatJump (1); break;
+        case 23: deckA->clickBeatJump (-1); break;
+        case 24: deckB->clickBeatJump (1); break;
+        case 25: deckB->clickBeatJump (-1); break;
+        // The looper: in on one beat, out on a later one, then halved and doubled, then
+        // released by the same button that starts a loop.
+        case 26: deckA->clickLoopIn(); break;
+        case 27: deckA->clickLoopOut(); break;
+        case 28: deckA->clickLoopScale (2.0); break;
+        case 29: deckA->clickLoopScale (0.5); break;
+        case 30: deckA->clickLoop(); break;
         default: break;
     }
 }
@@ -4340,6 +4562,11 @@ juce::String MainComponent::proofState (int combo)
              + (track != nullptr ? juce::File (track->info.filePath).getFileName() : juce::String ("none"))
              + "\", \"pos\": " + juce::String (deck.getPositionSeconds(), 3)
              + ", \"dur\": " + juce::String (deck.getDurationSeconds(), 2)
+             + ", \"bpm\": " + juce::String (deck.getBpm(), 4)
+             + ", \"firstDownbeat\": " + juce::String (deck.getFirstDownbeatSeconds(), 4)
+             + ", \"loop\": " + (deck.isLoopActive() ? "true" : "false")
+             + ", \"loopStart\": " + juce::String (deck.getLoopStart(), 4)
+             + ", \"loopEnd\": " + juce::String (deck.getLoopEnd(), 4)
              + ", \"playing\": " + (deck.isPlaying() ? "true" : "false")
              + ", \"peak\": " + juce::String (deck.getPeakLevel(), 4) + "}";
     };
@@ -4369,6 +4596,16 @@ juce::String MainComponent::proofState (int combo)
       << ", \"recordStart\": " << recordStartRendered
       << ", \"progress\": " << juce::String (engine.getTransitionProgress(), 3)
       << ", \"outgoing\": " << engine.getOutgoingDeck()
+      << ", \"lastJump\": {\"deck\": " << lastJump.deck
+      << ", \"beats\": " << lastJump.beats
+      << ", \"dir\": " << lastJump.direction
+      << ", \"from\": " << juce::String (lastJump.from, 4)
+      << ", \"to\": " << juce::String (lastJump.to, 4)
+      << ", \"valid\": " << (lastJump.valid ? "true" : "false") << "}"
+      << ", \"lastLoop\": {\"action\": \"" << lastLoopAction << "\""
+      << ", \"start\": " << juce::String (lastLoopStart, 4)
+      << ", \"end\": " << juce::String (lastLoopEnd, 4)
+      << ", \"beats\": " << lastLoopBeats << "}"
       << ", \"displayPanelOpen\": " << (isDisplayPanelOpen() ? "true" : "false")
       << ", \"displayStyle\": " << displayStyle
       << ", \"displayScheme\": " << displayScheme
@@ -5820,12 +6057,14 @@ void MainComponent::resized()
     // and the mixer row take what they need, and the library gets everything that is
     // left. A tall window therefore gives its surplus to the library in whole rows.
     const int gap = metrics::space3;
-    const int stripMin = 88;
+    const int stripMin = 78;
     const int stripCap = 140;
-    // The card has to hold a transport row, a loop row, two pad rows and an EQ row with
+    // The card has to hold a transport row, a loop row, three pad rows and an EQ row with
     // knobs a person can aim at. At 176 the knobs drew at fourteen pixels, which is a
-    // tick, not a control. The height comes from the waveform strips, which have room.
-    const int cardMin = 178;
+    // tick, not a control. The height comes from the waveform strips, which have room:
+    // the third pad row is the looper and the beat jump, and it took sixteen pixels from
+    // each strip rather than hiding a control that was already there.
+    const int cardMin = 196;
     const int mixerMin = 44;
 
     // The tabs and the panel's own two control rows are fixed; the list is what grows.

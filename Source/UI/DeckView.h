@@ -112,6 +112,17 @@ public:
         cut, which is the fault this deck has been handed twice. */
     juce::String gridReadoutState() const;
 
+    /** The looper's four buttons, pressed the way a mouse presses them. */
+    void clickLoopIn() { loopInButton.triggerClick(); }
+    void clickLoopOut() { loopOutButton.triggerClick(); }
+    void clickLoopScale (double factor) { (factor < 1.0 ? loopHalf : loopDouble).triggerClick(); }
+
+    /** Beat jump, pressed the way a mouse presses it. */
+    void clickBeatJump (int direction) { (direction < 0 ? jumpBack : jumpForward).triggerClick(); }
+
+    /** The length a beat jump will use: the same length the loop pads are on. */
+    int beatJumpBeats() const noexcept { return currentLoopBeats; }
+
     /** The loop length buttons, pressed the way a mouse presses them. */
     void clickLoopLength (int beats)
     {
@@ -215,6 +226,12 @@ public:
     std::function<void (float)> onDeckFxChanged;
     std::function<void (int beats)> onLoopSet;
     std::function<void()> onLoopOff;
+    // The looper: in and out pressed by hand, then halved or doubled.
+    std::function<void()> onLoopIn;
+    std::function<void()> onLoopOut;
+    std::function<void (double)> onLoopScale;
+    // Beat jump: forward and back by the length the pads are on.
+    std::function<void (int)> onBeatJump;
     std::function<void (double)> onTempoChanged;   // percent, + means faster
 
     Deck* deck = nullptr;
@@ -299,6 +316,15 @@ private:
     // The second bank of pads: the eight beat loops the REV1 sends on its own
     // note range, so the hardware's loop bank has something to press.
     std::array<juce::TextButton, 8> loopPads;
+
+    // The performance row: the looper's four buttons and the beat jump pair. Two pads of
+    // the row are left out rather than filled with something that does nothing.
+    juce::TextButton loopInButton { "IN" };
+    juce::TextButton loopOutButton { "OUT" };
+    juce::TextButton loopHalf { "\xc2\xbd" };
+    juce::TextButton loopDouble { "\xc3\x97" "2" };
+    juce::TextButton jumpBack { "\xc2\xab" "4" };
+    juce::TextButton jumpForward { "4\xc2\xbb" };
     double loopInSeconds = -1.0;
     int currentLoopBeats = 4;
     // The cue times the pads were last given, so the proof reads "set" from the cue
@@ -310,6 +336,7 @@ private:
     // The second pad row is the loop lengths, and under a CUES heading with no label of
     // its own it read as a second row of cues.
     juce::Label loopPadsLabel { {}, "LOOP" };
+    juce::Label performLabel { {}, "PERFORM" };
     juce::Label mixInLabel { {}, "MIX IN" };
     juce::Label mixOutLabel { {}, "MIX OUT" };
 

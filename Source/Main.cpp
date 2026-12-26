@@ -722,6 +722,21 @@ public:
                 component.proofDeckStep (20);
                 std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", caseIndex, tick);
             }
+            else if (caseIndex == 21 && (tick == 10 || tick == 14 || tick == 18))
+            {
+                // The rest of the beat jump case: back on deck A, then the same pair on
+                // deck B, four seconds apart so each landing is measured on its own.
+                const int step = tick == 10 ? 23 : (tick == 14 ? 24 : 25);
+                component.proofDeckStep (step);
+                std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", step, tick);
+            }
+            else if (caseIndex == 22 && (tick == 10 || tick == 14 || tick == 18 || tick == 22))
+            {
+                // The looper: out on a later beat, then double, then halve, then release.
+                const int step = tick == 10 ? 27 : (tick == 14 ? 28 : (tick == 18 ? 29 : 30));
+                component.proofDeckStep (step);
+                std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", step, tick);
+            }
             else if (caseIndex == 7 && tick >= 7 && tick <= 10)
             {
                 // The crossfader travels a quarter at a time, so the recording shows a
@@ -742,7 +757,7 @@ public:
             // of the handover and read deck B at -62 dB, which is deck B coming up, not
             // deck B left behind. The case now runs past the longest transition the app can
             // ask for, so "deck B is up at the end" means the handover finished.
-            if (tick >= (caseIndex == 14 ? 95 : 18))
+            if (tick >= (caseIndex == 14 ? 95 : (caseIndex == 21 ? 26 : (caseIndex == 22 ? 30 : 18))))
             {
                 component.stopRecording();
                 std::printf ("{\"deckProofDone\": true, \"ticks\": %d}\n", tick);

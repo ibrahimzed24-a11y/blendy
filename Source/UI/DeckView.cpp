@@ -354,6 +354,11 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
             addAndMakeVisible (*entry.button);
         }
 
+        // The two glyph labels go through fromUTF8: a narrow literal widens each byte as
+        // Latin-1, and the half and the times sign then read as two characters ("A a half").
+        loopHalf.setButtonText (juce::String::fromUTF8 ("\xc2\xbd"));
+        loopDouble.setButtonText (juce::String::fromUTF8 ("\xc3\x97") + "2");
+
         loopInButton.onClick = [this] { if (onLoopIn != nullptr) onLoopIn(); };
         loopOutButton.onClick = [this] { if (onLoopOut != nullptr) onLoopOut(); };
         loopHalf.onClick = [this] { if (onLoopScale != nullptr) onLoopScale (0.5); };

@@ -321,8 +321,8 @@ private:
     // the row are left out rather than filled with something that does nothing.
     juce::TextButton loopInButton { "IN" };
     juce::TextButton loopOutButton { "OUT" };
-    juce::TextButton loopHalf { "\xc2\xbd" };
-    juce::TextButton loopDouble { "\xc3\x97" "2" };
+    juce::TextButton loopHalf;
+    juce::TextButton loopDouble;
     juce::TextButton jumpBack { "\xc2\xab" "4" };
     juce::TextButton jumpForward { "4\xc2\xbb" };
     double loopInSeconds = -1.0;

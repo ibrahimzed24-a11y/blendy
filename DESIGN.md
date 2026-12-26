@@ -139,7 +139,7 @@ Layout rules:
 
 - The two waveforms stack, each the full width of the window, above the two deck cards. They are the largest thing on screen and they grow first: the strip height is what is left after the cards and the mixer row have their minimums.
 - The deck cards sit side by side under the waveforms and mirror each other: deck B's jog and pitch fader are on its outer (right) edge, deck A's on its left, so the two inner edges stay symmetric.
-- Vertical order inside a card, top to bottom: transport row, loop and grid row, pads (three rows: cues, loop lengths, performance), EQ row with the fader and meter. The performance row is the looper's four buttons and the beat jump pair; its height comes from the waveform strips, never from hiding a control that was already there.
+- Vertical order inside a card, top to bottom: header row (track name, grid cluster, beat jump pair), transport row, loop row (length pads, LOOP, then the looper's IN, OUT, half and double), two pad rows (cues, loop lengths), EQ row with the fader and meter. The header and the loop row carry the new controls because both rows were full at the smallest window; nothing already on the card was hidden to make room.
 - The mixer row holds the crossfader and the output controls, and nothing else: cue mix, phones and split live at its right end.
 - Everything aligns to the 8 px grid. A control that cannot sit on the grid is not drawn.
 - The library takes three tenths of the window, but never so much that the deck block falls under `deck.block.floor`; it snaps to whole rows, so the list never ends in half a row.

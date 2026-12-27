@@ -500,7 +500,7 @@ def main():
                     continue
                 if jumps and jumps[-1][0] == jump:
                     continue
-                jumps.append((jump, row.get("jumpPads") or []))
+                jumps.append((jump, row.get("jumpPads") or [], row.get("lengthPads") or {}))
                 samples = row.get("recordedSamples") or 0
                 last_jump_at = max(last_jump_at, samples / audio.rate if audio.rate else 0.0)
 
@@ -512,7 +512,7 @@ def main():
                         (0, 1, 64), (0, -1, 64),
                         (0, 1, 128), (0, -1, 128)]
             print(f"  measured: {len(jumps)} jump(s)")
-            for number, (jump, pads) in enumerate(jumps):
+            for number, (jump, pads, lengths) in enumerate(jumps):
                 deck = jump.get("deck")
                 beats = jump.get("beats", 0)
                 direction = jump.get("dir", 0)
@@ -540,13 +540,22 @@ def main():
                       f"{direction:+d} x {said}: {start:.3f} -> {end:.3f} s "
                       f"(moved {moved:+.3f} s, {jumped:+d} beat(s) on the grid), "
                       f"{off_grid:.3f} of a beat off the grid")
+                if beats == 4:
+                    unit = lengths.get("unitA" if deck == 0 else "unitB")
+                    names = lengths.get("A" if deck == 0 else "B") or []
+                    print(f"  measured: the length row reads {names} in {unit}")
+                    if unit != "BEAT" or names != ["1", "2", "4", "8"]:
+                        failures.append(f"case 21: the length row reads {names} in {unit}, "
+                                        f"not the four beat lengths in BEAT")
+
                 if number >= len(expected) or (deck, direction, beats) != expected[number]:
                     failures.append(f"case 21: jump {number + 1} was deck {deck} "
                                     f"direction {direction} of {beats} beat(s), not the "
                                     f"{expected[number]} asked for")
 
                 # The pads say the length before it is used: a jump of eight bars has to
-                # be asked for by a pad reading eight, not by one reading thirty-two.
+                # be asked for by a pad reading eight, not by one reading thirty-two, and
+                # the four length pads have to be in the unit the jump is counted in.
                 if beats >= 32:
                     want = beats // 4
                     said_pads = pads[0:2] if deck == 0 else pads[2:4]
@@ -554,6 +563,13 @@ def main():
                     if said_pads != ["\u00ab" + str(want), str(want) + "\u00bb"]:
                         failures.append(f"case 21: the jump pads read {said_pads}, not "
                                         f"a pair saying {want} bar(s)")
+
+                    unit = lengths.get("unitA" if deck == 0 else "unitB")
+                    names = lengths.get("A" if deck == 0 else "B") or []
+                    print(f"  measured: the length row reads {names} in {unit}")
+                    if unit != "BARS" or names != ["4", "8", "16", "32"]:
+                        failures.append(f"case 21: the length row reads {names} in {unit}, "
+                                        f"not the four bar lengths in BARS")
                 if beat_seconds and jumped != direction * beats:
                     failures.append(f"case 21: jump {number + 1} crossed {jumped:+d} beats of the "
                                     f"grid, not the {direction * beats:+d} asked for")

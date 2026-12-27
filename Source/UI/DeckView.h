@@ -123,21 +123,62 @@ public:
     /** The length a beat jump will use: the same length the loop pads are on. */
     int beatJumpBeats() const noexcept { return currentLoopBeats; }
 
-    /** The loop length buttons, pressed the way a mouse presses them. */
+    /** The loop length buttons, pressed the way a mouse presses them, by length in beats. */
     void clickLoopLength (int beats)
     {
-        if (beats == 1) loop1.triggerClick();
-        else if (beats == 2) loop2.triggerClick();
-        else if (beats == 8) loop8.triggerClick();
-        else if (beats == 32) bar8.triggerClick();
-        else if (beats == 64) bar16.triggerClick();
-        else if (beats == 128) bar32.triggerClick();
-        else loop4.triggerClick();
+        if (lengthInBars && beats % 4 == 0)
+        {
+            clickBarLength (beats / 4);
+            return;
+        }
+
+        const int* values = beatPadBeats();
+        int index = 0;
+
+        for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
+        {
+            if (values[index] == beats)
+            {
+                button->triggerClick();
+                return;
+            }
+
+            ++index;
+        }
+
+        loop4.triggerClick();
     }
 
-    /** A length counted in bars, which is how a performer counts a long jump: eight bars
-        is thirty-two beats in four-four. */
-    void clickBarLength (int bars) { clickLoopLength (juce::jmax (1, bars) * 4); }
+    /** A length counted in bars, which is how a performer counts a long jump: eight bars is
+        thirty-two beats in four-four. Presses the unit toggle first when the pads are
+        showing beats, the way a performer would have to. */
+    void clickBarLength (int bars)
+    {
+        if (! lengthInBars)
+            lengthUnit.triggerClick();
+
+        const int* values = barPadBeats();
+        int index = 0;
+
+        for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
+        {
+            if (values[index] == juce::jmax (1, bars) * 4)
+            {
+                button->triggerClick();
+                return;
+            }
+
+            ++index;
+        }
+    }
+
+    /** What the unit toggle and the four length pads say, as they are drawn. */
+    juce::String lengthUnitText() const { return lengthUnit.getButtonText(); }
+    juce::String lengthPadText (int index) const
+    {
+        const juce::TextButton* pads[4] = { &loop1, &loop2, &loop4, &loop8 };
+        return pads[juce::jlimit (0, 3, index)]->getButtonText();
+    }
 
     /** What the jump pair says it will do, as it is drawn. */
     juce::String jumpBackText() const { return jumpBack.getButtonText(); }
@@ -290,6 +331,11 @@ private:
 
     SectionNow currentSection() const;
     void updateLoopButtons (bool active, int beats);
+    void chooseLength (int index);
+    void applyLengthLabels();
+    bool lengthFitsUnit() const;
+    static const int* beatPadBeats();
+    static const int* barPadBeats();
 
     int index = 0;
     juce::String name;
@@ -317,10 +363,10 @@ private:
     juce::TextButton syncButton { "SYNC" };
 
     juce::TextButton loop1 { "1" }, loop2 { "2" }, loop4 { "4" }, loop8 { "8" };
-    // The long lengths, counted in bars: eight, sixteen and thirty-two. A jump that skips
-    // a section is asked for in bars, and thirty-two beats on a pad reads as a beat count.
-    juce::TextButton bar8 { "8" }, bar16 { "16" }, bar32 { "32" };
-    juce::Label barLabel { {}, "BAR" };
+    // The unit the four length pads are in. One control, not three more pads: the pads are
+    // renamed in place, so every length stays on the faceplate at every window size.
+    juce::TextButton lengthUnit { "BEAT" };
+    bool lengthInBars = false;
     juce::TextButton loopToggle { "LOOP" };
 
     // The reference puts a pitch fader beside the jog; the deck cannot be mixed

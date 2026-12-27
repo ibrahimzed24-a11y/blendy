@@ -4618,6 +4618,11 @@ juce::String MainComponent::proofState (int combo)
       << ", \"outgoing\": " << engine.getOutgoingDeck()
       << ", \"jumpPads\": [\"" << deckA->jumpBackText() << "\", \"" << deckA->jumpForwardText()
       << "\", \"" << deckB->jumpBackText() << "\", \"" << deckB->jumpForwardText() << "\"]"
+      << ", \"lengthPads\": {\"A\": [\"" << deckA->lengthPadText (0) << "\", \"" << deckA->lengthPadText (1)
+      << "\", \"" << deckA->lengthPadText (2) << "\", \"" << deckA->lengthPadText (3) << "\"], \"unitA\": \""
+      << deckA->lengthUnitText() << "\", \"B\": [\"" << deckB->lengthPadText (0) << "\", \""
+      << deckB->lengthPadText (1) << "\", \"" << deckB->lengthPadText (2) << "\", \""
+      << deckB->lengthPadText (3) << "\"], \"unitB\": \"" << deckB->lengthUnitText() << "\"}"
       << ", \"lastJump\": {\"deck\": " << lastJump.deck
       << ", \"beats\": " << lastJump.beats
       << ", \"dir\": " << lastJump.direction

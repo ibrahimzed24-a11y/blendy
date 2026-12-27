@@ -200,8 +200,9 @@ its words is a blank space where the bar and the beat should be, which is how it
 
 `Blendy --deckcase 21` plays a flat deck and presses the jump pair four times at four beats:
 forward on deck A, back on deck A, then the same pair on deck B. It then presses the BAR
-pads and jumps again, forward and back for each of eight, sixteen and thirty-two bars, which
-are thirty-two, sixty-four and one hundred and twenty-eight beats. The app reports the two
+pads, presses the BEAT/BARS toggle beside them, and jumps again, forward and back for each
+of eight, sixteen and thirty-two bars, which are thirty-two, sixty-four and one hundred and
+twenty-eight beats. The app reports the two
 times it jumped between, so the check holds the jump to its own arithmetic rather than
 reading a position a second later: exactly `direction x beats x 60/bpm` within 5 ms, and a
 landing that sits on a beat of the grid within 0.02 of a beat. For the bar lengths it also

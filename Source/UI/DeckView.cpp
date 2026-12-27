@@ -177,64 +177,44 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         addAndMakeVisible (*label);
     }
 
-    // Loop lengths, in beats.
-    int beats = 1;
+    // The four length pads, which are the same four pads in either unit: beats, or bars.
+    // One row rather than two, so every length is on the faceplate at every window size,
+    // and the unit is a single control beside them that says which it is.
+    int padIndex = 0;
     for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
     {
-        const int thisBeats = beats;
+        const int thisPad = padIndex;
         button->setClickingTogglesState (true);
         button->setRadioGroupId (8100 + index);
         button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
         button->setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
-        button->onClick = [this, thisBeats]
-        {
-            currentLoopBeats = thisBeats;
-            updateLoopButtons (loopToggle.getToggleState(), currentLoopBeats);
-
-            // A length chosen while a loop is running moves that loop. Chosen while
-            // nothing is running it only selects, and LOOP starts it: otherwise this
-            // press would light the LOOP button, and the next press would release the
-            // loop the performer was trying to start.
-            if (loopToggle.getToggleState() && onLoopSet != nullptr)
-                onLoopSet (thisBeats);
-        };
+        button->onClick = [this, thisPad] { chooseLength (thisPad); };
         addAndMakeVisible (*button);
-        beats *= 2;
+        ++padIndex;
     }
 
-    // The long lengths, in bars, in the same row and the same radio group: one length is
-    // chosen at a time whether it is counted in beats or in bars, and the choice is what
-    // both the loop and the jump use.
-    barLabel.setText ("BAR", juce::dontSendNotification);
-    barLabel.setFont (type::label());
-    barLabel.setColour (juce::Label::textColourId, colour::textSecondary);
-    barLabel.setJustificationType (juce::Justification::centredLeft);
-    addAndMakeVisible (barLabel);
-
-    int bars = 8;
-    for (auto* button : { &bar8, &bar16, &bar32 })
+    // BEAT or BARS, saying which unit the four pads are in. It is a small control with its
+    // own word on it, so the row never has to be read twice.
+    lengthUnit.setClickingTogglesState (false);
+    lengthUnit.setColour (juce::TextButton::buttonColourId, colour::surfacePanel);
+    lengthUnit.setColour (juce::TextButton::textColourOffId, colour::textSecondary);
+    lengthUnit.onClick = [this]
     {
-        const int thisBeats = bars * 4;
-        button->setClickingTogglesState (true);
-        button->setRadioGroupId (8100 + index);
-        button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-        button->setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
-        // The same ink as the jump pair they set, so the three read as jump lengths and not
-        // as three more loop lengths when the caption has given way.
-        button->setColour (juce::TextButton::textColourOffId, colour::accentSignal);
-        button->setColour (juce::TextButton::textColourOnId, colour::accentSignal);
-        button->setTooltip ("Jump length " + juce::String (bars) + " bars");
-        button->onClick = [this, thisBeats]
-        {
-            currentLoopBeats = thisBeats;
-            updateLoopButtons (loopToggle.getToggleState(), currentLoopBeats);
+        lengthInBars = ! lengthInBars;
 
-            if (loopToggle.getToggleState() && onLoopSet != nullptr)
-                onLoopSet (thisBeats);
-        };
-        addAndMakeVisible (*button);
-        bars *= 2;
-    }
+        // The chosen length is kept when the other unit has it, and set to the first one
+        // when it does not: a row that shows nothing lit reads as a broken control.
+        if (! lengthFitsUnit())
+            currentLoopBeats = lengthInBars ? 16 : 4;
+
+        applyLengthLabels();
+        updateLoopButtons (loopToggle.getToggleState(), currentLoopBeats);
+
+        if (loopToggle.getToggleState() && onLoopSet != nullptr)
+            onLoopSet (currentLoopBeats);
+    };
+    addAndMakeVisible (lengthUnit);
+    applyLengthLabels();
 
     // The grid: two buttons that move the first beat a quarter beat at a time, and a
     // label that says how far it has been moved. Four presses rotate the bar, which is
@@ -873,20 +853,16 @@ void DeckView::updateLoopButtons (bool active, int beats)
         loopPads[static_cast<size_t> (i)].setToggleState (beats == loopBeats[i],
                                                           juce::dontSendNotification);
 
-    loop1.setToggleState (beats == 1, juce::dontSendNotification);
-    loop2.setToggleState (beats == 2, juce::dontSendNotification);
-    loop4.setToggleState (beats == 4, juce::dontSendNotification);
-    loop8.setToggleState (beats == 8, juce::dontSendNotification);
-
-    bar8.setToggleState (beats == 32, juce::dontSendNotification);
-    bar16.setToggleState (beats == 64, juce::dontSendNotification);
-    bar32.setToggleState (beats == 128, juce::dontSendNotification);
+    const int* padValues = lengthInBars ? barPadBeats() : beatPadBeats();
+    int pad = 0;
+    for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
+        button->setToggleState (beats == padValues[pad++], juce::dontSendNotification);
 
     // The jump pair says what it will do. A button that says only "jump" makes the
-    // performer hold the length in his head as well as the mix. A length of eight bars or
-    // more is said in bars, because that is how it was asked for, and the tooltip carries
-    // the beat count as well so the two can be checked against each other.
-    const bool inBars = beats >= 32 && beats % 4 == 0;
+    // performer hold the length in his head as well as the mix. It says the length in the
+    // unit the pads are in, and the tooltip carries the beat count as well so the two can
+    // be checked against each other.
+    const bool inBars = lengthInBars && beats % 4 == 0;
     const auto length = juce::String (inBars ? beats / 4 : beats);
     const auto said = length
                     + (inBars ? juce::String (" bars (") + juce::String (beats) + " beats)"
@@ -895,6 +871,63 @@ void DeckView::updateLoopButtons (bool active, int beats)
     jumpForward.setButtonText (length + juce::String::fromUTF8 ("\xc2\xbb"));
     jumpBack.setTooltip ("Jump back " + said + ", on the grid");
     jumpForward.setTooltip ("Jump forward " + said + ", on the grid");
+}
+
+const int* DeckView::beatPadBeats()
+{
+    static const int values[4] = { 1, 2, 4, 8 };
+    return values;
+}
+
+const int* DeckView::barPadBeats()
+{
+    // Four, eight, sixteen and thirty-two bars, in beats. Four bars is the smallest whole
+    // bar a performer counts, and thirty-two is the longest jump asked for.
+    static const int values[4] = { 16, 32, 64, 128 };
+    return values;
+}
+
+bool DeckView::lengthFitsUnit() const
+{
+    const int* values = lengthInBars ? barPadBeats() : beatPadBeats();
+
+    for (int i = 0; i < 4; ++i)
+        if (values[i] == currentLoopBeats)
+            return true;
+
+    return false;
+}
+
+void DeckView::chooseLength (int index)
+{
+    const int beats = (lengthInBars ? barPadBeats() : beatPadBeats())[juce::jlimit (0, 3, index)];
+    currentLoopBeats = beats;
+    updateLoopButtons (loopToggle.getToggleState(), currentLoopBeats);
+
+    // A length chosen while a loop is running moves that loop. Chosen while nothing is
+    // running it only selects, and LOOP starts it: otherwise this press would light the
+    // LOOP button, and the next press would release the loop he was trying to start.
+    if (loopToggle.getToggleState() && onLoopSet != nullptr)
+        onLoopSet (beats);
+}
+
+void DeckView::applyLengthLabels()
+{
+    static const char* beatNames[4] = { "1", "2", "4", "8" };
+    static const char* barNames[4] = { "4", "8", "16", "32" };
+
+    int index = 0;
+    for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
+    {
+        button->setButtonText (lengthInBars ? barNames[index] : beatNames[index]);
+        button->setTooltip (lengthInBars ? juce::String (barNames[index]) + " bars"
+                                         : juce::String (beatNames[index]) + " beats");
+        ++index;
+    }
+
+    lengthUnit.setButtonText (lengthInBars ? "BARS" : "BEAT");
+    lengthUnit.setTooltip (lengthInBars ? "The lengths are in bars; press for beats"
+                                        : "The lengths are in beats; press for bars");
 }
 
 void DeckView::applyGainDb (double db)
@@ -1362,14 +1395,22 @@ void DeckView::resized()
         loopRow.removeFromRight (metrics::space1);
     }
 
-    const int loopButtonWidth = juce::jlimit (18, 34,
-                                              (loopRow.getWidth() - metrics::space1 * 3) / 4);
+    // One control more than the row had: the unit toggle sits beside the four pads it
+    // renames, and the pads give up the width for it. Measured at the smallest window: the
+    // four pads and the toggle fit, and every length stays on the faceplate.
+    const int unitWidth = juce::jlimit (26, 38, loopRow.getWidth() / 11);
+    const int loopButtonWidth = juce::jlimit (16, 34,
+                                              (loopRow.getWidth() - unitWidth
+                                                 - metrics::space1 * 4) / 4);
 
     // Segmented: the four length pills sit against each other with no gap, the way a
     // segmented control does, and the active one is the only one a step lighter.
     for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
         button->setBounds (loopRow.removeFromLeft (loopButtonWidth)
                                .withTrimmedTop (2).withTrimmedBottom (2));
+
+    loopRow.removeFromLeft (metrics::space1);
+    lengthUnit.setBounds (loopRow.removeFromLeft (unitWidth).withTrimmedTop (2).withTrimmedBottom (2));
     bounds.removeFromTop (rowGap);
 
     auto eqRow = bounds.removeFromBottom (eqHeight);
@@ -1389,46 +1430,7 @@ void DeckView::resized()
     // smallest window: a length pushed off either of them is a length that cannot be
     // pressed, which is what the layout proof caught twice. Thirty-four pixels is the floor
     // under the word BAR, which is what it needs to draw whole.
-    const int barCaptionWidth = juce::jlimit (34, 44, padArea.getWidth() / 12);
-    int barPadWidth = juce::jlimit (22, 40, padArea.getWidth() / 16);
-    bool showBarCaption = false;
-    bool showBarPads = true;
-
-    // The eight loop lengths are measured first and keep the width their own labels need:
-    // a loop length that falls off the row, or draws as "1...", is a length that cannot be
-    // read or pressed. The caption gives way first, then the bar pads narrow, and at the
-    // smallest window the bar group goes altogether: the same three lengths are on the
-    // bank's own 32, 64 and 128 pads, and the jump pair says them in bars either way.
-    // Measured, not guessed: the first attempt lost the 128 pad, the second drew the
-    // caption as an ellipsis at both sizes, the third cut 128 to "1..." on the Mac.
-    for (;;)
-    {
-        const int loopNeeds = padColumns * 28 + metrics::space1 * (padColumns - 1);
-        const int withCaption = barCaptionWidth + metrics::space1 * 4 + barPadWidth * 3;
-        const int withoutCaption = metrics::space1 * 3 + barPadWidth * 3;
-
-        if (padArea.getWidth() - withCaption >= loopNeeds)
-        {
-            showBarCaption = true;
-            break;
-        }
-
-        if (padArea.getWidth() - withoutCaption >= loopNeeds)
-            break;
-
-        if (barPadWidth <= 18)
-        {
-            showBarPads = false;
-            break;
-        }
-
-        barPadWidth -= 2;
-    }
-
-    barLabel.setVisible (showBarCaption);
-
-    for (auto* button : { &bar8, &bar16, &bar32 })
-        button->setVisible (showBarPads);
+    const int padWidth = (padArea.getWidth() - metrics::space1 * (padColumns - 1)) / padColumns;
     // Two rows in whatever height is left, never taller than that: a floor of sixteen
     // pushed the second row over the EQ when the card was short.
     const int padHeight = juce::jmax (12, (padArea.getHeight() - metrics::space1) / padRows);
@@ -1448,29 +1450,6 @@ void DeckView::resized()
             cueLabel.setBounds (caption);
         else
             loopPadsLabel.setBounds (caption);
-
-        // The bar group is placed first, from the right, so it cannot be the thing that
-        // falls off the row: the eight loop lengths take what is left and shrink to fit.
-        if (row == 1 && showBarPads)
-        {
-            line.removeFromRight (metrics::space1);
-            for (auto* button : { &bar32, &bar16, &bar8 })
-            {
-                button->setBounds (line.removeFromRight (barPadWidth));
-                line.removeFromRight (metrics::space1);
-            }
-
-            if (showBarCaption)
-            {
-                line.removeFromRight (metrics::space1);
-                barLabel.setBounds (line.removeFromRight (barCaptionWidth));
-            }
-
-            line.removeFromRight (metrics::space2);
-        }
-
-        const int padWidth = juce::jmax (16, (line.getWidth() - metrics::space1 * (padColumns - 1))
-                                                   / padColumns);
 
         for (int column = 0; column < padColumns; ++column)
         {

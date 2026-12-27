@@ -493,6 +493,7 @@ def main():
             # the grid rather than reading a row printed a second later, and then checks
             # the recording for a gap at the seam.
             jumps = []
+            last_jump_at = 0.0
             for row in rows:
                 jump = row.get("lastJump") or {}
                 if not jump.get("valid"):
@@ -500,6 +501,8 @@ def main():
                 if jumps and jumps[-1] == jump:
                     continue
                 jumps.append(jump)
+                samples = row.get("recordedSamples") or 0
+                last_jump_at = max(last_jump_at, samples / audio.rate if audio.rate else 0.0)
 
             expected = [(0, 1), (0, -1), (1, 1), (1, -1)]
             print(f"  measured: {len(jumps)} jump(s)")
@@ -549,7 +552,10 @@ def main():
             quiet = 0
             window = 0.02
             at = 3.0
-            end_at = audio.frames / audio.rate - 0.5
+            # Up to a second and a half after the last jump, and no further: the fixture
+            # track is 24 seconds long and the case runs longer than the track, so the
+            # silence at the end of the file is the track ending, not a jump breaking.
+            end_at = min(audio.frames / audio.rate - 0.5, last_jump_at + 1.5)
             while at + window < end_at:
                 if audio.rms(at, at + window) < -55.0:
                     quiet += 1

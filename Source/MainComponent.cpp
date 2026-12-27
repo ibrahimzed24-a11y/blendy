@@ -4007,6 +4007,10 @@ void MainComponent::proofDeckSetup (int step)
     // listen for, so both decks play.
     if (deckCaseIndex == 21)
     {
+        // Four beats, the length a jump is measured at, chosen on both decks the way a
+        // performer chooses it before he jumps.
+        deckA->clickLoopLength (4);
+        deckB->clickLoopLength (4);
         engine.deck (1).seekSeconds (0.0);
         deckB->clickPlay();
 

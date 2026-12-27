@@ -1359,7 +1359,12 @@ void DeckView::resized()
 
     // Seven lengths now: four counted in beats and three in bars, each group segmented and
     // the bar group captioned, so a pad reading 8 is never ambiguous between the two.
-    const int barCaptionWidth = juce::jlimit (20, 28, loopRow.getWidth() / 20);
+    // The caption is measured, not guessed: a caption narrower than its own word draws as
+    // an ellipsis, which is how this one first read at both sizes.
+    juce::GlyphArrangement barWord;
+    barWord.addLineOfText (barLabel.getFont(), "BAR", 0.0f, 0.0f);
+    const int barCaptionWidth = juce::jmin (loopRow.getWidth() / 8,
+                                            juce::roundToInt (barWord.getBoundingBox (0, -1, true).getWidth()) + 8);
     const int loopButtonWidth = juce::jlimit (16, 30,
                                               (loopRow.getWidth() - barCaptionWidth
                                                  - metrics::space1 * 4) / 7);

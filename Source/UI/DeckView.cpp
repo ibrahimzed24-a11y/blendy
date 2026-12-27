@@ -208,7 +208,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     barLabel.setText ("BAR", juce::dontSendNotification);
     barLabel.setFont (type::label());
     barLabel.setColour (juce::Label::textColourId, colour::textSecondary);
-    barLabel.setJustificationType (juce::Justification::centredRight);
+    barLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (barLabel);
 
     int bars = 8;
@@ -1286,18 +1286,6 @@ void DeckView::resized()
         jumpForward.setBounds (titleRow.removeFromRight (jumpWidth).reduced (0, 1));
         titleRow.removeFromRight (metrics::space1);
         jumpBack.setBounds (titleRow.removeFromRight (jumpWidth).reduced (0, 1));
-
-        // The bar lengths sit beside the jump pair they set, not in the loop row: the loop
-        // row is full at the smallest window, and the one time a pad was pushed off it the
-        // layout proof caught a length that could not be pressed. The header has the room,
-        // because the track name gives way instead.
-        titleRow.removeFromRight (metrics::space2);
-        for (auto* button : { &bar32, &bar16, &bar8 })
-            button->setBounds (titleRow.removeFromRight (jumpWidth).reduced (0, 1));
-
-        titleRow.removeFromRight (metrics::space1);
-        barLabel.setBounds (titleRow.removeFromRight (juce::jmin (34, titleRow.getWidth() / 3)));
-
         titleRow.removeFromRight (metrics::space2);
 
         const int nudgeWidth = juce::jlimit (18, 24, titleRow.getWidth() / 18);
@@ -1390,7 +1378,15 @@ void DeckView::resized()
 
     const int padColumns = 8;
     const int padRows = 2;
-    const int padWidth = (padArea.getWidth() - metrics::space1 * (padColumns - 1)) / padColumns;
+
+    // The three bar lengths live at the right end of the loop-length bank row, in their own
+    // group with their own caption. The loop row and the header row are both full at the
+    // smallest window: a length pushed off either of them is a length that cannot be
+    // pressed, which is what the layout proof caught twice.
+    const int barCaptionWidth = juce::jlimit (24, 34, padArea.getWidth() / 16);
+    const int barPadWidth = juce::jlimit (24, 44, padArea.getWidth() / 14);
+    const int bankWidth = padArea.getWidth() - barCaptionWidth - barPadWidth * 3 - metrics::space1 * 4;
+    const int padWidth = (bankWidth - metrics::space1 * (padColumns - 1)) / padColumns;
     // Two rows in whatever height is left, never taller than that: a floor of sixteen
     // pushed the second row over the EQ when the card was short.
     const int padHeight = juce::jmax (12, (padArea.getHeight() - metrics::space1) / padRows);
@@ -1420,6 +1416,18 @@ void DeckView::resized()
                 cuePads[static_cast<size_t> (column)].setBounds (cell);
             else
                 loopPads[static_cast<size_t> (column)].setBounds (cell);
+        }
+
+        if (row == 1)
+        {
+            line.removeFromLeft (metrics::space1);
+            barLabel.setBounds (line.removeFromLeft (barCaptionWidth));
+
+            for (auto* button : { &bar8, &bar16, &bar32 })
+            {
+                button->setBounds (line.removeFromLeft (barPadWidth));
+                line.removeFromLeft (metrics::space1);
+            }
         }
     }
 

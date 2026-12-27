@@ -1385,7 +1385,22 @@ void DeckView::resized()
     // pressed, which is what the layout proof caught twice. Thirty-four pixels is the floor
     // under the word BAR, which is what it needs to draw whole.
     const int barCaptionWidth = juce::jlimit (34, 44, padArea.getWidth() / 12);
-    const int barPadWidth = juce::jlimit (24, 44, padArea.getWidth() / 14);
+    int barPadWidth = juce::jlimit (20, 40, padArea.getWidth() / 16);
+
+    // The bar pads give way before the eight loop lengths do: a bar pad carries two digits
+    // and a loop pad carries three, and a loop length that falls off the row is a length
+    // that cannot be pressed. Measured, not guessed: the first attempt lost the 128 pad at
+    // the smallest window while every pad still had a box.
+    for (;;)
+    {
+        const int barGroup = barCaptionWidth + metrics::space1 * 3 + barPadWidth * 3;
+        const int loopNeeds = padColumns * 20 + metrics::space1 * (padColumns - 1);
+
+        if (barPadWidth <= 18 || padArea.getWidth() - barGroup - metrics::space1 * 2 >= loopNeeds)
+            break;
+
+        barPadWidth -= 2;
+    }
     // Two rows in whatever height is left, never taller than that: a floor of sixteen
     // pushed the second row over the EQ when the card was short.
     const int padHeight = juce::jmax (12, (padArea.getHeight() - metrics::space1) / padRows);

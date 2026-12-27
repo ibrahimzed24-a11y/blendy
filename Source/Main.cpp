@@ -421,6 +421,36 @@ public:
                                                  label.toRawUTF8(), area.getX(), area.getY(),
                                                  area.getWidth(), area.getHeight());
                                 }
+
+                                // A button whose own word does not fit its box draws as an
+                                // ellipsis, and "BE..." is a control whose name cannot be read:
+                                // the same fault as a control with no box, found three times by
+                                // eye before it was found here.
+                                if (auto* textButton = dynamic_cast<juce::TextButton*> (child))
+                                {
+                                    const auto words = textButton->getButtonText();
+
+                                    if (words.isNotEmpty())
+                                    {
+                                        juce::GlyphArrangement glyphs;
+                                        glyphs.addLineOfText (textButton->getLookAndFeel()
+                                                                  .getTextButtonFont (*textButton,
+                                                                                      (float) textButton->getHeight()),
+                                                              words, 0.0f, 0.0f);
+                                        const auto needs = glyphs.getNumGlyphs() > 0
+                                                             ? glyphs.getBoundingBox (0, glyphs.getNumGlyphs(), true)
+                                                                   .getWidth()
+                                                             : 0.0f;
+
+                                        if (needs > (float) child->getWidth() - 4.0f)
+                                        {
+                                            ++faults;
+                                            std::printf ("FAIL layout %s %s words need %.1f in %d\n",
+                                                         where.toRawUTF8(), label.toRawUTF8(),
+                                                         needs, child->getWidth());
+                                        }
+                                    }
+                                }
                             }
 
                             // A list scrolled inside its own window is not a control that has

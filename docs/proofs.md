@@ -190,6 +190,12 @@ clicked by a person.
 The run prints how many controls it found at each size and names every one without a box;
 the gate fails if it names any.
 
+It also measures every button's own word against the box it was given, and fails when the
+word needs more room: a box too narrow for its word draws as an ellipsis, and "BE..." is a
+control whose name cannot be read. That check was added after three clipping faults in a row
+on the same row of the faceplate, each of which a person saw in a photograph before the proof
+did.
+
 It also reads the bar and beat readout on both decks at each size, because that is a label
 rather than a button: it prints the width the layout gave it and the width its own words
 need, and fails if the words need more room than they were given. A readout narrower than

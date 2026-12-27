@@ -1398,7 +1398,18 @@ void DeckView::resized()
     // One control more than the row had: the unit toggle sits beside the four pads it
     // renames, and the pads give up the width for it. Measured at the smallest window: the
     // four pads and the toggle fit, and every length stays on the faceplate.
-    const int unitWidth = juce::jlimit (26, 38, loopRow.getWidth() / 11);
+    // The toggle carries a word, and a box narrower than the word draws as "BE...": the
+    // width comes from the word itself, with thirty-four as the floor under "BARS".
+    juce::GlyphArrangement unitWord;
+    unitWord.addLineOfText (lengthUnit.getLookAndFeel()
+                                .getTextButtonFont (lengthUnit, (float) loopHeight),
+                            "BARS", 0.0f, 0.0f);
+    const int unitTextWidth = unitWord.getNumGlyphs() > 0
+                                ? juce::roundToInt (unitWord.getBoundingBox (0, unitWord.getNumGlyphs(), true)
+                                                        .getWidth())
+                                : 0;
+    const int unitWidth = juce::jmin (loopRow.getWidth() / 4,
+                                      juce::jmax (34, unitTextWidth + 10));
     const int loopButtonWidth = juce::jlimit (16, 34,
                                               (loopRow.getWidth() - unitWidth
                                                  - metrics::space1 * 4) / 4);

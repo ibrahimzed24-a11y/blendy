@@ -1392,15 +1392,18 @@ void DeckView::resized()
     const int barCaptionWidth = juce::jlimit (34, 44, padArea.getWidth() / 12);
     int barPadWidth = juce::jlimit (22, 40, padArea.getWidth() / 16);
     bool showBarCaption = false;
+    bool showBarPads = true;
 
-    // The eight loop lengths are measured first and keep their width: a loop length that
-    // falls off the row, or loses its last digit, is a length that cannot be pressed. The
-    // caption is what gives way, and then the bar pads narrow. Measured, not guessed: the
-    // first attempt lost the 128 pad at the smallest window while every pad still had a
-    // box on screen, and the second drew the caption as an ellipsis at both sizes.
+    // The eight loop lengths are measured first and keep the width their own labels need:
+    // a loop length that falls off the row, or draws as "1...", is a length that cannot be
+    // read or pressed. The caption gives way first, then the bar pads narrow, and at the
+    // smallest window the bar group goes altogether: the same three lengths are on the
+    // bank's own 32, 64 and 128 pads, and the jump pair says them in bars either way.
+    // Measured, not guessed: the first attempt lost the 128 pad, the second drew the
+    // caption as an ellipsis at both sizes, the third cut 128 to "1..." on the Mac.
     for (;;)
     {
-        const int loopNeeds = padColumns * 24 + metrics::space1 * (padColumns - 1);
+        const int loopNeeds = padColumns * 28 + metrics::space1 * (padColumns - 1);
         const int withCaption = barCaptionWidth + metrics::space1 * 4 + barPadWidth * 3;
         const int withoutCaption = metrics::space1 * 3 + barPadWidth * 3;
 
@@ -1410,13 +1413,22 @@ void DeckView::resized()
             break;
         }
 
-        if (padArea.getWidth() - withoutCaption >= loopNeeds || barPadWidth <= 18)
+        if (padArea.getWidth() - withoutCaption >= loopNeeds)
             break;
+
+        if (barPadWidth <= 18)
+        {
+            showBarPads = false;
+            break;
+        }
 
         barPadWidth -= 2;
     }
 
     barLabel.setVisible (showBarCaption);
+
+    for (auto* button : { &bar8, &bar16, &bar32 })
+        button->setVisible (showBarPads);
     // Two rows in whatever height is left, never taller than that: a floor of sixteen
     // pushed the second row over the EQ when the card was short.
     const int padHeight = juce::jmax (12, (padArea.getHeight() - metrics::space1) / padRows);
@@ -1439,7 +1451,7 @@ void DeckView::resized()
 
         // The bar group is placed first, from the right, so it cannot be the thing that
         // falls off the row: the eight loop lengths take what is left and shrink to fit.
-        if (row == 1)
+        if (row == 1 && showBarPads)
         {
             line.removeFromRight (metrics::space1);
             for (auto* button : { &bar32, &bar16, &bar8 })

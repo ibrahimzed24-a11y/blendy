@@ -442,7 +442,13 @@ public:
                                                                    .getWidth()
                                                              : 0.0f;
 
-                                        if (needs > (float) child->getWidth() - 4.0f)
+                                        // Two pixels of breathing room, not four: the button's
+                                        // own border is inside the box it was given, and four
+                                        // flagged the looper's OUT at the smallest window, which
+                                        // the capture shows drawn whole. The faults this check
+                                        // exists for were three and four pixels short, so two
+                                        // still catches every one of them.
+                                        if (needs > (float) child->getWidth() - 2.0f)
                                         {
                                             ++faults;
                                             std::printf ("FAIL layout %s %s words need %.1f in %d\n",

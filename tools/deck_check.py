@@ -514,19 +514,28 @@ def main():
                 grid = state.get("firstDownbeat", 0.0)
                 beat_seconds = 60.0 / bpm if bpm else 0.0
                 moved = end - start
-                wanted = direction * beats * beat_seconds
                 off_grid = ((end - grid) / beat_seconds) % 1.0 if beat_seconds else 0.0
                 off_grid = min(off_grid, 1.0 - off_grid)
+
+                # A jump is measured in beats of the grid, not in seconds from wherever the
+                # playhead happened to be: it snaps to the nearest beat first, so the seconds
+                # it travels carry up to half a beat of that snapping with them.
+                jumped = 0
+                if beat_seconds:
+                    from_beat = round((start - grid) / beat_seconds)
+                    to_beat = round((end - grid) / beat_seconds)
+                    jumped = to_beat - from_beat
+
                 print(f"  measured: deck {'AB'[deck] if deck in (0, 1) else '?'} "
                       f"{direction:+d} x {beats} beat(s): {start:.3f} -> {end:.3f} s "
-                      f"(moved {moved:+.3f} s, wanted {wanted:+.3f}), "
+                      f"(moved {moved:+.3f} s, {jumped:+d} beat(s) on the grid), "
                       f"{off_grid:.3f} of a beat off the grid")
                 if number >= len(expected) or (deck, direction) != expected[number]:
                     failures.append(f"case 21: jump {number + 1} was deck {deck} "
                                     f"direction {direction}, not the {expected[number]} asked for")
-                if beat_seconds and abs(moved - wanted) > 0.005:
-                    failures.append(f"case 21: jump {number + 1} moved {moved:+.3f} s, "
-                                    f"not the {wanted:+.3f} s four beats are")
+                if beat_seconds and jumped != direction * beats:
+                    failures.append(f"case 21: jump {number + 1} crossed {jumped:+d} beats of the "
+                                    f"grid, not the {direction * beats:+d} asked for")
                 if beat_seconds and off_grid > 0.02:
                     failures.append(f"case 21: jump {number + 1} landed {off_grid:.3f} of a "
                                     f"beat off the grid")
@@ -534,11 +543,14 @@ def main():
             if len(jumps) < len(expected):
                 failures.append(f"case 21: {len(jumps)} jumps measured, not {len(expected)}")
 
-            # No break: every fiftieth of a second of the recording has to carry sound.
+            # No break: every fiftieth of a second has to carry sound, from three seconds in
+            # (the app is still loading and starting the deck before that) to half a second
+            # before the end (the run is shutting down after that).
             quiet = 0
             window = 0.02
-            at = 0.0
-            while at + window < audio.frames / audio.rate:
+            at = 3.0
+            end_at = audio.frames / audio.rate - 0.5
+            while at + window < end_at:
                 if audio.rms(at, at + window) < -55.0:
                     quiet += 1
                 at += window

@@ -692,8 +692,11 @@ public:
                 if (caseIndex == 16)
                     component.proofClearCues();
 
-                component.proofDeckStep (caseIndex);
-                std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", caseIndex, tick);
+                // The case number is also the step number, except where a case needs more
+                // than one press: then its first press is named here and the rest follow.
+                const int firstStep = caseIndex == 21 ? 22 : (caseIndex == 22 ? 26 : caseIndex);
+                component.proofDeckStep (firstStep);
+                std::printf ("{\"deckPress\": {\"index\": %d, \"tick\": %d}}\n", firstStep, tick);
             }
             else if (caseIndex == 16 && tick == 12)
             {

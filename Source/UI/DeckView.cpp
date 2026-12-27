@@ -219,6 +219,11 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         button->setRadioGroupId (8100 + index);
         button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
         button->setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
+        // The same ink as the jump pair they set, so the three read as jump lengths and not
+        // as three more loop lengths when the caption has given way.
+        button->setColour (juce::TextButton::textColourOffId, colour::accentSignal);
+        button->setColour (juce::TextButton::textColourOnId, colour::accentSignal);
+        button->setTooltip ("Jump length " + juce::String (bars) + " bars");
         button->onClick = [this, thisBeats]
         {
             currentLoopBeats = thisBeats;
@@ -1385,22 +1390,33 @@ void DeckView::resized()
     // pressed, which is what the layout proof caught twice. Thirty-four pixels is the floor
     // under the word BAR, which is what it needs to draw whole.
     const int barCaptionWidth = juce::jlimit (34, 44, padArea.getWidth() / 12);
-    int barPadWidth = juce::jlimit (20, 40, padArea.getWidth() / 16);
+    int barPadWidth = juce::jlimit (22, 40, padArea.getWidth() / 16);
+    bool showBarCaption = false;
 
-    // The bar pads give way before the eight loop lengths do: a bar pad carries two digits
-    // and a loop pad carries three, and a loop length that falls off the row is a length
-    // that cannot be pressed. Measured, not guessed: the first attempt lost the 128 pad at
-    // the smallest window while every pad still had a box.
+    // The eight loop lengths are measured first and keep their width: a loop length that
+    // falls off the row, or loses its last digit, is a length that cannot be pressed. The
+    // caption is what gives way, and then the bar pads narrow. Measured, not guessed: the
+    // first attempt lost the 128 pad at the smallest window while every pad still had a
+    // box on screen, and the second drew the caption as an ellipsis at both sizes.
     for (;;)
     {
-        const int barGroup = barCaptionWidth + metrics::space1 * 3 + barPadWidth * 3;
-        const int loopNeeds = padColumns * 20 + metrics::space1 * (padColumns - 1);
+        const int loopNeeds = padColumns * 24 + metrics::space1 * (padColumns - 1);
+        const int withCaption = barCaptionWidth + metrics::space1 * 4 + barPadWidth * 3;
+        const int withoutCaption = metrics::space1 * 3 + barPadWidth * 3;
 
-        if (barPadWidth <= 18 || padArea.getWidth() - barGroup - metrics::space1 * 2 >= loopNeeds)
+        if (padArea.getWidth() - withCaption >= loopNeeds)
+        {
+            showBarCaption = true;
+            break;
+        }
+
+        if (padArea.getWidth() - withoutCaption >= loopNeeds || barPadWidth <= 18)
             break;
 
         barPadWidth -= 2;
     }
+
+    barLabel.setVisible (showBarCaption);
     // Two rows in whatever height is left, never taller than that: a floor of sixteen
     // pushed the second row over the EQ when the card was short.
     const int padHeight = juce::jmax (12, (padArea.getHeight() - metrics::space1) / padRows);
@@ -1432,8 +1448,12 @@ void DeckView::resized()
                 line.removeFromRight (metrics::space1);
             }
 
-            line.removeFromRight (metrics::space1);
-            barLabel.setBounds (line.removeFromRight (barCaptionWidth));
+            if (showBarCaption)
+            {
+                line.removeFromRight (metrics::space1);
+                barLabel.setBounds (line.removeFromRight (barCaptionWidth));
+            }
+
             line.removeFromRight (metrics::space2);
         }
 

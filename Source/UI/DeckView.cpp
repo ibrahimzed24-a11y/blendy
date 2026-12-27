@@ -208,7 +208,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     barLabel.setText ("BAR", juce::dontSendNotification);
     barLabel.setFont (type::label());
     barLabel.setColour (juce::Label::textColourId, colour::textSecondary);
-    barLabel.setJustificationType (juce::Justification::centredLeft);
+    barLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (barLabel);
 
     int bars = 8;
@@ -1286,6 +1286,18 @@ void DeckView::resized()
         jumpForward.setBounds (titleRow.removeFromRight (jumpWidth).reduced (0, 1));
         titleRow.removeFromRight (metrics::space1);
         jumpBack.setBounds (titleRow.removeFromRight (jumpWidth).reduced (0, 1));
+
+        // The bar lengths sit beside the jump pair they set, not in the loop row: the loop
+        // row is full at the smallest window, and the one time a pad was pushed off it the
+        // layout proof caught a length that could not be pressed. The header has the room,
+        // because the track name gives way instead.
+        titleRow.removeFromRight (metrics::space2);
+        for (auto* button : { &bar32, &bar16, &bar8 })
+            button->setBounds (titleRow.removeFromRight (jumpWidth).reduced (0, 1));
+
+        titleRow.removeFromRight (metrics::space1);
+        barLabel.setBounds (titleRow.removeFromRight (juce::jmin (34, titleRow.getWidth() / 3)));
+
         titleRow.removeFromRight (metrics::space2);
 
         const int nudgeWidth = juce::jlimit (18, 24, titleRow.getWidth() / 18);
@@ -1357,36 +1369,14 @@ void DeckView::resized()
         loopRow.removeFromRight (metrics::space1);
     }
 
-    // Seven lengths now: four counted in beats and three in bars, each group segmented and
-    // the bar group captioned, so a pad reading 8 is never ambiguous between the two.
-    // The caption is measured, not guessed: a caption narrower than its own word draws as
-    // an ellipsis, which is how this one first read at both sizes.
-    juce::GlyphArrangement barWord;
-    barWord.addLineOfText (barLabel.getFont(), "BAR", 0.0f, 0.0f);
-    const int barTextWidth = barWord.getNumGlyphs() > 0
-                               ? juce::roundToInt (barWord.getBoundingBox (0, barWord.getNumGlyphs(), true)
-                                                       .getWidth())
-                               : 0;
-    // A caption narrower than its own word draws as an ellipsis, which is how this one
-    // read at both sizes twice. Thirty-four pixels is a floor under the word, and the
-    // measurement only ever widens it.
-    const int barCaptionWidth = juce::jmin (loopRow.getWidth() / 5,
-                                            juce::jmax (34, barTextWidth + 10));
-    const int loopButtonWidth = juce::jlimit (16, 30,
-                                              (loopRow.getWidth() - barCaptionWidth
-                                                 - metrics::space1 * 4) / 7);
+    const int loopButtonWidth = juce::jlimit (18, 34,
+                                              (loopRow.getWidth() - metrics::space1 * 3) / 4);
 
+    // Segmented: the four length pills sit against each other with no gap, the way a
+    // segmented control does, and the active one is the only one a step lighter.
     for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
         button->setBounds (loopRow.removeFromLeft (loopButtonWidth)
                                .withTrimmedTop (2).withTrimmedBottom (2));
-
-    loopRow.removeFromLeft (metrics::space1);
-    barLabel.setBounds (loopRow.removeFromLeft (barCaptionWidth).withTrimmedTop (2));
-
-    for (auto* button : { &bar8, &bar16, &bar32 })
-        button->setBounds (loopRow.removeFromLeft (loopButtonWidth)
-                               .withTrimmedTop (2).withTrimmedBottom (2));
-
     bounds.removeFromTop (rowGap);
 
     auto eqRow = bounds.removeFromBottom (eqHeight);

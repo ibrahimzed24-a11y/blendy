@@ -202,6 +202,35 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         beats *= 2;
     }
 
+    // The long lengths, in bars, in the same row and the same radio group: one length is
+    // chosen at a time whether it is counted in beats or in bars, and the choice is what
+    // both the loop and the jump use.
+    barLabel.setText ("BAR", juce::dontSendNotification);
+    barLabel.setFont (type::label());
+    barLabel.setColour (juce::Label::textColourId, colour::textSecondary);
+    barLabel.setJustificationType (juce::Justification::centredLeft);
+    addAndMakeVisible (barLabel);
+
+    int bars = 8;
+    for (auto* button : { &bar8, &bar16, &bar32 })
+    {
+        const int thisBeats = bars * 4;
+        button->setClickingTogglesState (true);
+        button->setRadioGroupId (8100 + index);
+        button->setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+        button->setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
+        button->onClick = [this, thisBeats]
+        {
+            currentLoopBeats = thisBeats;
+            updateLoopButtons (loopToggle.getToggleState(), currentLoopBeats);
+
+            if (loopToggle.getToggleState() && onLoopSet != nullptr)
+                onLoopSet (thisBeats);
+        };
+        addAndMakeVisible (*button);
+        bars *= 2;
+    }
+
     // The grid: two buttons that move the first beat a quarter beat at a time, and a
     // label that says how far it has been moved. Four presses rotate the bar, which is
     // the other half of the same control.
@@ -844,13 +873,23 @@ void DeckView::updateLoopButtons (bool active, int beats)
     loop4.setToggleState (beats == 4, juce::dontSendNotification);
     loop8.setToggleState (beats == 8, juce::dontSendNotification);
 
+    bar8.setToggleState (beats == 32, juce::dontSendNotification);
+    bar16.setToggleState (beats == 64, juce::dontSendNotification);
+    bar32.setToggleState (beats == 128, juce::dontSendNotification);
+
     // The jump pair says what it will do. A button that says only "jump" makes the
-    // performer hold the length in his head as well as the mix.
-    const auto length = juce::String (beats);
+    // performer hold the length in his head as well as the mix. A length of eight bars or
+    // more is said in bars, because that is how it was asked for, and the tooltip carries
+    // the beat count as well so the two can be checked against each other.
+    const bool inBars = beats >= 32 && beats % 4 == 0;
+    const auto length = juce::String (inBars ? beats / 4 : beats);
+    const auto said = length
+                    + (inBars ? juce::String (" bars (") + juce::String (beats) + " beats)"
+                              : juce::String (beats == 1 ? " beat" : " beats"));
     jumpBack.setButtonText (juce::String::fromUTF8 ("\xc2\xab") + length);
     jumpForward.setButtonText (length + juce::String::fromUTF8 ("\xc2\xbb"));
-    jumpBack.setTooltip ("Jump back " + length + (beats == 1 ? " beat" : " beats") + ", on the grid");
-    jumpForward.setTooltip ("Jump forward " + length + (beats == 1 ? " beat" : " beats") + ", on the grid");
+    jumpBack.setTooltip ("Jump back " + said + ", on the grid");
+    jumpForward.setTooltip ("Jump forward " + said + ", on the grid");
 }
 
 void DeckView::applyGainDb (double db)
@@ -1318,12 +1357,21 @@ void DeckView::resized()
         loopRow.removeFromRight (metrics::space1);
     }
 
-    const int loopButtonWidth = juce::jlimit (18, 34,
-                                              (loopRow.getWidth() - metrics::space1 * 3) / 4);
+    // Seven lengths now: four counted in beats and three in bars, each group segmented and
+    // the bar group captioned, so a pad reading 8 is never ambiguous between the two.
+    const int barCaptionWidth = juce::jlimit (20, 28, loopRow.getWidth() / 20);
+    const int loopButtonWidth = juce::jlimit (16, 30,
+                                              (loopRow.getWidth() - barCaptionWidth
+                                                 - metrics::space1 * 4) / 7);
 
-    // Segmented: the four length pills sit against each other with no gap, the way a
-    // segmented control does, and the active one is the only one a step lighter.
     for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
+        button->setBounds (loopRow.removeFromLeft (loopButtonWidth)
+                               .withTrimmedTop (2).withTrimmedBottom (2));
+
+    loopRow.removeFromLeft (metrics::space1);
+    barLabel.setBounds (loopRow.removeFromLeft (barCaptionWidth).withTrimmedTop (2));
+
+    for (auto* button : { &bar8, &bar16, &bar32 })
         button->setBounds (loopRow.removeFromLeft (loopButtonWidth)
                                .withTrimmedTop (2).withTrimmedBottom (2));
 

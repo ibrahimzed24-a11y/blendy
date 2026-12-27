@@ -1798,8 +1798,12 @@ void MainComponent::handleBeatJump (int deckIndex, int direction)
 
     deck.nudgeSeconds (target - position);
     lastJump = { deckIndex, beats, direction, position, target, true };
-    setStatus ("JUMP " + juce::String (direction < 0 ? "-" : "+") + juce::String (beats)
-               + (beats == 1 ? " BEAT" : " BEATS") + ", ON THE GRID");
+
+    // Said the way it was asked for: a long jump is counted in bars.
+    const bool inBars = beats >= 32 && beats % 4 == 0;
+    setStatus ("JUMP " + juce::String (direction < 0 ? "-" : "+")
+               + juce::String (inBars ? beats / 4 : beats)
+               + (inBars ? " BARS" : (beats == 1 ? " BEAT" : " BEATS")) + ", ON THE GRID");
 }
 
 void MainComponent::importFolder (const juce::File& folder)
@@ -4091,6 +4095,18 @@ void MainComponent::proofDeckStep (int step)
         case 28: deckA->clickLoopScale (2.0); break;
         case 29: deckA->clickLoopScale (0.5); break;
         case 30: deckA->clickLoop(); break;
+        // The long lengths: the bar pads are pressed, then the jump pair, so the proof
+        // measures the length a performer chose and not one the harness set behind the
+        // faceplate. Eight, sixteen and thirty-two bars, forward and back on deck A.
+        case 31: deckA->clickBarLength (8); break;
+        case 32: deckA->clickBeatJump (1); break;
+        case 33: deckA->clickBeatJump (-1); break;
+        case 34: deckA->clickBarLength (16); break;
+        case 35: deckA->clickBeatJump (1); break;
+        case 36: deckA->clickBeatJump (-1); break;
+        case 37: deckA->clickBarLength (32); break;
+        case 38: deckA->clickBeatJump (1); break;
+        case 39: deckA->clickBeatJump (-1); break;
         default: break;
     }
 }
@@ -4600,6 +4616,8 @@ juce::String MainComponent::proofState (int combo)
       << ", \"recordStart\": " << recordStartRendered
       << ", \"progress\": " << juce::String (engine.getTransitionProgress(), 3)
       << ", \"outgoing\": " << engine.getOutgoingDeck()
+      << ", \"jumpPads\": [\"" << deckA->jumpBackText() << "\", \"" << deckA->jumpForwardText()
+      << "\", \"" << deckB->jumpBackText() << "\", \"" << deckB->jumpForwardText() << "\"]"
       << ", \"lastJump\": {\"deck\": " << lastJump.deck
       << ", \"beats\": " << lastJump.beats
       << ", \"dir\": " << lastJump.direction

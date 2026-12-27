@@ -129,8 +129,19 @@ public:
         if (beats == 1) loop1.triggerClick();
         else if (beats == 2) loop2.triggerClick();
         else if (beats == 8) loop8.triggerClick();
+        else if (beats == 32) bar8.triggerClick();
+        else if (beats == 64) bar16.triggerClick();
+        else if (beats == 128) bar32.triggerClick();
         else loop4.triggerClick();
     }
+
+    /** A length counted in bars, which is how a performer counts a long jump: eight bars
+        is thirty-two beats in four-four. */
+    void clickBarLength (int bars) { clickLoopLength (juce::jmax (1, bars) * 4); }
+
+    /** What the jump pair says it will do, as it is drawn. */
+    juce::String jumpBackText() const { return jumpBack.getButtonText(); }
+    juce::String jumpForwardText() const { return jumpForward.getButtonText(); }
 
     /** A knob turned to a value: the slider moves, and its own handler runs. */
     void turnGain (double db) { gainTrim.setValue (db, juce::sendNotificationSync); }
@@ -306,6 +317,10 @@ private:
     juce::TextButton syncButton { "SYNC" };
 
     juce::TextButton loop1 { "1" }, loop2 { "2" }, loop4 { "4" }, loop8 { "8" };
+    // The long lengths, counted in bars: eight, sixteen and thirty-two. A jump that skips
+    // a section is asked for in bars, and thirty-two beats on a pad reads as a beat count.
+    juce::TextButton bar8 { "8" }, bar16 { "16" }, bar32 { "32" };
+    juce::Label barLabel { {}, "BAR" };
     juce::TextButton loopToggle { "LOOP" };
 
     // The reference puts a pitch fader beside the jog; the deck cannot be mixed

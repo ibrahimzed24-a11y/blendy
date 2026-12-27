@@ -444,10 +444,17 @@ jobs:
           # Flat noise for the tone controls: the synthetic tracks have almost
           # nothing at 1 kHz or 8 kHz, so an EQ cut there would measure the material.
           python3 tools/make_noise.py deckproof/noise.wav
+          # A jump of thirty-two bars is a hundred and twenty-eight beats: sixty-two
+          # seconds at 124 BPM, longer than the twenty-four second fixtures. The jump case
+          # gets a track long enough that every length lands inside it and keeps sounding.
+          "$SELFTEST" --makelong 120 --out deckproof > deckproof/makelong.out 2>&1 || true
+          ls -l deckproof/long.wav
           for n in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22; do
             rm -rf "$HOME/Music/Blendy"
             if [ "$n" -le 4 ]; then
               first="deckproof/noise.wav"
+            elif [ "$n" -eq 21 ]; then
+              first="deckproof/long.wav"
             else
               first="soak-music/synthetic-a.wav"
             fi
@@ -457,6 +464,8 @@ jobs:
             # as deck B never arriving. Every other case still gets forty.
             limit=40
             if [ "$n" -eq 14 ]; then limit=120; fi
+            # The jump case now presses thirteen times, two seconds apart.
+            if [ "$n" -eq 21 ]; then limit=60; fi
             "$APP/Contents/MacOS/Blendy" --deckcase "$n" --library soak-music "$first" soak-music/synthetic-b.wav > "deckproof/case-$n.json" 2>&1 &
             pid=$!
             waited=0

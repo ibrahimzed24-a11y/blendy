@@ -498,15 +498,21 @@ def main():
                 jump = row.get("lastJump") or {}
                 if not jump.get("valid"):
                     continue
-                if jumps and jumps[-1] == jump:
+                if jumps and jumps[-1][0] == jump:
                     continue
-                jumps.append(jump)
+                jumps.append((jump, row.get("jumpPads") or []))
                 samples = row.get("recordedSamples") or 0
                 last_jump_at = max(last_jump_at, samples / audio.rate if audio.rate else 0.0)
 
-            expected = [(0, 1), (0, -1), (1, 1), (1, -1)]
+            # Four beats each way on deck A, the same on deck B, then the three lengths
+            # counted in bars: eight, sixteen and thirty-two, which are thirty-two,
+            # sixty-four and one hundred and twenty-eight beats.
+            expected = [(0, 1, 4), (0, -1, 4), (1, 1, 4), (1, -1, 4),
+                        (0, 1, 32), (0, -1, 32),
+                        (0, 1, 64), (0, -1, 64),
+                        (0, 1, 128), (0, -1, 128)]
             print(f"  measured: {len(jumps)} jump(s)")
-            for number, jump in enumerate(jumps):
+            for number, (jump, pads) in enumerate(jumps):
                 deck = jump.get("deck")
                 beats = jump.get("beats", 0)
                 direction = jump.get("dir", 0)
@@ -529,13 +535,25 @@ def main():
                     to_beat = round((end - grid) / beat_seconds)
                     jumped = to_beat - from_beat
 
+                said = f"{beats} beat(s)" if beats < 32 else f"{beats} beat(s) = {beats // 4} bar(s)"
                 print(f"  measured: deck {'AB'[deck] if deck in (0, 1) else '?'} "
-                      f"{direction:+d} x {beats} beat(s): {start:.3f} -> {end:.3f} s "
+                      f"{direction:+d} x {said}: {start:.3f} -> {end:.3f} s "
                       f"(moved {moved:+.3f} s, {jumped:+d} beat(s) on the grid), "
                       f"{off_grid:.3f} of a beat off the grid")
-                if number >= len(expected) or (deck, direction) != expected[number]:
+                if number >= len(expected) or (deck, direction, beats) != expected[number]:
                     failures.append(f"case 21: jump {number + 1} was deck {deck} "
-                                    f"direction {direction}, not the {expected[number]} asked for")
+                                    f"direction {direction} of {beats} beat(s), not the "
+                                    f"{expected[number]} asked for")
+
+                # The pads say the length before it is used: a jump of eight bars has to
+                # be asked for by a pad reading eight, not by one reading thirty-two.
+                if beats >= 32:
+                    want = beats // 4
+                    said_pads = pads[0:2] if deck == 0 else pads[2:4]
+                    print(f"  measured: the jump pads read {said_pads} for {want} bar(s)")
+                    if said_pads != ["\u00ab" + str(want), str(want) + "\u00bb"]:
+                        failures.append(f"case 21: the jump pads read {said_pads}, not "
+                                        f"a pair saying {want} bar(s)")
                 if beat_seconds and jumped != direction * beats:
                     failures.append(f"case 21: jump {number + 1} crossed {jumped:+d} beats of the "
                                     f"grid, not the {direction * beats:+d} asked for")

@@ -1363,8 +1363,15 @@ void DeckView::resized()
     // an ellipsis, which is how this one first read at both sizes.
     juce::GlyphArrangement barWord;
     barWord.addLineOfText (barLabel.getFont(), "BAR", 0.0f, 0.0f);
-    const int barCaptionWidth = juce::jmin (loopRow.getWidth() / 8,
-                                            juce::roundToInt (barWord.getBoundingBox (0, -1, true).getWidth()) + 8);
+    const int barTextWidth = barWord.getNumGlyphs() > 0
+                               ? juce::roundToInt (barWord.getBoundingBox (0, barWord.getNumGlyphs(), true)
+                                                       .getWidth())
+                               : 0;
+    // A caption narrower than its own word draws as an ellipsis, which is how this one
+    // read at both sizes twice. Thirty-four pixels is a floor under the word, and the
+    // measurement only ever widens it.
+    const int barCaptionWidth = juce::jmin (loopRow.getWidth() / 5,
+                                            juce::jmax (34, barTextWidth + 10));
     const int loopButtonWidth = juce::jlimit (16, 30,
                                               (loopRow.getWidth() - barCaptionWidth
                                                  - metrics::space1 * 4) / 7);

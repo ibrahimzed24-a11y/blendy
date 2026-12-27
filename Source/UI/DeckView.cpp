@@ -1382,11 +1382,10 @@ void DeckView::resized()
     // The three bar lengths live at the right end of the loop-length bank row, in their own
     // group with their own caption. The loop row and the header row are both full at the
     // smallest window: a length pushed off either of them is a length that cannot be
-    // pressed, which is what the layout proof caught twice.
-    const int barCaptionWidth = juce::jlimit (24, 34, padArea.getWidth() / 16);
+    // pressed, which is what the layout proof caught twice. Thirty-four pixels is the floor
+    // under the word BAR, which is what it needs to draw whole.
+    const int barCaptionWidth = juce::jlimit (34, 44, padArea.getWidth() / 12);
     const int barPadWidth = juce::jlimit (24, 44, padArea.getWidth() / 14);
-    const int bankWidth = padArea.getWidth() - barCaptionWidth - barPadWidth * 3 - metrics::space1 * 4;
-    const int padWidth = (bankWidth - metrics::space1 * (padColumns - 1)) / padColumns;
     // Two rows in whatever height is left, never taller than that: a floor of sixteen
     // pushed the second row over the EQ when the card was short.
     const int padHeight = juce::jmax (12, (padArea.getHeight() - metrics::space1) / padRows);
@@ -1407,6 +1406,25 @@ void DeckView::resized()
         else
             loopPadsLabel.setBounds (caption);
 
+        // The bar group is placed first, from the right, so it cannot be the thing that
+        // falls off the row: the eight loop lengths take what is left and shrink to fit.
+        if (row == 1)
+        {
+            line.removeFromRight (metrics::space1);
+            for (auto* button : { &bar32, &bar16, &bar8 })
+            {
+                button->setBounds (line.removeFromRight (barPadWidth));
+                line.removeFromRight (metrics::space1);
+            }
+
+            line.removeFromRight (metrics::space1);
+            barLabel.setBounds (line.removeFromRight (barCaptionWidth));
+            line.removeFromRight (metrics::space2);
+        }
+
+        const int padWidth = juce::jmax (16, (line.getWidth() - metrics::space1 * (padColumns - 1))
+                                                   / padColumns);
+
         for (int column = 0; column < padColumns; ++column)
         {
             auto cell = line.removeFromLeft (padWidth);
@@ -1416,18 +1434,6 @@ void DeckView::resized()
                 cuePads[static_cast<size_t> (column)].setBounds (cell);
             else
                 loopPads[static_cast<size_t> (column)].setBounds (cell);
-        }
-
-        if (row == 1)
-        {
-            line.removeFromLeft (metrics::space1);
-            barLabel.setBounds (line.removeFromLeft (barCaptionWidth));
-
-            for (auto* button : { &bar8, &bar16, &bar32 })
-            {
-                button->setBounds (line.removeFromLeft (barPadWidth));
-                line.removeFromLeft (metrics::space1);
-            }
         }
     }
 

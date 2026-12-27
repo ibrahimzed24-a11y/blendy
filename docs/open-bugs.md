@@ -26,6 +26,25 @@ Still open: the crash itself. The launch log now names the step it died after
 Windows artifact carries a dump. Not claimed as fixed until a run that used to
 die passes and a run after that passes too.
 
+## 0b. The Windows app crashes as it closes, some of the time - OPEN
+
+The same access violation, a second phase. In the modes proof the app finishes
+every measurement, quits, writes `SHUTDOWN done`, and only then dies with exit
+code -1073741819; the trail's last lines are `QUIT requested`, `SHUTDOWN done`,
+then `CRASH`. The measurements themselves all pass, and the step fails on the
+exit code alone.
+
+Not caused by beat jump or the looper. The identical signature appears on
+f0b482c and 29c6cec, both from 25 December, before either control existed. Of
+the Windows runs checked: fcf6d89, 068b742, a935d51 and dd3a581 passed;
+f0b482c, 29c6cec, bbf4852, eb6e25e and d7f5f9e died this way. It is
+intermittent, not deterministic, and it is Windows only: the Mac and Linux
+proofs of the same commits exited clean.
+
+No stack is claimed: the frames printed (strncpy, _C_specific_handler) are from
+an unsymbolised release build and do not name our code. Not fixed. The Mac dmg
+is built and measured on its own job and is not affected by this.
+
 ## 0a. Controls that were measured but could not be pressed - FIXED AND MEASURED
 
 Found by looking at a capture, not by a proof. On the deck's grid row the bar-phase button

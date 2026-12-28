@@ -882,8 +882,10 @@ jobs:
           # to measures green while nobody can see it. The bar-phase button sat off the end
           # of the grid row at every window size and the forward nudge went off it at the
           # smallest, and no measurement said a word. This walks the window at the sizes a
-          # DJ can drag it to and names any control with no box or a box off the window.
-          "$APP/Contents/MacOS/Blendy" --layoutproof > layout.out 2>&1 || true
+          # DJ can drag it to, with two tracks loaded the way a DJ works, and names any
+          # control with no box, a box off the window, a word too long for its box, or no
+          # handler at all - a button that answers nothing when pressed.
+          "$APP/Contents/MacOS/Blendy" --layoutproof deckproof/long.wav soak-music/synthetic-b.wav > layout.out 2>&1 || true
           tail -c 3000 layout.out
           grep -q '^PASS' layout.out
 

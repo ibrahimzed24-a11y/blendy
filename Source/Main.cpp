@@ -355,6 +355,47 @@ public:
             captureComponent = std::make_unique<MainComponent>();
             juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
 
+            int controls = 0;
+            int faults = 0;
+            juce::StringArray sizesSeen;
+
+            // The faceplate a DJ works on has two tracks on it, and a deck that holds a
+            // file draws controls an empty one does not: the loop row, the jump pair, the
+            // waveform, the grid row. Given files, the walk runs on that faceplate, so the
+            // audit covers the controls that only exist once something is loaded.
+            if (! options.files.isEmpty())
+            {
+                captureComponent->setSize (1440, 900);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+                captureComponent->loadFilesIntoDecks (options.files);
+
+                for (int waited = 0; waited < 200; ++waited)
+                {
+                    if (captureComponent->deckTrackName (0).isNotEmpty()
+                        && (options.files.size() < 2 || captureComponent->deckTrackName (1).isNotEmpty()))
+                        break;
+
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (100);
+                }
+
+                // A few seconds more, because the analysis fills in the grid, the cues and
+                // the section labels after the file is in, and those draw controls too.
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (1500);
+
+                std::printf ("note layout loaded \"%s\" and \"%s\"\n",
+                             captureComponent->deckTrackName (0).toRawUTF8(),
+                             captureComponent->deckTrackName (1).toRawUTF8());
+
+                // A walk that was handed files and got an empty deck is a walk of the
+                // wrong faceplate, and it would report the empty one as if it were the
+                // one a DJ sees.
+                if (captureComponent->deckTrackName (0).isEmpty())
+                {
+                    ++faults;
+                    std::printf ("FAIL layout no track loaded into deck A, so this walked an empty deck\n");
+                }
+            }
+
             // The window's own limits, and the two design sizes: anything a DJ can drag
             // the window to is a size this has to hold at.
             static const int sizes[][2] = { { 1180, 800 }, { 1280, 800 }, { 1440, 900 }, { 1600, 1000 } };
@@ -383,10 +424,6 @@ public:
                     || dynamic_cast<juce::ComboBox*> (&component) != nullptr
                     || dynamic_cast<juce::TextEditor*> (&component) != nullptr;
             };
-
-            int controls = 0;
-            int faults = 0;
-            juce::StringArray sizesSeen;
 
             for (const auto& size : sizes)
             {
@@ -457,6 +494,39 @@ public:
                                         }
                                     }
                                 }
+
+                                // A control that is drawn and answers nothing when pressed
+                                // is a dead control: the faceplate offers a button and the
+                                // app ignores it. The proofs press controls directly through
+                                // their own entry points, so a button with no handler of its
+                                // own measures green while a DJ's press does nothing at all.
+                                bool wired = true;
+
+                                if (auto* button = dynamic_cast<juce::Button*> (child))
+                                    wired = button->onClick != nullptr || button->onStateChange != nullptr;
+                                else if (auto* slider = dynamic_cast<juce::Slider*> (child))
+                                    wired = slider->onValueChange != nullptr || slider->onDragEnd != nullptr
+                                            || slider->onDragStart != nullptr;
+                                else if (auto* combo = dynamic_cast<juce::ComboBox*> (child))
+                                    wired = combo->onChange != nullptr;
+                                else if (auto* editor = dynamic_cast<juce::TextEditor*> (child))
+                                    wired = editor->onTextChange != nullptr || editor->onReturnKey != nullptr
+                                            || editor->onEscapeKey != nullptr || editor->onFocusLost != nullptr;
+
+                                if (! wired)
+                                {
+                                    ++faults;
+                                    std::printf ("FAIL layout %s %s does nothing when pressed\n",
+                                                 where.toRawUTF8(), label.toRawUTF8());
+                                }
+
+                                // One list of what is on the faceplate, at the design size,
+                                // so the audit can name every control and say what proves it
+                                // rather than counting them and hoping.
+                                if (size[0] == 1440)
+                                    std::printf ("control %s%s%s\n", label.toRawUTF8(),
+                                                 wired ? "" : "  DEAD",
+                                                 child->isEnabled() ? "" : "  greyed");
                             }
 
                             // A list scrolled inside its own window is not a control that has

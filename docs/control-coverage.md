@@ -73,7 +73,7 @@ Artifacts are the ones each CI run uploads: `blendy-proofs` for the check output
 |---|---|---|
 | RECORD | deck case 15, the RECORD button | `deck.out` case 15: the file exists, is not silent, and matches the time it ran |
 | MIDI LEARN | `--midicheck` | `midi-check.out`: an unbound CC learned onto the chosen control, the button disarmed itself, the fader travelled |
-| MIDI target box | capture pass | `guide-midi.png` |
+| MIDI target box | capture pass; `--layoutproof` presses nothing but fails any control with no handler, which is how this box was found dead | `guide-midi.png`; `layout.out`: the box answers when it is picked and names the control the next message binds to |
 | TAP TEMPO | `--loadtap`, five presses on the TAP button | `loadtap-check.out`: the tempo matches the intervals the app's handler saw, and reaches the readout, the echo override and the delay |
 | Master BPM readout | any still | the number in the top right of every capture |
 

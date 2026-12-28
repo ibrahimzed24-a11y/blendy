@@ -897,6 +897,18 @@ MainComponent::MainComponent()
     midiTargetBox.setColour (juce::ComboBox::backgroundColourId, colour::surfaceRaised);
     midiTargetBox.setColour (juce::ComboBox::outlineColourId, colour::lineHairline);
     midiTargetBox.setColour (juce::ComboBox::textColourId, colour::textSecondary);
+
+    // The box is what the next learn binds to, and picking a control in it used to do
+    // nothing at all: no line, no word, nothing to say the choice had landed. It says
+    // which control the next message will be bound to, which is the one thing a
+    // performer needs to know before he touches the controller.
+    midiTargetBox.onChange = [this]
+    {
+        const auto target = selectedMidiTarget();
+        setStatus (target.isValid() ? "MIDI LEARN TARGET: " + target.name()
+                                    : juce::String ("MIDI LEARN: CHOOSE A CONTROL IN THE LIST"),
+                   ! target.isValid());
+    };
     addAndMakeVisible (midiTargetBox);
 
     libraryView = std::make_unique<LibraryView> (libraryModel, libraryScanner);

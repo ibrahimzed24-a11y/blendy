@@ -77,9 +77,18 @@ and lost the line that used it, so both had a dead variable and neither showed i
 except in a word. Both now take the same on state every other control uses: the pill one
 step lighter and the word in the accent.
 
-All four are held by the layout proof, which now walks six screens rather than one, walks
-them with two tracks loaded, and fails any control that answers nothing when pressed. The
-full control list is in `layout.out`.
+**The controller's learn-target box answered nothing.** Picking a control in the box in the
+top bar set a value and said nothing: no line, no word, no acknowledgement, so a performer
+had no way to know which control the next message would be bound to before he touched the
+controller. It now names the control on the status line the moment it is picked.
+
+All five are held by the layout proof, which now walks six screens rather than one, walks
+them with two tracks loaded, and fails any control that answers nothing when pressed. That
+last check is what found the learn-target box: the first run with it went red on that box
+alone, on all six screens. The full control list is in `layout.out`: 119 controls on the
+default screen, 126 with the settings panel open, and one greyed control on each screen,
+the cue routing box, which is greyed while SPLIT is on because there is only one output to
+share.
 
 ## 0a. Controls that were measured but could not be pressed - FIXED AND MEASURED
 

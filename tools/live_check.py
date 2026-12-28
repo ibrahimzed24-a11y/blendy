@@ -54,9 +54,12 @@ def main(path):
             if press.get("livePress") != "TRANSITION CHIP":
                 failures.append("the transition was fired by %r, not by the chip"
                                 % press.get("livePress"))
-            chip = str(press.get("chip") or "")
-            if " x " not in chip or chip.endswith(" 0x0"):
-                failures.append("the chip had no box to press: %r" % chip)
+            # juce::Rectangle::toString gives "x y width height", four plain numbers.
+            chip = str(press.get("chip") or "").split()
+
+            if len(chip) != 4 or not all(part.lstrip("-").isdigit() for part in chip) \
+                    or int(chip[2]) <= 0 or int(chip[3]) <= 0:
+                failures.append("the chip had no box to press: %r" % " ".join(chip))
 
     seen = [state.get("state") for state in states]
     print("states seen, in order: %s" % ", ".join(seen))

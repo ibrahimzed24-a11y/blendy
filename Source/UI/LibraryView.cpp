@@ -1030,8 +1030,21 @@ void LibraryView::rebuildRows()
 
     // With nothing picked, the first track is picked for him: the row is lit, the
     // well fills, and LOAD has something to load without a click first.
-    if (! visible.isEmpty() && selectedIndex < 0)
+    //
+    // And when the picked row leaves the list - a search narrows past it, a crate does
+    // not hold it, a filter excludes it - the pick moves to the first row that is there.
+    // It used to stay on the row that was gone: nothing was lit in the list while the
+    // well beside it still named the track that had been picked, which reads as a well
+    // showing a track that is not in the library.
+    if (visible.isEmpty())
+    {
+        if (selectedIndex >= 0)
+            selectRow (-1);
+    }
+    else if (std::find (visible.begin(), visible.end(), selectedIndex) == visible.end())
+    {
         selectRow (visible[0]);
+    }
 
     updateCountLabel();
     updateFilterLabel();

@@ -243,6 +243,10 @@ public:
         window and the cue times say they belong. */
     /** The bar and beat readout on both decks, as the layout left it. */
     juce::String proofGridReadoutState() const;
+
+    /** The settings panel's transition length against the BARS row it shares a setting
+        with. Two controls, one setting: they have to say the same thing. */
+    juce::String proofDisplayReadoutState();
     juce::String proofCueMarkPixels();
 
     /** The same pad, pressed on the controller: the note the DDJ-REV1 profile binds

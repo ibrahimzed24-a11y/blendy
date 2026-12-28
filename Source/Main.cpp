@@ -425,144 +425,192 @@ public:
                     || dynamic_cast<juce::TextEditor*> (&component) != nullptr;
             };
 
-            for (const auto& size : sizes)
+            // The faceplate is more than one screen: the library, the queue, the FX
+            // panel, the controller list and the display panel each carry controls the
+            // default view does not draw, and a control that is dead, clipped or off the
+            // window on a screen nobody walks is a fault nobody measures. Each screen is
+            // staged the way the captures stage it and walked the same way.
+            static const char* stageNames[] = { "default", "library", "queue", "fx", "midi", "display" };
+            const int stageCount = 6;
+
+            for (int stageIndex = 0; stageIndex < stageCount; ++stageIndex)
             {
-                captureComponent->setSize (size[0], size[1]);
-                juce::MessageManager::getInstance()->runDispatchLoopUntil (120);
+                if (stageIndex == 1)
+                    captureComponent->stageLibraryForCapture();
+                else if (stageIndex == 2)
+                    captureComponent->stageQueueForCapture();
+                else if (stageIndex == 3)
+                    captureComponent->stageFxForCapture();
+                else if (stageIndex == 4)
+                    captureComponent->stageMidiForCapture();
+                else if (stageIndex == 5)
+                    captureComponent->stageDisplayForCapture();
 
-                const auto window = captureComponent->getLocalBounds();
-                const auto where = juce::String (size[0]) + "x" + juce::String (size[1]);
-                sizesSeen.add (where);
-                int here = 0;
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (300);
 
-                std::function<void (juce::Component&, const juce::String&)> walk =
-                    [&] (juce::Component& parent, const juce::String& path)
-                    {
-                        for (auto* child : parent.getChildren())
+                for (const auto& size : sizes)
+                {
+                    captureComponent->setSize (size[0], size[1]);
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (120);
+
+                    const auto window = captureComponent->getLocalBounds();
+                    const auto where = juce::String (stageNames[stageIndex]) + " "
+                                     + juce::String (size[0]) + "x" + juce::String (size[1]);
+
+                    if (stageIndex == 0)
+                        sizesSeen.add (juce::String (size[0]) + "x" + juce::String (size[1]));
+                    int here = 0;
+
+                    std::function<void (juce::Component&, const juce::String&)> walk =
+                        [&] (juce::Component& parent, const juce::String& path)
                         {
-                            if (child == nullptr || ! child->isVisible())
-                                continue;
-
-                            const auto label = path + "/" + controlName (*child);
-
-                            if (isControl (*child))
+                            for (auto* child : parent.getChildren())
                             {
-                                ++here;
-                                const auto area = captureComponent->getLocalArea (child, child->getLocalBounds());
-                                const bool hasBox = child->getWidth() > 0 && child->getHeight() > 0;
+                                if (child == nullptr || ! child->isVisible())
+                                    continue;
 
-                                if (! hasBox || ! window.contains (area))
+                                const auto label = path + "/" + controlName (*child);
+
+                                if (isControl (*child))
                                 {
-                                    ++faults;
-                                    std::printf ("FAIL layout %s %s at %d,%d %dx%d\n", where.toRawUTF8(),
-                                                 label.toRawUTF8(), area.getX(), area.getY(),
-                                                 area.getWidth(), area.getHeight());
-                                }
+                                    ++here;
+                                    const auto area = captureComponent->getLocalArea (child, child->getLocalBounds());
+                                    const bool hasBox = child->getWidth() > 0 && child->getHeight() > 0;
 
-                                // A button whose own word does not fit its box draws as an
-                                // ellipsis, and "BE..." is a control whose name cannot be read:
-                                // the same fault as a control with no box, found three times by
-                                // eye before it was found here.
-                                if (auto* textButton = dynamic_cast<juce::TextButton*> (child))
-                                {
-                                    const auto words = textButton->getButtonText();
-
-                                    if (words.isNotEmpty())
+                                    if (! hasBox || ! window.contains (area))
                                     {
-                                        juce::GlyphArrangement glyphs;
-                                        glyphs.addLineOfText (textButton->getLookAndFeel()
-                                                                  .getTextButtonFont (*textButton,
-                                                                                      (float) textButton->getHeight()),
-                                                              words, 0.0f, 0.0f);
-                                        const auto needs = glyphs.getNumGlyphs() > 0
-                                                             ? glyphs.getBoundingBox (0, glyphs.getNumGlyphs(), true)
-                                                                   .getWidth()
-                                                             : 0.0f;
+                                        ++faults;
+                                        std::printf ("FAIL layout %s %s at %d,%d %dx%d\n", where.toRawUTF8(),
+                                                     label.toRawUTF8(), area.getX(), area.getY(),
+                                                     area.getWidth(), area.getHeight());
+                                    }
 
-                                        // Two pixels of breathing room, not four: the button's
-                                        // own border is inside the box it was given, and four
-                                        // flagged the looper's OUT at the smallest window, which
-                                        // the capture shows drawn whole. The faults this check
-                                        // exists for were three and four pixels short, so two
-                                        // still catches every one of them.
-                                        if (needs > (float) child->getWidth() - 2.0f)
+                                    // A button whose own word does not fit its box draws as an
+                                    // ellipsis, and "BE..." is a control whose name cannot be read:
+                                    // the same fault as a control with no box, found three times by
+                                    // eye before it was found here.
+                                    if (auto* textButton = dynamic_cast<juce::TextButton*> (child))
+                                    {
+                                        const auto words = textButton->getButtonText();
+
+                                        if (words.isNotEmpty())
                                         {
-                                            ++faults;
-                                            std::printf ("FAIL layout %s %s words need %.1f in %d\n",
-                                                         where.toRawUTF8(), label.toRawUTF8(),
-                                                         needs, child->getWidth());
+                                            juce::GlyphArrangement glyphs;
+                                            glyphs.addLineOfText (textButton->getLookAndFeel()
+                                                                      .getTextButtonFont (*textButton,
+                                                                                          (float) textButton->getHeight()),
+                                                                  words, 0.0f, 0.0f);
+                                            const auto needs = glyphs.getNumGlyphs() > 0
+                                                                 ? glyphs.getBoundingBox (0, glyphs.getNumGlyphs(), true)
+                                                                       .getWidth()
+                                                                 : 0.0f;
+
+                                            // Two pixels of breathing room, not four: the button's
+                                            // own border is inside the box it was given, and four
+                                            // flagged the looper's OUT at the smallest window, which
+                                            // the capture shows drawn whole. The faults this check
+                                            // exists for were three and four pixels short, so two
+                                            // still catches every one of them.
+                                            if (needs > (float) child->getWidth() - 2.0f)
+                                            {
+                                                ++faults;
+                                                std::printf ("FAIL layout %s %s words need %.1f in %d\n",
+                                                             where.toRawUTF8(), label.toRawUTF8(),
+                                                             needs, child->getWidth());
+                                            }
                                         }
                                     }
+
+                                    // A control that is drawn and answers nothing when pressed
+                                    // is a dead control: the faceplate offers a button and the
+                                    // app ignores it. The proofs press controls directly through
+                                    // their own entry points, so a button with no handler of its
+                                    // own measures green while a DJ's press does nothing at all.
+                                    bool wired = true;
+
+                                    if (auto* button = dynamic_cast<juce::Button*> (child))
+                                        wired = button->onClick != nullptr || button->onStateChange != nullptr;
+                                    else if (auto* slider = dynamic_cast<juce::Slider*> (child))
+                                        wired = slider->onValueChange != nullptr || slider->onDragEnd != nullptr
+                                                || slider->onDragStart != nullptr;
+                                    else if (auto* combo = dynamic_cast<juce::ComboBox*> (child))
+                                        wired = combo->onChange != nullptr;
+                                    else if (auto* editor = dynamic_cast<juce::TextEditor*> (child))
+                                        wired = editor->onTextChange != nullptr || editor->onReturnKey != nullptr
+                                                || editor->onEscapeKey != nullptr || editor->onFocusLost != nullptr;
+
+                                    if (! wired)
+                                    {
+                                        ++faults;
+                                        std::printf ("FAIL layout %s %s does nothing when pressed\n",
+                                                     where.toRawUTF8(), label.toRawUTF8());
+                                    }
+
+                                    // One list of what is on the faceplate, at the design size,
+                                    // so the audit can name every control and say what proves it
+                                    // rather than counting them and hoping.
+                                    if (size[0] == 1440)
+                                        std::printf ("control %s %s%s%s\n", stageNames[stageIndex],
+                                                     label.toRawUTF8(),
+                                                     wired ? "" : "  DEAD",
+                                                     child->isEnabled() ? "" : "  greyed");
                                 }
 
-                                // A control that is drawn and answers nothing when pressed
-                                // is a dead control: the faceplate offers a button and the
-                                // app ignores it. The proofs press controls directly through
-                                // their own entry points, so a button with no handler of its
-                                // own measures green while a DJ's press does nothing at all.
-                                bool wired = true;
-
-                                if (auto* button = dynamic_cast<juce::Button*> (child))
-                                    wired = button->onClick != nullptr || button->onStateChange != nullptr;
-                                else if (auto* slider = dynamic_cast<juce::Slider*> (child))
-                                    wired = slider->onValueChange != nullptr || slider->onDragEnd != nullptr
-                                            || slider->onDragStart != nullptr;
-                                else if (auto* combo = dynamic_cast<juce::ComboBox*> (child))
-                                    wired = combo->onChange != nullptr;
-                                else if (auto* editor = dynamic_cast<juce::TextEditor*> (child))
-                                    wired = editor->onTextChange != nullptr || editor->onReturnKey != nullptr
-                                            || editor->onEscapeKey != nullptr || editor->onFocusLost != nullptr;
-
-                                if (! wired)
-                                {
-                                    ++faults;
-                                    std::printf ("FAIL layout %s %s does nothing when pressed\n",
-                                                 where.toRawUTF8(), label.toRawUTF8());
-                                }
-
-                                // One list of what is on the faceplate, at the design size,
-                                // so the audit can name every control and say what proves it
-                                // rather than counting them and hoping.
-                                if (size[0] == 1440)
-                                    std::printf ("control %s%s%s\n", label.toRawUTF8(),
-                                                 wired ? "" : "  DEAD",
-                                                 child->isEnabled() ? "" : "  greyed");
+                                // A list scrolled inside its own window is not a control that has
+                                // gone missing, so the rows inside a viewport are not walked.
+                                if (dynamic_cast<juce::Viewport*> (child) == nullptr)
+                                    walk (*child, label);
                             }
+                        };
 
-                            // A list scrolled inside its own window is not a control that has
-                            // gone missing, so the rows inside a viewport are not walked.
-                            if (dynamic_cast<juce::Viewport*> (child) == nullptr)
-                                walk (*child, label);
-                        }
-                    };
+                    walk (*captureComponent, "");
+                    controls += here;
+                    std::printf ("layout %s %d controls on screen\n", where.toRawUTF8(), here);
 
-                walk (*captureComponent, "");
-                controls += here;
-                std::printf ("layout %s %d controls on screen\n", where.toRawUTF8(), here);
-
-                // The readout is text rather than a button, so the walk above cannot see it:
-                // a box too narrow for its own words reads as a blank space where the bar
-                // and the beat should be, which is how it read at the smallest window.
-                {
-                    const auto readouts = captureComponent->proofGridReadoutState();
-                    auto lines = juce::StringArray::fromLines (readouts);
-
-                    for (const auto& line : lines)
+                    // The readout is text rather than a button, so the walk above cannot see it:
+                    // a box too narrow for its own words reads as a blank space where the bar
+                    // and the beat should be, which is how it read at the smallest window.
                     {
-                        if (line.isEmpty())
-                            continue;
+                        const auto readouts = captureComponent->proofGridReadoutState();
+                        auto lines = juce::StringArray::fromLines (readouts);
 
-                        if (line.startsWith ("FAIL"))
-                            ++faults;
+                        for (const auto& line : lines)
+                        {
+                            if (line.isEmpty())
+                                continue;
 
-                        std::printf ("%s %s %s\n", line.startsWith ("FAIL") ? "FAIL" : "note",
-                                     where.toRawUTF8(), line.toRawUTF8());
+                            if (line.startsWith ("FAIL"))
+                                ++faults;
+
+                            std::printf ("%s %s %s\n", line.startsWith ("FAIL") ? "FAIL" : "note",
+                                         where.toRawUTF8(), line.toRawUTF8());
+                        }
+                    }
+
+                    // The settings panel and the BARS row are two controls for one
+                    // setting, and a panel that names it in another unit than the row
+                    // reads as a different setting. Held against each other here.
+                    if (stageIndex == 5)
+                    {
+                        auto lines = juce::StringArray::fromLines (captureComponent->proofDisplayReadoutState());
+
+                        for (const auto& line : lines)
+                        {
+                            if (line.isEmpty())
+                                continue;
+
+                            if (line.startsWith ("FAIL"))
+                                ++faults;
+
+                            std::printf ("%s %s %s\n", line.startsWith ("FAIL") ? "FAIL" : "note",
+                                         where.toRawUTF8(), line.toRawUTF8());
+                        }
                     }
                 }
             }
 
-            std::printf ("%s layout %d controls across %s, %d with no box on screen\n",
-                         faults == 0 ? "PASS" : "FAIL", controls,
+            std::printf ("%s layout %d controls across %d screens at %s, %d faults\n",
+                         faults == 0 ? "PASS" : "FAIL", controls, stageCount,
                          sizesSeen.joinIntoString (" ").toRawUTF8(), faults);
             std::fflush (stdout);
             quit();

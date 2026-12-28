@@ -37,12 +37,14 @@ Artifacts are the ones each CI run uploads: `blendy-proofs` for the check output
 | Control | Pressed by | Measured by |
 |---|---|---|
 | TRANSITION | mode proof and `--liveproof`, the transition button. It arms for the next downbeat of the outgoing deck, using that deck's bar phase, so the fade starts on a bar line | `mode.out` per mode; `live-check.out` for the state line |
-| Length 4 / 8 / 16 | mode proof at two lengths, the queue and the live pass at eight | `mode.out`: the crossfade duration follows the length |
+| Length 4 / 16 / 32 / 64 bars (16 / 64 / 128 / 256 beats) | mode proof at two lengths, the queue and the live pass at eight; `--layoutproof` for the settings panel naming the same length | `mode.out`: the crossfade duration follows the length. `layout.out`: the settings panel's length box says the length the row has, in the same unit, for the length the app is set to |
 | Mode: FILTER WASH / ECHO OUT / TAPE DROP / BASS SWAP / CLUB TENSION | mode proof, one case per mode | `mode.out`: each mode's own signature in the recording |
 | CUE MIX | cue proof | `cue.out`: cue-only material appears in the master |
 | PHONES level | cue proof | `cue.out`: the cue bus moves, the master does not |
 | SPLIT | cue proof | `cue.out`: measured separation between the two outputs |
 | Crossfader | deck case 7 | `deck.out` case 7: A falls and B rises across the travel |
+| SETTINGS panel (waveform style, colours, zoom, beat grid, transition length and type) | capture pass per area, and `--layoutproof` walking the open panel | `guide-display.png`; `layout.out` for every control in the panel having a box, a word that fits and a handler, and for the length box agreeing with the row |
+| The transition button's own state | `--liveproof`, four stills through ARMED, RUNNING and TAIL | `live-check.out` for the state line, and the stills for the button carrying the same lit state every other on control has |
 | Echo tempo under tempo match | `selftest --echorate`: the master echo on a deck at rate 0.8, one hit and silence | `echorate-check.out`: the reported delay and the repeats in the recording both equal the deck's real beat period, not the file's |
 | Bar one on a lead-in | `selftest --leadin`: a track whose music starts after six beats of silence, analysed | `leadin-check.out`: tempo found, and bar one (first beat plus bar phase) a whole number of bars from the first kick within a tenth of a beat. Before the fix it came out 0.975 of a beat off on a six-beat lead-in, which is the same defect the two real tracks nearly escaped by luck |
 | Handover beat phase | `selftest --handover`: the rack's own start of the incoming deck, on a fixture whose first kick is 0.31 s in | `handover-check.out`: the analyser finds the lead-in, the rack starts, the two decks' beats agree within 6 ms, and the handover lands on a downbeat of the outgoing deck |
@@ -58,6 +60,7 @@ Artifacts are the ones each CI run uploads: `blendy-proofs` for the check output
 | Sort (column + ASC/DESC) | library proof, the BPM chip and the direction chip | `order/bpm-ascending`, `order/bpm-descending` |
 | BPM / key filter bands | library proof, the two combos | `filter/key-matches-every-row`, `filter/bpm-band` and the strip lines |
 | Crate + / - | library proof, the crate button and the row buttons | `crate/*` |
+| Picked row follows the list | library proof, a search that narrows past the picked row and one that matches nothing | `library-proof.json` `search/selection-is-a-row-on-screen` and `search/no-match-clears-the-pick` |
 | Crate buttons (saved crates) | library proof | `crate/view-shows-crate`, `crate/chip-shows-count` |
 | Queue START / STOP | deck case 14 and the queue evidence | `deck.out` case 14: the queue runs, the rack fires, deck B takes over |
 | Queue bars 4 / 8 / 16 | queue evidence, the bars buttons | planned starts at 22.256, 20.321 and 16.45 s for 4, 8 and 16 |

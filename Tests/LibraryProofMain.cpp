@@ -714,7 +714,32 @@ private:
                      "'" + term + "': " + juce::String (before) + " rows to "
                          + juce::String (after) + " - " + shown.joinIntoString (" | "));
 
+                // The picked row has to be a row that is on the screen. It used to stay
+                // on a row the search had taken away: nothing was lit in the list while
+                // the well beside it still named the track that was gone.
+                bool pickedOnScreen = false;
+
+                if (const auto* picked = library->getSelectedEntry())
+                    for (int i = 0; i < after; ++i)
+                        if (library->getVisibleEntry (i).title == picked->title)
+                            pickedOnScreen = true;
+
+                add ("search/selection-is-a-row-on-screen", pickedOnScreen,
+                     library->getSelectedEntry() != nullptr
+                         ? "picked: " + library->getSelectedEntry()->title
+                         : juce::String ("nothing picked"));
+
                 capture ("09-library-search-1440x900.png");
+
+                // And a search that matches nothing picks nothing, rather than leaving a
+                // pick on a row no longer in the library.
+                library->setSearchText ("zzz-nothing-matches-this");
+                add ("search/no-match-clears-the-pick",
+                     library->getNumVisibleRows() == 0 && library->getSelectedEntry() == nullptr,
+                     juce::String (library->getNumVisibleRows()) + " rows, "
+                         + (library->getSelectedEntry() != nullptr
+                                ? "still picked: " + library->getSelectedEntry()->title
+                                : juce::String ("nothing picked")));
 
                 library->setSearchText ({});
                 add ("search/clearing-restores-the-list", library->getNumVisibleRows() == before,

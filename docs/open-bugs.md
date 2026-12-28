@@ -2,7 +2,7 @@
 
 One list, in one place, so nothing is fixed twice and nothing is missed. Every
 entry says what is measured, what the measurement says, and what is still a
-guess. Updated 22 Dec 04:37.
+guess. Updated 28 Dec 11:10.
 
 ## 0. The Windows app crashes at startup, some of the time - OPEN
 
@@ -44,6 +44,42 @@ proofs of the same commits exited clean.
 No stack is claimed: the frames printed (strncpy, _C_specific_handler) are from
 an unsymbolised release build and do not name our code. Not fixed. The Mac dmg
 is built and measured on its own job and is not affected by this.
+
+## 0d. The audit of 28 Dec: four faults found by reading and walking, all fixed
+
+He asked for a full audit of the app. Four real faults came out of it, three of them on
+screens no proof had ever walked, and one of them in a place he would have hit the first
+time he opened SETTINGS.
+
+**The settings panel named the transition length in beats, the faceplate in bars.** The
+panel offered 4, 8 and 16 BEATS while the BARS row offers 4, 16, 32 and 64 bars, and its
+readback mapped anything that was not 4 or 16 beats onto "8 BEATS". With the default
+thirty-two bars set on the faceplate, opening SETTINGS said "8 BEATS"; choosing a length
+there set a transition of four, eight or sixteen beats, silently replacing the phrase
+length. Both controls now carry the same four lengths in the same unit, and the layout
+proof opens the panel and fails unless the box says what the row says.
+
+**The BEAT GRID toggle sat on the TRANSITION LENGTH caption.** Its row was at 152 and the
+caption under it at 160, so the checkbox was drawn through another row's name. It has its
+own row now and the panel is as tall as its six rows rather than three hundred pixels with
+a hole in it.
+
+**The picked library row did not follow the list.** When a search narrowed past the picked
+row, the pick stayed on the row that was gone: nothing was lit in the list while the well
+beside it still named the track that was no longer there, and a search matching nothing left
+a pick on a row the library no longer showed. The pick now moves to the first row that is
+there, or to nothing when the list is empty. Held by `library-proof.json`
+`search/selection-is-a-row-on-screen` and `search/no-match-clears-the-pick`.
+
+**Two controls lost the state they showed.** When the colour came off the interface, the
+MIX OUT button and the TRANSITION button kept the code that decided whether they were lit
+and lost the line that used it, so both had a dead variable and neither showed its state
+except in a word. Both now take the same on state every other control uses: the pill one
+step lighter and the word in the accent.
+
+All four are held by the layout proof, which now walks six screens rather than one, walks
+them with two tracks loaded, and fails any control that answers nothing when pressed. The
+full control list is in `layout.out`.
 
 ## 0a. Controls that were measured but could not be pressed - FIXED AND MEASURED
 

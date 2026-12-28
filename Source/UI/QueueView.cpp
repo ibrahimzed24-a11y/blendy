@@ -285,7 +285,11 @@ void QueueView::updateControls()
     clearButton.setEnabled (count > 0);
     startButton.setEnabled (count > 1);
 
+    // Whether this row's mix-out is the cue marker. The colour it used to spend is gone
+    // with the rest of the colour, but the fact is not: the button takes the same on
+    // state every other control uses, so the marker is still visible on it.
     const bool marked = index >= 0 && index < count && queue.planFor (index).usesCueMarker;
+    mixOutButton.setToggleState (marked, juce::dontSendNotification);
     mixOutButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
 }
 

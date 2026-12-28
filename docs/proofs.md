@@ -202,6 +202,31 @@ need, and fails if the words need more room than they were given. A readout narr
 its words is a blank space where the bar and the beat should be, which is how it read at
 1180 while the two nudges beside it were pinned to the end of the row.
 
+Three more things since the audit:
+
+- **It walks a faceplate that holds two tracks.** Given files (`--layoutproof a.wav b.wav`,
+  which is how the gate runs it), it loads them into the two decks and waits for the
+  analysis before walking, so the loop row, the jump pair, the waveform and the grid row
+  are on the faceplate it measures rather than the empty one. A run that was handed files
+  and got an empty deck fails rather than reporting the empty deck as if it were the one a
+  DJ sees.
+- **It walks six screens.** The library, the queue, the FX panel, the controller list and
+  the settings panel each carry controls the default view does not draw, and a control that
+  is dead, clipped or off the window on a screen nobody walks is a fault nobody measures.
+  Each screen is staged the way the captures stage it and walked at all four sizes.
+- **It fails a control that answers nothing.** A button with no handler, a slider with no
+  change handler, a combo box with no change handler and a text field with nothing attached
+  are all dead controls: the faceplate offers them and the app ignores them. The proofs
+  press controls through their own entry points, so a dead button measured green until this
+  check existed. It also prints the whole list of controls on each screen at 1440x900, with
+  the dead ones and the greyed ones named, so the audit can say what is on the faceplate
+  rather than count it.
+- **It holds the settings panel against the row it shares a setting with.** The panel's
+  transition length and the BARS row are one setting in two places; the panel used to name
+  it in beats while the row named it in bars, so a transition set to thirty-two bars read
+  "8 BEATS" in the panel. The walk now opens the panel and fails unless the box says the
+  same length the row has.
+
 ### Case 15: a beat jump lands on a beat, the length the pads are on, with no break
 
 `Blendy --deckcase 21` plays a flat deck and presses the jump pair four times at four beats:

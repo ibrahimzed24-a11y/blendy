@@ -43,8 +43,8 @@ public:
     DisplayPanel (std::function<void (int, int, double, bool)> onChanged,
                   std::function<void()> onClose,
                   std::function<void (int, int)> onTransitionChanged = {})
-        : onChange (std::move (onChanged)), onCloseRequested (std::move (onClose)),
-          onTransition (std::move (onTransitionChanged))
+        : onTransition (std::move (onTransitionChanged)),
+          onChange (std::move (onChanged)), onCloseRequested (std::move (onClose))
     {
         addAndMakeVisible (styleBox);
         styleBox.addItem ("FREQUENCY BANDS", 1);
@@ -72,9 +72,13 @@ public:
         // What the middle column used to hold. Out of the interface, function intact:
         // the length and the type of the automatic transitions live here now.
         addAndMakeVisible (beatsBox);
-        beatsBox.addItem ("4 BEATS", 1);
-        beatsBox.addItem ("8 BEATS", 2);
-        beatsBox.addItem ("16 BEATS", 3);
+        // Bars, not beats: this box and the BARS row on the faceplate are one setting,
+        // and a panel that named it in beats while the row named it in bars showed
+        // "8 BEATS" for a transition that was set to thirty-two bars.
+        beatsBox.addItem ("4 BARS", 1);
+        beatsBox.addItem ("16 BARS", 2);
+        beatsBox.addItem ("32 BARS", 3);
+        beatsBox.addItem ("64 BARS", 4);
         beatsBox.onChange = [this] { pushTransition(); };
 
         addAndMakeVisible (modeBox);
@@ -88,7 +92,7 @@ public:
         addAndMakeVisible (closeButton);
         closeButton.onClick = [this] { if (onCloseRequested != nullptr) onCloseRequested(); };
 
-        setSize (320, 300);
+        setSize (320, 268);
     }
 
     /** Presses CLOSE the way a mouse does. */
@@ -102,8 +106,7 @@ public:
         schemeBox.setSelectedId (scheme + 1, juce::dontSendNotification);
         zoomBox.setSelectedId (zoomToId (zoomSeconds), juce::dontSendNotification);
         gridToggle.setToggleState (gridVisible, juce::dontSendNotification);
-        beatsBox.setSelectedId (transitionBeats == 4 ? 1 : (transitionBeats == 16 ? 3 : 2),
-                                juce::dontSendNotification);
+        beatsBox.setSelectedId (idForBeats (transitionBeats), juce::dontSendNotification);
         modeBox.setSelectedId (juce::jlimit (1, 5, transitionMode + 1), juce::dontSendNotification);
     }
 
@@ -122,8 +125,8 @@ public:
         g.drawText ("WAVEFORM", 16, 46, 120, 14, juce::Justification::centredLeft);
         g.drawText ("COLOURS", 16, 84, 120, 14, juce::Justification::centredLeft);
         g.drawText ("ZOOM", 16, 122, 120, 14, juce::Justification::centredLeft);
-        g.drawText ("TRANSITION LENGTH", 16, 160, 200, 14, juce::Justification::centredLeft);
-        g.drawText ("TRANSITION TYPE", 16, 198, 200, 14, juce::Justification::centredLeft);
+        g.drawText ("TRANSITION LENGTH", 16, 198, 200, 14, juce::Justification::centredLeft);
+        g.drawText ("TRANSITION TYPE", 16, 236, 200, 14, juce::Justification::centredLeft);
     }
 
     void resized() override
@@ -132,12 +135,38 @@ public:
         styleBox.setBounds (120, 42, getWidth() - 136, 22);
         schemeBox.setBounds (120, 80, getWidth() - 136, 22);
         zoomBox.setBounds (120, 118, getWidth() - 136, 22);
-        gridToggle.setBounds (120, 152, getWidth() - 136, 22);
-        beatsBox.setBounds (120, 156 + 20, getWidth() - 136, 22);
-        modeBox.setBounds (120, 194 + 20, getWidth() - 136, 22);
+        // Its own row. It used to sit at 152, on top of the TRANSITION LENGTH caption,
+        // which read as a checkbox drawn through another row's name.
+        gridToggle.setBounds (120, 156, getWidth() - 136, 22);
+        beatsBox.setBounds (120, 194, getWidth() - 136, 22);
+        modeBox.setBounds (120, 232, getWidth() - 136, 22);
     }
 
+    /** What the length box says, and the beats it stands for, so a proof can hold the
+        panel against the row that shares the setting. */
+    juce::String lengthText() const { return beatsBox.getText(); }
+    int lengthBeats() const { return beatsForId (beatsBox.getSelectedId()); }
+
 private:
+    static int beatsForId (int id)
+    {
+        switch (id)
+        {
+            case 1: return 16;    // 4 bars
+            case 2: return 64;    // 16 bars
+            case 4: return 256;   // 64 bars
+            default: return 128;  // 32 bars
+        }
+    }
+
+    static int idForBeats (int beats)
+    {
+        if (beats <= 16) return 1;
+        if (beats <= 64) return 2;
+        if (beats <= 128) return 3;
+        return 4;
+    }
+
     static int zoomToId (double seconds)
     {
         if (seconds <= 2.0) return 1;
@@ -168,10 +197,8 @@ private:
 
     void pushTransition()
     {
-        const int beats = beatsBox.getSelectedId() == 1 ? 4 : (beatsBox.getSelectedId() == 3 ? 16 : 8);
-
         if (onTransition != nullptr)
-            onTransition (beats, modeBox.getSelectedId() - 1);
+            onTransition (beatsForId (beatsBox.getSelectedId()), modeBox.getSelectedId() - 1);
     }
 
     juce::ComboBox styleBox, schemeBox, zoomBox, beatsBox, modeBox;
@@ -5005,6 +5032,34 @@ juce::String MainComponent::proofCuePadsShown() const
          + ", \"trackB\": \"" + deckTrackName (1) + "\"}}";
 }
 
+juce::String MainComponent::proofDisplayReadoutState()
+{
+    juce::StringArray lines;
+
+    auto* panel = static_cast<DisplayPanel*> (displayPanel.get());
+
+    if (panel == nullptr || ! panel->isVisible())
+    {
+        lines.add ("FAIL display panel is not open, so its length box was not read");
+        return lines.joinIntoString ("\n");
+    }
+
+    // The panel is opened with the current values in it, the way a DJ opens it.
+    panel->setValues (displayStyle, displayScheme, displayZoom, displayGrid,
+                      currentTransitionBeats, currentTransitionMode);
+
+    const auto shown = panel->lengthText();
+    const int shownBeats = panel->lengthBeats();
+    const auto expected = juce::String (currentTransitionBeats / 4) + " BARS";
+
+    lines.add ((shownBeats == currentTransitionBeats && shown == expected ? "note " : "FAIL ")
+               + juce::String ("display panel length says \"") + shown + "\" ("
+               + juce::String (shownBeats) + " beats) for a transition set to "
+               + juce::String (currentTransitionBeats) + " beats");
+
+    return lines.joinIntoString ("\n");
+}
+
 juce::String MainComponent::proofGridReadoutState() const
 {
     juce::String out;
@@ -5711,7 +5766,11 @@ void MainComponent::updateTransitionUi()
             break;
     }
 
-    const bool armed = state != MixEngine::TransitionState::idle;
+    // The button is the state, and it says so the way every other on control does: the
+    // pill one step lighter and its word in the accent. The word alone was the only
+    // sign, and "ARMED" reads the same whether or not the button is lit.
+    transitionButton.setToggleState (state != MixEngine::TransitionState::idle,
+                                     juce::dontSendNotification);
     transitionButton.setColour (juce::TextButton::buttonColourId,
                                 colour::surfaceRaised);
 
@@ -6049,8 +6108,8 @@ void MainComponent::resized()
         // how the waveform looks.
         const int width = juce::jmin (320, bounds.getWidth() - metrics::space5 * 2);
         displayPanel->setBounds (bounds.getRight() - width - metrics::space4,
-                                 bounds.getBottom() - metrics::statusBar - 300 - metrics::space4,
-                                 width, 300);
+                                 bounds.getBottom() - metrics::statusBar - 268 - metrics::space4,
+                                 width, 268);
         displayPanel->toFront (false);
     }
 

@@ -74,15 +74,26 @@ there, or to nothing when the list is empty. Held by `library-proof.json`
 **Two controls lost the state they showed.** When the colour came off the interface, the
 MIX OUT button and the TRANSITION button kept the code that decided whether they were lit
 and lost the line that used it, so both had a dead variable and neither showed its state
-except in a word. Both now take the same on state every other control uses: the pill one
-step lighter and the word in the accent.
+except in a word. The queue's MIX OUT now takes the same on state every other control uses:
+the pill one step lighter and the word in the accent. The transition button takes the same
+state, though it is off the faceplate, so what a DJ reads there is the chip, which already
+says ARMED, STARTS ON BAR n, or the bar count while it runs.
 
 **The controller's learn-target box answered nothing.** Picking a control in the box in the
 top bar set a value and said nothing: no line, no word, no acknowledgement, so a performer
 had no way to know which control the next message would be bound to before he touched the
 controller. It now names the control on the status line the moment it is picked.
 
-All five are held by the layout proof, which now walks six screens rather than one, walks
+**The automatic transition had no control a person could press.** The transition button,
+its value and its state line were taken off the faceplate when the middle column went, and
+what replaced them is the plugin chip that says what the transition is doing. The chip was
+only drawn: no mouse handler anywhere on the window, so a transition could be fired by the
+queue and by a proof and by nothing a DJ could touch. The chip is the control now: pressing
+it fires the transition from the same place the state is read, and `--liveproof` fires it
+there, so the four stills of READY, ARMED, RUNNING and TAIL are taken of a transition a
+person started by pressing the chip.
+
+All six are held by the layout proof, which now walks six screens rather than one, walks
 them with two tracks loaded, and fails any control that answers nothing when pressed. That
 last check is what found the learn-target box: the first run with it went red on that box
 alone, on all six screens. The full control list is in `layout.out`: 119 controls on the

@@ -227,6 +227,15 @@ Three more things since the audit:
   "8 BEATS" in the panel. The walk now opens the panel and fails unless the box says the
   same length the row has.
 
+### The live pass presses the chip, not the button behind it
+
+`--liveproof` fires the transition by pressing the plugin chip on the faceplate, through the
+window's own mouse handler, and prints the chip's box with the press. The check fails if the
+press came from anywhere else or if the chip had no box. The transition button it used to
+press is off the faceplate, and a chip that only draws the state is a readout where the
+button used to be: the automatic transition had no control a person could press at all until
+the chip took the press.
+
 ### Case 15: a beat jump lands on a beat, the length the pads are on, with no break
 
 `Blendy --deckcase 21` plays a flat deck and presses the jump pair four times at four beats:

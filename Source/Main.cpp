@@ -1671,8 +1671,12 @@ public:
                     if (state == 0)
                     {
                         shoot ("live-idle.png");
-                        component.proofClickTransition();
-                        std::printf ("{\"livePress\": \"TRANSITION\"}\n");
+
+                        // Pressed where a DJ presses it: the chip that carries the
+                        // transition's state, not the button behind it.
+                        component.proofClickTransitionChip();
+                        std::printf ("{\"livePress\": \"TRANSITION CHIP\", \"chip\": \"%s\"}\n",
+                                     component.proofChipBounds().toString().toRawUTF8());
                         phase = 1;
                         seenAt = 0;
                     }

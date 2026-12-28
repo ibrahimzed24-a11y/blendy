@@ -36,7 +36,7 @@ Artifacts are the ones each CI run uploads: `blendy-proofs` for the check output
 
 | Control | Pressed by | Measured by |
 |---|---|---|
-| TRANSITION | mode proof and `--liveproof`, the transition button. It arms for the next downbeat of the outgoing deck, using that deck's bar phase, so the fade starts on a bar line | `mode.out` per mode; `live-check.out` for the state line |
+| TRANSITION | `--liveproof`, the plugin chip on the faceplate (the transition button behind it is off the faceplate), and the mode proof for every mode. It arms for the next downbeat of the outgoing deck, using that deck's bar phase, so the fade starts on a bar line | `mode.out` per mode; `live-check.out` for the state line |
 | Length 4 / 16 / 32 / 64 bars (16 / 64 / 128 / 256 beats) | mode proof at two lengths, the queue and the live pass at eight; `--layoutproof` for the settings panel naming the same length | `mode.out`: the crossfade duration follows the length. `layout.out`: the settings panel's length box says the length the row has, in the same unit, for the length the app is set to |
 | Mode: FILTER WASH / ECHO OUT / TAPE DROP / BASS SWAP / CLUB TENSION | mode proof, one case per mode | `mode.out`: each mode's own signature in the recording |
 | CUE MIX | cue proof | `cue.out`: cue-only material appears in the master |

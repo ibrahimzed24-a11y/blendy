@@ -3768,6 +3768,27 @@ void MainComponent::proofClickTransition()
     transitionButton.triggerClick();
 }
 
+void MainComponent::mouseUp (const juce::MouseEvent& event)
+{
+    // The transition's own button is off the faceplate, and the chip that shows what the
+    // transition is doing was only drawn: the automatic transition could be fired by the
+    // queue and by a proof, and not by a person. The chip is the control, in the place a
+    // DJ is already reading.
+    if (pluginChipBounds.contains (event.getPosition()))
+        transitionButton.triggerClick();
+}
+
+void MainComponent::proofClickTransitionChip()
+{
+    const auto centre = pluginChipBounds.getCentre().toFloat();
+    const auto now = juce::Time::getCurrentTime();
+
+    juce::MouseEvent event (juce::Desktop::getInstance().getMainMouseSource(), centre,
+                            juce::ModifierKeys::leftButtonModifier, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                            this, this, now, centre, now, 1, false);
+    mouseUp (event);
+}
+
 void MainComponent::proofPrepareCombo()
 {
     // The proofs fire transitions one after another and measure each inside a fixed

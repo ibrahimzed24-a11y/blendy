@@ -74,6 +74,7 @@ public:
     ~MainComponent() override;
 
     void paint (juce::Graphics&) override;
+    void mouseUp (const juce::MouseEvent& event) override;
     void resized() override;
 
     /** Called by the application with files from the command line or a double click. */
@@ -132,6 +133,12 @@ public:
     void proofSetBeats (int beats);
     void proofClickPlay (int deck);
     void proofClickTransition();
+
+    /** The chip the transition is read on, pressed the way a mouse presses it: the chip
+        is the control now, and a chip that only draws is a readout where the button
+        used to be. */
+    void proofClickTransitionChip();
+    juce::Rectangle<int> proofChipBounds() const { return pluginChipBounds; }
     void proofClickQueueStart();
     void proofSetQueueRunning (bool running);
     void proofPrepareQueue();

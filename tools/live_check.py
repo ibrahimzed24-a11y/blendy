@@ -24,6 +24,7 @@ FILES = {
 def main(path):
     states = []
     failures = []
+    chip_presses = []
 
     with open(path, "r", errors="replace") as handle:
         for line in handle:
@@ -36,10 +37,26 @@ def main(path):
                 continue
             if "live" in parsed:
                 states.append(parsed["live"])
+            if "livePress" in parsed:
+                chip_presses.append(parsed)
 
     if not states:
         print("FAIL no state line in %s" % path)
         return 1
+
+    # The press has to be the chip on the faceplate. The transition's own button is off
+    # the faceplate and the chip that carries its state was only drawn, so the automatic
+    # transition had no control a person could press at all.
+    if not chip_presses:
+        failures.append("no press of the transition chip was recorded")
+    else:
+        for press in chip_presses:
+            if press.get("livePress") != "TRANSITION CHIP":
+                failures.append("the transition was fired by %r, not by the chip"
+                                % press.get("livePress"))
+            chip = str(press.get("chip") or "")
+            if " x " not in chip or chip.endswith(" 0x0"):
+                failures.append("the chip had no box to press: %r" % chip)
 
     seen = [state.get("state") for state in states]
     print("states seen, in order: %s" % ", ".join(seen))
@@ -94,8 +111,8 @@ def main(path):
             print("FAIL %s" % failure)
         return 1
 
-    print("PASS the state line shows READY, ARMED, RUNNING and TAIL in order, with the "
-          "deck meter moving while it plays")
+    print("PASS the chip on the faceplate starts the transition, the state line shows "
+          "READY, ARMED, RUNNING and TAIL in order, and the deck meter moves while it plays")
     return 0
 
 

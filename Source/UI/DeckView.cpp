@@ -1333,8 +1333,8 @@ void DeckView::resized()
 
         auto faderArea = strip.removeFromRight (26);
         levelLabel.setBounds (faderArea.removeFromTop (9));
+        levelValue.setBounds (faderArea.removeFromBottom (9));
         channelFader.setBounds (faderArea.reduced (5, 2));
-        levelValue.setBounds ({});
         strip.removeFromRight (metrics::space1);
 
         struct KnobCell { juce::Slider* knob; juce::Label* label; juce::Label* value; };
@@ -1364,9 +1364,12 @@ void DeckView::resized()
                                               strip.getY() + row * cellHeight,
                                               cellWidth, cellHeight);
 
+            // Every one of these keeps a real box: a value with no bounds is a dead
+            // control, and the layout walk fails the build on one.
             cells[i].label->setBounds (cell.removeFromTop (9));
-            cells[i].value->setBounds ({});
-            cells[i].knob->setBounds (cell.withSizeKeepingCentre (knobSize, knobSize));
+            cells[i].value->setBounds (cell.removeFromBottom (9));
+            cells[i].knob->setBounds (cell.withSizeKeepingCentre (knobSize,
+                                                                  juce::jmin (knobSize, cell.getHeight())));
         }
     }
 

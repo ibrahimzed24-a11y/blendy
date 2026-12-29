@@ -68,10 +68,13 @@ single sample. Measured against the ideal tone, 44.1 kHz into 48 kHz:
 | 10 kHz | 15.0 dB | 24.1 dB |
 
 15 dB at 10 kHz is grit on cymbals and hi-hats; that is what "not hi-fi" sounds like. The read
-path is now a four-point cubic, which is 35 dB better at 1 kHz and 9 dB better at 10 kHz for
-three extra reads per sample. It is not the end of it: a windowed-sinc resampler, or resampling
-once at load instead of per sample, is the next step, and the null test against the source file
-is the measurement that will decide when this is finished.
+path became a four-point cubic on 28 December and a sixteen-tap Blackman-Harris windowed sinc on
+29 December, both measured with the same harness minutes apart: 89.5 -> 114.2 dB at 1 kHz,
+46.5 -> 118.3 dB at 5 kHz, 26.4 -> 104.9 dB at 10 kHz, and the 0.4 dB droop at 10 kHz is gone.
+The null test against the source file is now a step in the workflow: a 48 kHz file at rate 1.000
+through the deck comes back with a largest difference of 0.0 over 575,488 samples. Both are held
+by a floor that goes red, so the next change that shortens the filter cannot pass by sounding
+"a bit dull".
 
 ## 0f. A 123 BPM track that played half again as fast
 

@@ -83,6 +83,8 @@ jobs:
           "$SELFTEST" --echo | tee echo.json
           "$SELFTEST" --reverb | tee reverb.json
           "$SELFTEST" --tap | tee tap.json
+          python3 tools/crossfader_check.py selftest.json | tee crossfader-check.out
+          grep -q '^PASS' crossfader-check.out
 
       - name: Armed timing (target beat latched, rate 1.000 and tempo-matched)
         run: |
@@ -903,6 +905,9 @@ jobs:
       - name: No measurement may fail
         run: |
           failed=0
+          if grep -q '^FAIL' crossfader-check.out; then
+            echo "the crossfader was not taken out of the path"; failed=1
+          fi
           if grep -q '^FAIL' devicematch.out; then
             echo "the controller's own output was not the one chosen"; failed=1
           fi

@@ -793,6 +793,58 @@ int main (int argc, char** argv)
 
             juce::AudioBuffer<float> buf (2, acBlock);
 
+            // The crossfader taken out of the path. The fader sits at A's end and deck A
+            // is the one playing, so with the fader in the mix deck A is faded out; with
+            // it switched off deck A has to keep its level wherever the handle is.
+            juce::String xfadeOffText;
+            {
+                auto measureRms = [&] (bool enabled, float position)
+                {
+                    fe.setCrossfaderEnabled (enabled);
+                    fe.setCrossfader (position);
+
+                    for (int i = 0; i < blocksPerSecond / 4; ++i)
+                    {
+                        buf.clear();
+                        fe.render (buf, acBlock);
+                    }
+
+                    double sum = 0.0;
+                    int n = 0;
+
+                    for (int i = 0; i < blocksPerSecond / 4; ++i)
+                    {
+                        buf.clear();
+                        fe.render (buf, acBlock);
+
+                        for (int ch = 0; ch < 2; ++ch)
+                        {
+                            const auto* d = buf.getReadPointer (ch);
+
+                            for (int k = 0; k < acBlock; ++k)
+                            {
+                                sum += d[k] * d[k];
+                                ++n;
+                            }
+                        }
+                    }
+
+                    return std::sqrt (sum / juce::jmax (1, n));
+                };
+
+                const double inAtA = measureRms (true, 0.0f);
+                const double offAtA = measureRms (false, 0.0f);
+                const double offAtB = measureRms (false, 1.0f);
+
+                fe.setCrossfaderEnabled (true);
+
+                xfadeOffText << "{\"inAtA\": " << juce::String (inAtA, 4)
+                             << ", \"offAtA\": " << juce::String (offAtA, 4)
+                             << ", \"offAtB\": " << juce::String (offAtB, 4) << "}";
+            }
+
+            std::printf ("{\"crossfaderOff\": %s}\n", xfadeOffText.toRawUTF8());
+
             for (int step = 0; step <= 10; ++step)
             {
                 const float fader = static_cast<float> (step) / 10.0f;

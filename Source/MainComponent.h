@@ -542,6 +542,10 @@ private:
     juce::Slider cueMixSlider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
     juce::Slider phonesSlider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };
     juce::TextButton splitButton { "SPLIT" };
+
+    /** Takes the crossfader out of the mix. He mixes on the channel faders and does not
+        want a second fader in the path. */
+    juce::TextButton crossfaderEnableButton { "XFADE" };
     juce::Label cueMixLabel { {}, "CUE MIX" };
     juce::Label phonesLabel { {}, "PHONES" };
     juce::Slider masterSlider { juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox };

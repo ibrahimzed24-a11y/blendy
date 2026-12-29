@@ -62,6 +62,12 @@ public:
     void setPhonesLevelDb (float db) noexcept;
     float getPhonesLevelDb() const noexcept { return phonesDbAtomic.load (std::memory_order_relaxed); }
     void setSplitOutput (bool on) noexcept { splitAtomic.store (on, std::memory_order_relaxed); }
+
+    /** Takes the crossfader out of the path: both decks play at unity whatever the fader
+        says. A DJ who mixes with the channel faders does not want a second fader in the
+        way, and a fader that is not being used should not be able to move the mix. */
+    void setCrossfaderEnabled (bool on) noexcept { crossfaderEnabledAtomic.store (on, std::memory_order_relaxed); }
+    bool isCrossfaderEnabled() const noexcept { return crossfaderEnabledAtomic.load (std::memory_order_relaxed); }
     bool isSplitOutput() const noexcept { return splitAtomic.load (std::memory_order_relaxed); }
 
     /** Which pair of the device's outputs carries what, numbered from zero: pair 0 is
@@ -252,6 +258,7 @@ private:
     std::atomic<float> cueMixAtomic { 0.0f };
     std::atomic<float> phonesDbAtomic { 0.0f };
     std::atomic<bool> splitAtomic { true };
+    std::atomic<bool> crossfaderEnabledAtomic { true };
     std::atomic<int> masterPairAtomic { 0 };
     std::atomic<int> cuePairAtomic { 1 };
     std::atomic<float> masterPeakAtomic { 0.0f };

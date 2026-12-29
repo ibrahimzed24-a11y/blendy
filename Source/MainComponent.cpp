@@ -744,6 +744,19 @@ MainComponent::MainComponent()
     splitButton.setToggleState (true, juce::dontSendNotification);
     splitButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
     splitButton.setColour (juce::TextButton::buttonOnColourId, colour::surfaceRaised);
+    crossfaderEnableButton.setClickingTogglesState (true);
+    crossfaderEnableButton.setToggleState (true, juce::dontSendNotification);
+    crossfaderEnableButton.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+    crossfaderEnableButton.setTooltip ("The crossfader in the path, or out of it");
+    crossfaderEnableButton.onClick = [this]
+    {
+        const bool on = crossfaderEnableButton.getToggleState();
+        engine.setCrossfaderEnabled (on);
+        crossfader.setEnabled (on);
+        setStatus (on ? "CROSSFADER IN THE MIX" : "CROSSFADER OFF, BOTH DECKS AT UNITY");
+    };
+    addAndMakeVisible (crossfaderEnableButton);
+
     splitButton.onClick = [this]
     {
         engine.setSplitOutput (splitButton.getToggleState());
@@ -6473,11 +6486,12 @@ void MainComponent::resized()
         // capture of b5c5d2c showed: BARS arrived and took their room.
         const int knobWidth   = juce::jmax (44, juce::jmin (52, mixer.getWidth() / 12));
         const int splitWidth  = 64;
+        const int xfadeWidth  = 64;
         const int pairWidth   = 170;
         const int lengthWidth = 124;
         const int chipWidth   = juce::jmin (208, mixer.getWidth() / 4);
 
-        const int reserved = knobWidth * 3 + splitWidth + pairWidth + lengthWidth + chipWidth
+        const int reserved = knobWidth * 3 + splitWidth + xfadeWidth + pairWidth + lengthWidth + chipWidth
                              + metrics::space2 * 3 + metrics::space3 * 4;
 
         auto crossArea = mixer.removeFromLeft (juce::jmax (200, mixer.getWidth() - reserved));
@@ -6526,6 +6540,9 @@ void MainComponent::resized()
         placeKnob (cueMixSlider, cueMixLabel, knobWidth);
         mixer.removeFromLeft (metrics::space2);
         placeKnob (phonesSlider, phonesLabel, knobWidth);
+        mixer.removeFromLeft (metrics::space2);
+        crossfaderEnableButton.setBounds (mixer.removeFromLeft (xfadeWidth)
+                                              .withSizeKeepingCentre (xfadeWidth, 26));
         mixer.removeFromLeft (metrics::space2);
         splitButton.setBounds (mixer.removeFromLeft (splitWidth).withSizeKeepingCentre (splitWidth, 26));
 

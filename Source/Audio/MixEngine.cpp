@@ -634,8 +634,11 @@ void MixEngine::renderChunk (juce::AudioBuffer<float>& output, juce::AudioBuffer
         effectiveCrossfader = crossfader.load (std::memory_order_relaxed);
     }
 
-    const float gainA = equalPowerA (effectiveCrossfader);
-    const float gainB = equalPowerB (effectiveCrossfader);
+    // With the crossfader switched off both decks sit at unity: the fader is out of the
+    // path rather than parked in the middle, so a hand on it cannot move the mix.
+    const bool crossfaderEnabled = crossfaderEnabledAtomic.load (std::memory_order_relaxed);
+    const float gainA = crossfaderEnabled ? equalPowerA (effectiveCrossfader) : 1.0f;
+    const float gainB = crossfaderEnabled ? equalPowerB (effectiveCrossfader) : 1.0f;
 
     for (int index = 0; index < activeDecks; ++index)
     {

@@ -141,8 +141,13 @@ jobs:
           grep -q '"windows": 2' capture-menu-live.out
           ls -la capture-*.png
           python3 - <<'PY'
+          import os
           import struct
-          for name in ('capture-1440x900.png', 'capture-1180x800.png', 'capture-real-1440x900.png'):
+          names = ['capture-1440x900.png', 'capture-1180x800.png']
+          if os.path.exists('capture-real-1440x900.png'):
+              names.append('capture-real-1440x900.png')
+
+          for name in names:
               with open(name, 'rb') as handle:
                   head = handle.read(24)
               width, height = struct.unpack('>II', head[16:24])

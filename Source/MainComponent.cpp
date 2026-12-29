@@ -6502,13 +6502,16 @@ void MainComponent::resized()
     // Where the headphones are, beside where the sound goes: the two answers a DJ looks
     // for on this line. Narrower than the master box because SAME DEVICE is the common
     // answer and CUE <name> only has to be readable.
+    // Read left to right, the line says where the sound goes and then where the headphones
+    // are, which is the order the two questions are asked in. The boxes are taken from the
+    // right, so the cue is placed first and the master ends up to its left.
     const int cueWidth = juce::jmin (196, status.getWidth() / 4);
     const int masterWidth = juce::jmin (212, status.getWidth() / 3);
-    audioDeviceBox.setBounds (status.removeFromRight (masterWidth)
-                                    .withSizeKeepingCentre (masterWidth, 20));
-    status.removeFromRight (metrics::space2);
     cueDeviceBox.setBounds (status.removeFromRight (cueWidth)
                                   .withSizeKeepingCentre (cueWidth, 20));
+    status.removeFromRight (metrics::space2);
+    audioDeviceBox.setBounds (status.removeFromRight (masterWidth)
+                                    .withSizeKeepingCentre (masterWidth, 20));
     // The pair selector lives with the mixer, next to SPLIT, not in the status bar: in the
     // status bar it took room the library line needs, and at 1180 that line ended in an
     // ellipsis it does not end in without the control.

@@ -4891,9 +4891,17 @@ void MainComponent::openAudioDevice (const juce::String& preferredName)
     // without anyone touching a setting. The selector overrides this and persists it.
     {
         const int openOutputs = device->getActiveOutputChannels().countNumberOfSetBits();
-        engine.setSplitOutput (openOutputs < 4);
-        trail::write (juce::String ("DEVICE  split ") + (openOutputs < 4 ? "on" : "off")
-                      + " for " + juce::String (openOutputs) + " outputs");
+
+        // Split is off unless he asks for it. It used to be on for every two-channel
+        // device, and split on a stereo output puts the master in the left channel as a
+        // mono sum and the cue in the right: he heard that as "the music sounds bad, not
+        // hi-fi", and he was right, because it was one speaker and a mono fold. Two
+        // channels carry a stereo master, shared with the cue, and the selector turns
+        // split on when he wants to pre-listen through one output.
+        engine.setSplitOutput (false);
+        splitButton.setToggleState (false, juce::dontSendNotification);
+        trail::write ("DEVICE  split off for " + juce::String (openOutputs)
+                      + " outputs unless he turns it on");
     }
 
     // What this device was last set to, if it has been seen before. The default above is

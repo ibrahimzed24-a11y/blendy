@@ -417,17 +417,31 @@ void Deck::render (juce::AudioBuffer<float>& dest, int numSamples) noexcept
 
             const int index = static_cast<int> (positionSamples);
             const float frac = static_cast<float> (positionSamples - index);
-            const float s0 = source.getSample (0, index);
-            const float s1 = source.getSample (0, index + 1);
-            const float l = s0 + (s1 - s0) * frac;
+
+            // Four-point cubic, not a straight line between two samples. A 44.1 kHz file
+            // on a 48 kHz device interpolates every single sample, and linear
+            // interpolation is a dull low-pass with aliasing folded in on top: the file
+            // stops sounding like itself. Three extra reads per sample is the whole cost.
+            const int i0 = juce::jmax (0, index - 1);
+            const int i2 = juce::jmin (sourceLength - 1, index + 1);
+            const int i3 = juce::jmin (sourceLength - 1, index + 2);
+
+            const auto cubic = [frac] (float xm1, float x0, float x1, float x2)
+            {
+                const float c0 = x0;
+                const float c1 = 0.5f * (x1 - xm1);
+                const float c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
+                const float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
+                return ((c3 * frac + c2) * frac + c1) * frac + c0;
+            };
+
+            const float l = cubic (source.getSample (0, i0), source.getSample (0, index),
+                                   source.getSample (0, i2), source.getSample (0, i3));
 
             float r = l;
             if (sourceChannels > 1)
-            {
-                const float t0 = source.getSample (1, index);
-                const float t1 = source.getSample (1, index + 1);
-                r = t0 + (t1 - t0) * frac;
-            }
+                r = cubic (source.getSample (1, i0), source.getSample (1, index),
+                           source.getSample (1, i2), source.getSample (1, i3));
 
             left[i] = l;
             if (right != nullptr)

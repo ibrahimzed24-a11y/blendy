@@ -45,6 +45,34 @@ No stack is claimed: the frames printed (strncpy, _C_specific_handler) are from
 an unsymbolised release build and do not name our code. Not fixed. The Mac dmg
 is built and measured on its own job and is not affected by this.
 
+## 0g. "The music sounds bad, not hi-fi" - two real causes, both measured
+
+He said the sound coming out was poor quality and every track had to be hi-fi. Two things in
+the signal path were doing it, and neither is a matter of taste.
+
+**The master was a mono fold out of one speaker.** Split was turned on for every two-channel
+device at open, and split on a stereo output writes `0.5 x (left + right)` to the left channel
+and the headphone mix to the right. His output was the MacBook Pro Speakers, two channels, so
+the master he heard was mono, at half amplitude, in one speaker. Split is now off unless he
+turns it on, and the selector still turns it on when he wants to pre-listen through one output.
+A four-output device still gets a real stereo master and a real stereo cue without a setting.
+
+**Every sample of a 44.1 kHz file was interpolated with a straight line.** The deck read the
+source with linear interpolation between two samples, and with a 48 kHz device that is every
+single sample. Measured against the ideal tone, 44.1 kHz into 48 kHz:
+
+| tone | linear (before) | 4-point cubic (now) |
+| --- | --- | --- |
+| 1 kHz | 54.6 dB | 89.4 dB |
+| 5 kHz | 26.8 dB | 45.0 dB |
+| 10 kHz | 15.0 dB | 24.1 dB |
+
+15 dB at 10 kHz is grit on cymbals and hi-hats; that is what "not hi-fi" sounds like. The read
+path is now a four-point cubic, which is 35 dB better at 1 kHz and 9 dB better at 10 kHz for
+three extra reads per sample. It is not the end of it: a windowed-sinc resampler, or resampling
+once at load instead of per sample, is the next step, and the null test against the source file
+is the measurement that will decide when this is finished.
+
 ## 0f. A 123 BPM track that played half again as fast
 
 He said a track labelled 123 BPM felt like 140 to 160 and that the sync was not right. His

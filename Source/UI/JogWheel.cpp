@@ -95,23 +95,19 @@ void JogWheel::paint (juce::Graphics& g)
     const auto centre = circle.getCentre();
     const float radius = diameter * 0.5f;
 
-    g.setColour (colour::surfaceRaised);
+    // A clean platter, the way his reference draws one: a light disc, a thin rim, and one
+    // needle. It carried forty-eight ridges in two colours, which is what he called
+    // primitive, and they were the loudest detail on the whole deck.
+    g.setColour (juce::Colour (0xffe9edf2));
     g.fillEllipse (circle);
 
-    g.setColour (colour::lineStrong);
+    g.setColour (colour::lineStrong.withAlpha (0.55f));
     g.drawEllipse (circle, 1.0f);
 
-    // Platter ridges.
-    for (int i = 0; i < 48; ++i)
-    {
-        const float angle = juce::MathConstants<float>::twoPi * static_cast<float> (i) / 48.0f;
-        const float inner = radius * 0.72f;
-        const float outer = radius * 0.93f;
-        g.setColour (i % 4 == 0 ? colour::lineStrong : colour::lineHairline);
-        g.drawLine (centre.x + std::sin (angle) * inner, centre.y - std::cos (angle) * inner,
-                    centre.x + std::sin (angle) * outer, centre.y - std::cos (angle) * outer,
-                    1.0f);
-    }
+    // One needle from the hub to the rim, at the top: the reference's own mark, and the
+    // only thing on the disc that says where it is.
+    g.setColour (colour::surfaceBase.withAlpha (0.75f));
+    g.drawLine (centre.x, centre.y - radius * 0.96f, centre.x, centre.y - radius * 0.62f, 2.0f);
 
     // Centre hub. It was 0.62 of the radius across, which is narrower than the tempo
     // printed in it: the number was squeezed and, on Windows where the same font is wider,

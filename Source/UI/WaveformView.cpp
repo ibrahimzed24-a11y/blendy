@@ -283,6 +283,28 @@ void WaveformView::paint (juce::Graphics& g)
         const float halfHeight = area.getHeight() * 0.46f;
         const double span = to - from;
 
+        // The lane fills the way his does: the track's own loudest peak is scaled to the
+        // height of the band, so a quiet master still reads as a waveform instead of a
+        // row of spikes. The gain is capped at three so a track that is almost silent
+        // shows as almost silent rather than as noise turned up.
+        float loudest = 0.0f;
+
+        for (const auto value : *peaksMax)
+            loudest = juce::jmax (loudest, std::abs (value));
+
+        const float loudestLow = [&]
+        {
+            float lowest = 0.0f;
+
+            for (const auto value : *peaksMin)
+                lowest = juce::jmax (lowest, std::abs (value));
+
+            return lowest;
+        }();
+
+        loudest = juce::jmax (loudest, loudestLow);
+        const float displayGain = juce::jlimit (1.0f, 3.0f, 0.92f / juce::jmax (0.02f, loudest));
+
         for (int x = 0; x < columns; ++x)
         {
             const double t0 = from + span * x / columns;
@@ -300,6 +322,9 @@ void WaveformView::paint (juce::Graphics& g)
 
             const bool played = t0 <= position;
             const float x0 = area.getX() + static_cast<float> (x);
+
+            hi = juce::jlimit (-1.0f, 1.0f, hi * displayGain);
+            lo = juce::jlimit (-1.0f, 1.0f, lo * displayGain);
 
             const float top = midY - hi * halfHeight;
             const float bottom = midY - lo * halfHeight;

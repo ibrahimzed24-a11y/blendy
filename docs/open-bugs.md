@@ -45,6 +45,32 @@ No stack is claimed: the frames printed (strncpy, _C_specific_handler) are from
 an unsymbolised release build and do not name our code. Not fixed. The Mac dmg
 is built and measured on its own job and is not affected by this.
 
+## 0e. His first session on the controller: the headphones had nothing to play
+
+He plugged his DDJ-REV1 in, played two tracks, and heard the mix on the laptop's speakers
+while the controller's headphone socket stayed silent. His words: sound does not reach the
+headphones.
+
+What was measured, from the photograph of his window: the status bar read "MacBook Pro
+Speakers" as the output while the MIDI line read "DDJ-REV1, profile Pioneer DDJ-REV1". So the
+app was playing to the laptop and had never opened the controller's own interface, which is
+the only thing that can feed its headphone socket. Nothing in the app was broken in the
+engine: the routing code already puts the master on the first pair and the cue on the second
+when a device has four outputs, and the routing writer is measured at 0.000000 worst error.
+The fault was that the app never chose that device.
+
+Three things are fixed for it:
+
+- The app now follows the controller's own output. When a MIDI device is connected and an
+  output device's name matches it, the output moves there, and the status line says
+  "AUDIO IS ON <device>, THE CONTROLLER'S OWN OUTPUT". Punctuation and driver prefixes are
+  ignored, so "DDJ-REV1" matches "Pioneer DDJ-REV1" and "DDJ-REV1 MIDI 1". Held by
+  `--devicematch`, seven cases of real names, on the runner.
+- A device he picks by hand is never overruled by a controller appearing later.
+- The status line now says where the master and the cue go, in words: "MASTER 1-2  CUE 3-4"
+  on a four-output device, "MASTER LEFT  CUE RIGHT" when a two-channel output is split, and
+  "MASTER AND CUE SHARED" otherwise. A wrong choice is visible instead of silent.
+
 ## 0d. The audit of 28 Dec: four faults found by reading and walking, all fixed
 
 He asked for a full audit of the app. Four real faults came out of it, three of them on

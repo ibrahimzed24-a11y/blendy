@@ -875,6 +875,17 @@ jobs:
           ls -la "$(dirname "$LOG")" 2>/dev/null || true
           python3 tools/trail_check.py "$LOG" | tee trail-check.out
 
+      - name: The controller's own output is the one the app moves to
+        continue-on-error: true
+        run: |
+          # A controller with its own interface is how a DJ hears anything, and the app
+          # played to the laptop while a DDJ-REV1 sat on the desk: the system default is
+          # not always the controller, and nothing moved the sound when it was plugged in.
+          # Which output it moves to is this matching, held to real driver names.
+          "$APP/Contents/MacOS/Blendy" --devicematch > devicematch.out 2>&1 || true
+          cat devicematch.out
+          grep -q '^PASS' devicematch.out
+
       - name: Every control a DJ can press has a box on screen
         continue-on-error: true
         run: |
@@ -892,6 +903,9 @@ jobs:
       - name: No measurement may fail
         run: |
           failed=0
+          if grep -q '^FAIL' devicematch.out; then
+            echo "the controller's own output was not the one chosen"; failed=1
+          fi
           if grep -q '^FAIL' layout.out; then
             echo "a control has no box on screen"; failed=1
           fi
@@ -1136,6 +1150,7 @@ jobs:
             restart-write.out
             restart-read.out
             layout.out
+            devicematch.out
             restart-check.out
             leadin.out
             leadin-check.out

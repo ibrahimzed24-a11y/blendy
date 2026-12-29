@@ -50,6 +50,7 @@ struct LaunchOptions
     int recordProofSeconds = 0;       // RECORD the mix, then play it back from the library
     bool midiFeedbackProof = false;   // a controller message in, the matching light out
     bool layoutProof = false;         // every control a DJ can press has a box on screen
+    bool deviceMatchProof = false;    // which output a controller's own interface is
 };
 
 LaunchOptions parseCommandLine (const juce::String& commandLine)
@@ -184,6 +185,10 @@ LaunchOptions parseCommandLine (const juce::String& commandLine)
         else if (token == "--layoutproof")
         {
             options.layoutProof = true;
+        }
+        else if (token == "--devicematch")
+        {
+            options.deviceMatchProof = true;
         }
         else if (token == "--library" && i + 1 < tokens.size())
         {
@@ -350,6 +355,51 @@ public:
         // gave no box to measures green while nobody can see it: the bar-phase button was
         // off the end of the grid row at every size, and the forward nudge at the smallest,
         // and no measurement said a word about either.
+        // A controller with its own interface is the ordinary way a DJ hears anything, and
+        // the app played to the laptop while a DDJ-REV1 was on the desk. Which output the
+        // app moves to is decided by this matching, so it is held to a table of real names
+        // rather than to a device on the runner that does not exist.
+        if (options.deviceMatchProof)
+        {
+            struct Case { const char* controllers; const char* outputs; const char* want; };
+
+            static const Case cases[] =
+            {
+                { "DDJ-REV1", "MacBook Pro Speakers|Pioneer DDJ-REV1|BlackHole 2ch", "Pioneer DDJ-REV1" },
+                { "DDJ-REV1", "MacBook Pro Speakers", "" },
+                { "DDJ-REV1 MIDI 1", "DDJ-REV1", "DDJ-REV1" },
+                { "|DDJ-REV1", "External Headphones|DDJ-REV1", "DDJ-REV1" },
+                { "DDJ-REV1", "DDJ-REV1|DDJ-REV1 (2)", "DDJ-REV1" },
+                { "", "MacBook Pro Speakers|Pioneer DDJ-REV1", "" },
+                { "Pioneer DDJ-REV1", "DDJ-REV1", "DDJ-REV1" }
+            };
+
+            int failed = 0;
+
+            for (const auto& one : cases)
+            {
+                juce::StringArray controllers;
+                controllers.addTokens (one.controllers, "|", {});
+                juce::StringArray outputs;
+                outputs.addTokens (one.outputs, "|", {});
+
+                const auto got = MainComponent::controllerOutputFor (controllers, outputs);
+                const bool pass = got == juce::String (one.want);
+                failed += pass ? 0 : 1;
+
+                std::printf ("%s device match: controllers \"%s\" outputs \"%s\" -> \"%s\"%s\n",
+                             pass ? "PASS" : "FAIL", one.controllers, one.outputs,
+                             got.toRawUTF8(),
+                             pass ? "" : (juce::String (" (wanted \"") + one.want + "\")").toRawUTF8());
+            }
+
+            std::printf ("%s device match %d case(s), %d wrong\n",
+                         failed == 0 ? "PASS" : "FAIL", (int) (sizeof (cases) / sizeof (cases[0])), failed);
+            std::fflush (stdout);
+            quit();
+            return;
+        }
+
         if (options.layoutProof)
         {
             captureComponent = std::make_unique<MainComponent>();

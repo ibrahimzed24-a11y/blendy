@@ -1062,6 +1062,9 @@ MainComponent::MainComponent()
     audioDeviceBox.onChange = [this]
     {
         const int id = audioDeviceBox.getSelectedId();
+
+        // A choice he made by hand is not overruled by a controller appearing later.
+        devicePinnedByUser = id > 1;
         openAudioDevice (id <= 1 ? juce::String() : audioDeviceBox.getText());
         refreshAudioDevices();
     };
@@ -4726,6 +4729,91 @@ juce::String MainComponent::proofState (int combo)
     return s;
 }
 
+juce::String MainComponent::controllerOutputFor (const juce::StringArray& controllers,
+                                                 const juce::StringArray& outputs)
+{
+    // Names differ by punctuation and by what the driver adds: the controller says
+    // "DDJ-REV1", CoreAudio says "Pioneer DDJ-REV1", and a MIDI port may say
+    // "DDJ-REV1 MIDI 1". Compared with everything but letters and digits removed, and
+    // with either name containing the other.
+    const auto squash = [] (juce::String text)
+    {
+        text = text.toUpperCase();
+        juce::String out;
+
+        for (auto character : text)
+            if (juce::CharacterFunctions::isLetterOrDigit (character))
+                out << character;
+
+        return out;
+    };
+
+    for (const auto& controller : controllers)
+    {
+        const auto key = squash (controller);
+
+        if (key.isEmpty())
+            continue;
+
+        for (const auto& output : outputs)
+        {
+            const auto candidate = squash (output);
+
+            if (candidate.isEmpty())
+                continue;
+
+            if (candidate.contains (key) || key.contains (candidate))
+                return output;
+        }
+    }
+
+    return {};
+}
+
+void MainComponent::followControllerOutput()
+{
+    if (devicePinnedByUser || midiDeviceNames.isEmpty())
+        return;
+
+    juce::StringArray outputs;
+
+    for (auto* type : deviceManager.getAvailableDeviceTypes())
+    {
+        if (type == nullptr)
+            continue;
+
+        type->scanForDevices();
+
+        for (const auto& name : type->getDeviceNames (false))
+            outputs.add (name);
+    }
+
+    const auto wanted = controllerOutputFor (midiDeviceNames, outputs);
+
+    if (wanted.isEmpty())
+        return;
+
+    auto* current = deviceManager.getCurrentAudioDevice();
+    const auto currentName = current != nullptr ? current->getName() : juce::String();
+
+    if (wanted == currentName || wanted == lastControllerOutputTried)
+        return;
+
+    lastControllerOutputTried = wanted;
+    trail::write ("DEVICE  controller " + midiDeviceNames.joinIntoString (",")
+                  + " has its own output: " + wanted + ", moving to it");
+
+    openAudioDevice (wanted);
+    refreshAudioDevices();
+
+    if (deviceOpen)
+        setStatus ("AUDIO IS ON " + wanted.toUpperCase() + ", THE CONTROLLER'S OWN OUTPUT");
+    else
+        setStatus ("THE CONTROLLER'S OUTPUT " + wanted.toUpperCase()
+                       + " WOULD NOT OPEN, STILL ON " + currentName.toUpperCase(),
+                   true);
+}
+
 void MainComponent::openAudioDevice (const juce::String& preferredName)
 {
     deviceManager.removeAudioCallback (&sourcePlayer);
@@ -4945,7 +5033,24 @@ void MainComponent::describeCurrentDevice()
     deviceHasOpened = true;
     deviceFormat = juce::String (device->getCurrentSampleRate() / 1000.0, 1) + " kHz  "
                  + juce::String (device->getCurrentBufferSizeSamples()) + " frames";
-    deviceDescription = device->getName() + "  " + deviceFormat;
+
+    // Where the master goes and where the cue goes, in words, on the line he reads. A DJ
+    // with an interface needs to see which pair is the room and which is the headphones;
+    // a wrong choice used to be silent, and silence is what he reported from the REV1.
+    const int outputs = device->getActiveOutputChannels().countNumberOfSetBits();
+    juce::String routing;
+
+    if (outputs >= 4)
+        routing = "MASTER " + juce::String (engine.getMasterOutputPair() * 2 + 1) + "-"
+                  + juce::String (engine.getMasterOutputPair() * 2 + 2) + "  CUE "
+                  + juce::String (engine.getCueOutputPair() * 2 + 1) + "-"
+                  + juce::String (engine.getCueOutputPair() * 2 + 2);
+    else if (outputs == 2)
+        routing = engine.isSplitOutput() ? juce::String ("MASTER LEFT  CUE RIGHT")
+                                         : juce::String ("MASTER AND CUE SHARED");
+
+    deviceDescription = device->getName() + "  " + (routing.isNotEmpty() ? routing + "  " : juce::String())
+                        + deviceFormat;
 
     trail::write ("DEVICE  now " + deviceDescription);
 }
@@ -5569,8 +5674,6 @@ void MainComponent::refreshAudioDevices()
         return;
     }
 
-    audioDeviceBox.setColour (juce::ComboBox::textColourId, colour::textSecondary);
-
     int id = 2;
     int selected = 1;
 
@@ -5593,6 +5696,27 @@ void MainComponent::refreshAudioDevices()
     }
 
     audioDeviceBox.setSelectedId (selected, juce::dontSendNotification);
+
+    // The box says, in the warning colour, when a controller with its own interface is
+    // plugged in and the sound is going somewhere else. That is the fault he hit: a
+    // DDJ-REV1 on the desk, the laptop's speakers on the status bar, and silence where
+    // he was listening.
+    juce::StringArray outputs;
+
+    for (auto* type : deviceManager.getAvailableDeviceTypes())
+        if (type != nullptr)
+            for (const auto& name : type->getDeviceNames (false))
+                outputs.add (name);
+
+    const auto wanted = controllerOutputFor (midiDeviceNames, outputs);
+    const bool elsewhere = wanted.isNotEmpty() && wanted != currentName;
+
+    audioDeviceBox.setColour (juce::ComboBox::textColourId,
+                              elsewhere ? colour::stateWarn : colour::textSecondary);
+    audioDeviceBox.setTooltip (elsewhere
+                                   ? "The controller's own output is " + wanted
+                                         + ". Press to choose it."
+                                   : juce::String());
 }
 
 void MainComponent::showDisplaySettings()
@@ -5866,6 +5990,10 @@ void MainComponent::timerCallback()
     {
         midiPollTicks = 0;
         refreshMidiDevices();
+
+        // A controller plugged in after launch has its own interface, and the app used
+        // to keep playing to the laptop while the DJ listened to the controller.
+        followControllerOutput();
     }
 
     deckA->setPlayingState (engine.deck (0).isPlaying());

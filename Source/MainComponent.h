@@ -132,6 +132,14 @@ public:
     void proofSetMode (int modeIndex);
     void proofSetBeats (int beats);
     void proofClickPlay (int deck);
+    /** The output whose name matches a connected controller, or empty when none does.
+        Static and pure so a proof can hold the matching to a table of names without a
+        device on the desk: a controller with its own interface is the ordinary way a DJ
+        hears anything at all, and the app played to the laptop with a DDJ-REV1 on the
+        desk because the system default is not always the controller. */
+    static juce::String controllerOutputFor (const juce::StringArray& controllers,
+                                             const juce::StringArray& outputs);
+
     void proofClickTransition();
 
     /** The chip the transition is read on, pressed the way a mouse presses it: the chip
@@ -456,6 +464,10 @@ private:
     void showNoDeviceInSelector();
 
     void showDisplaySettings();
+
+    /** Follows a controller that appears while the app is running, unless he has picked
+        an output himself. */
+    void followControllerOutput();
     bool isDisplayPanelOpen() const;
     void applyDisplaySettings();
     void loadDisplaySettings();
@@ -640,6 +652,8 @@ private:
     std::unique_ptr<LoadJob> loadJobB;
 
     juce::String deviceDescription;
+    bool devicePinnedByUser = false;
+    juce::String lastControllerOutputTried;
 
     // Display settings: what the waveform looks like. Persisted with the app data,
     // so a DJ's choice survives a restart.

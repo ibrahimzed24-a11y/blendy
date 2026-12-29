@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "Analysis/TrackAnalyzer.h"
+#include "Audio/CueFeed.h"
 #include "Audio/MixEngine.h"
 #include "Library/LibraryModel.h"
 #include "Midi/MidiMapping.h"
@@ -93,6 +94,7 @@ struct Options
     bool tail = false;
     int makeLongSeconds = 0;   // write a fixture long enough that analysis takes a while
     bool audioCheck = false;   // measure the audio path: levels, sync drift, crossfader, pitch
+    double cueFeedSeconds = 0.0;   // how long to run the two device cue feed for
     bool deckCheck = false;    // one deck, ten seconds, does it run at the rate it claims
     juce::String analyseFile;  // measure one real file: tempo, key, sections, cues
 };
@@ -165,6 +167,8 @@ Options parseOptions (int argc, char** argv)
             options.deckCheck = true;
         else if (arg == "--audiocheck")
             options.audioCheck = true;
+        else if (arg == "--cuefeed" && i + 1 < argc)
+            options.cueFeedSeconds = juce::String (argv[++i]).getDoubleValue();
         else if (arg == "--makelong" && i + 1 < argc)
             options.makeLongSeconds = juce::String (argv[++i]).getIntValue();
         else if (arg == "--out" && i + 1 < argc)
@@ -592,6 +596,122 @@ int main (int argc, char** argv)
     // What he will judge with his ears, turned into numbers a runner can report with no
     // output device: the levels, whether two synced decks stay together, what the
     // crossfader does to the mix, and whether the tempo moves the pitch.
+    // The two device cue feed, run for as long as it is asked for. Two audio devices are
+    // two clocks, and a cue mix handed from one to the other drifts apart unless the reader
+    // corrects itself. This pushes a ramp into the ring at the master's rate and pulls it
+    // back at a cue rate that is deliberately wrong by seven parts in a thousand, which is
+    // far more than two real devices ever differ by, and reports what the correction did.
+    if (options.cueFeedSeconds > 0.0)
+    {
+        const double masterRate = 48000.0;
+        const double cueRate = masterRate * 1.0007;      // the cue device runs fast
+        const int block = 512;
+        const auto totalBlocks = static_cast<juce::int64> (options.cueFeedSeconds * masterRate / block);
+
+        CueFeed feed;
+        feed.prepare (masterRate, cueRate);
+
+        std::vector<float> pushL (static_cast<size_t> (block)), pushR (static_cast<size_t> (block));
+        std::vector<float> pullL (static_cast<size_t> (block * 2)), pullR (static_cast<size_t> (block * 2));
+
+        double cueDebt = 0.0;
+        juce::int64 pushed = 0;
+        int minFill = feed.capacityFrames;
+        int maxFill = 0;
+        int pulledBlocks = 0;
+        float lastPulled = 0.0f;
+        double worstAlignment = 0.0;
+        double firstLatency = -1.0;
+        double latencySpread = 0.0;
+
+        for (juce::int64 b = 0; b < totalBlocks; ++b)
+        {
+            // A ramp that wraps once a second: the pulled value says which frame it came
+            // from, so a feed that has slipped by a whole block is visible in the sample
+            // rather than only in a buffer level.
+            for (int i = 0; i < block; ++i)
+            {
+                const auto index = pushed + i;
+                const auto value = static_cast<float> (index % 48000) / 48000.0f;
+                pushL[static_cast<size_t> (i)] = value;
+                pushR[static_cast<size_t> (i)] = -value;
+            }
+
+            feed.push (pushL.data(), pushR.data(), block);
+            pushed += block;
+
+            cueDebt += static_cast<double> (block) * (cueRate / masterRate);
+
+            const int toPull = static_cast<int> (cueDebt);
+            cueDebt -= toPull;
+
+            if (toPull > 0 && toPull <= static_cast<int> (pullL.size()))
+            {
+                feed.pull (pullL.data(), pullR.data(), toPull);
+                ++pulledBlocks;
+                lastPulled = pullL[static_cast<size_t> (toPull - 1)];
+
+                // The distance between what the master pushed and what the cue device got,
+                // in frames: a constant is the buffer's own latency, and a feed that is
+                // drifting shows this spreading. The spread, not the value, is the measure.
+                // The ramp wraps once a second, so both sides are read modulo that second:
+                // the constant difference between them is the buffer's own latency, and what
+                // a drifting feed does is make that difference move.
+                const double expectedIndex = std::fmod (static_cast<double> (pushed - 1), 48000.0);
+                const double pulledIndex = static_cast<double> (lastPulled) * 48000.0;
+                double latency = expectedIndex - pulledIndex;
+
+                while (latency > 24000.0)
+                    latency -= 48000.0;
+
+                while (latency < -24000.0)
+                    latency += 48000.0;
+
+                // Only once the feed has primed: before that the reader is waiting by
+                // design, and the distance between the two sides is the wait, not drift.
+                if (! feed.hasStarted())
+                    firstLatency = -1.0;
+                else if (firstLatency < 0.0)
+                    firstLatency = latency;
+
+                if (firstLatency >= 0.0)
+                    latencySpread = juce::jmax (latencySpread, std::abs (latency - firstLatency));
+
+                worstAlignment = latencySpread;
+            }
+
+            if (feed.hasStarted())
+            {
+                const int fill = feed.fillFrames();
+                minFill = juce::jmin (minFill, fill);
+                maxFill = juce::jmax (maxFill, fill);
+            }
+        }
+
+        const double rateRatio = masterRate / cueRate;
+        const double correction = feed.correction();
+        const double correctionError = std::abs (correction - rateRatio) / rateRatio;
+
+        // The feed has to stay fed, stay aligned and settle on the ratio between the two
+        // clocks. A second of alignment error is a slip; a few milliseconds is latency.
+        const bool passed = feed.underrunFrames() == 0
+                            && feed.overrunFrames() == 0
+                            && minFill > 0
+                            && correctionError < 0.002
+                            && latencySpread < 0.05 * 48000.0;
+
+        std::printf ("{\"cueFeed\": {\"seconds\": %.1f, \"blocks\": %lld, \"pulledBlocks\": %d, "
+                     "\"minFill\": %d, \"maxFill\": %d, \"targetFill\": %d, "
+                     "\"underruns\": %d, \"overruns\": %d, \"correction\": %.6f, "
+                     "\"rateRatio\": %.6f, \"correctionError\": %.6f, \"latencySpreadFrames\": %.1f, "
+                     "\"passed\": %s}}\n",
+                     options.cueFeedSeconds, static_cast<long long> (totalBlocks), pulledBlocks,
+                     minFill, maxFill, feed.targetFillFrames(),
+                     feed.underrunFrames(), feed.overrunFrames(), correction,
+                     rateRatio, correctionError, latencySpread,
+                     passed ? "true" : "false");
+    }
+
     if (options.audioCheck)
     {
         const double acRate = engineRate;

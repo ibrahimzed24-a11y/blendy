@@ -87,6 +87,11 @@ jobs:
           # reading selftest.json for it was reading a file that never carries it, and the
           # check went red on a measurement it had never run.
           "$SELFTEST" --audiocheck | tee audiocheck.json
+          # Two devices are two clocks. Two minutes of cue feed at a clock difference far
+          # larger than real hardware shows, with the drift it measured.
+          "$SELFTEST" --cuefeed 120 | tee cuefeed.json
+          python3 tools/cuefeed_check.py cuefeed.json | tee cuefeed-check.out
+          grep -q '^PASS' cuefeed-check.out
           python3 tools/crossfader_check.py audiocheck.json | tee crossfader-check.out
           grep -q '^PASS' crossfader-check.out
 
@@ -1082,6 +1087,8 @@ jobs:
             binary-uuids.txt
             dsym-uuids.txt
             selftest.json
+            cuefeed.json
+            cuefeed-check.out
             performance.json
             stretch-levels.json
             library.json

@@ -850,20 +850,30 @@ void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& c
         if (isSet && section.isNotEmpty())
         {
             const auto tint = sectionColour (section);
+            const auto chip = tint.withMultipliedSaturation (0.9f).withMultipliedBrightness (0.55f);
 
-            button.setColour (juce::TextButton::buttonColourId,
-                              tint.withMultipliedSaturation (0.85f).withMultipliedBrightness (0.42f));
-            button.setColour (juce::TextButton::textColourOffId, tint.brighter (0.75f));
+            // The tint goes on as a property as well as a colour: the look and feel draws a
+            // toggled button from its own token unless the button names one, and a pad that
+            // marks a section has to be the section's colour.
+            button.getProperties().set ("tint", static_cast<juce::int64> (chip.getARGB()));
+            button.setColour (juce::TextButton::buttonColourId, chip);
+            button.setColour (juce::TextButton::buttonOnColourId, chip);
+            button.setColour (juce::TextButton::textColourOffId, colour::surfaceBase);
+            button.setColour (juce::TextButton::textColourOnId, colour::surfaceBase);
             button.setTooltip (section);
         }
         else
         {
             // A set pad is a lit chip, an empty one is a slot: on a near-black faceplate
             // both were the same dark grey and the bank read as eight empty holes.
-            button.setColour (juce::TextButton::buttonColourId,
-                              isSet ? colour::surfaceRaised.brighter (0.35f) : colour::surfaceWell);
+            button.getProperties().remove ("tint");
+            const auto chip = isSet ? colour::surfaceRaised.brighter (0.35f) : colour::surfaceWell;
+
+            button.setColour (juce::TextButton::buttonColourId, chip);
+            button.setColour (juce::TextButton::buttonOnColourId, chip);
             button.setColour (juce::TextButton::textColourOffId,
                               isSet ? colour::textPrimary : colour::textTertiary);
+            button.setColour (juce::TextButton::textColourOnId, colour::textPrimary);
             button.setTooltip ({});
         }
 

@@ -171,7 +171,16 @@ void BlendyLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
     juce::Colour fill = backgroundColour;
 
     if (button.getToggleState())
-        fill = colour::surfaceRaised;
+    {
+        // A toggled button is a raised pill, unless the thing it represents has a colour of
+        // its own. A hot cue pad that marks a section carries that section's colour, and
+        // overriding it here was why every set pad drew the same grey: the tint was set on
+        // the button and then thrown away by this line.
+        const auto tint = button.getProperties().getWithDefault ("tint", juce::var());
+
+        fill = tint.isVoid() ? colour::surfaceRaised
+                             : juce::Colour (static_cast<juce::int64> (tint));
+    }
     else if (shouldDrawButtonAsDown)
         fill = backgroundColour.darker (0.12f);
     else if (shouldDrawButtonAsHighlighted)

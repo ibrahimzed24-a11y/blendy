@@ -6021,6 +6021,28 @@ void MainComponent::timerCallback()
 
         const double wanted = juce::jlimit (0.5, 2.0, (otherBpm * engine.deck (other).getRate()) / ownBpm);
 
+        // A beatmatch lives inside a few percent. A rate outside a fifth either way is not
+        // a beatmatch, it is two grids that disagree by an octave: his 123 BPM track was
+        // read at 82 on the deck, synced to 124, and played fifty-one percent fast. The
+        // deck is left alone and the line says why, rather than playing something absurd
+        // and calling it sync.
+        if (wanted < 0.8 || wanted > 1.25)
+        {
+            if (syncGridWarning != deckIndex)
+            {
+                syncGridWarning = deckIndex;
+                setStatus ("SYNC NEEDS A GRID FIX: " + juce::String (ownBpm, 1) + " AGAINST "
+                               + juce::String (otherBpm * engine.deck (other).getRate(), 1)
+                               + " IS " + juce::String ((wanted - 1.0) * 100.0, 0) + "%",
+                           true);
+            }
+
+            continue;
+        }
+
+        if (syncGridWarning == deckIndex)
+            syncGridWarning = -1;
+
         if (std::abs (engine.deck (deckIndex).getRate() - wanted) > 1.0e-5)
             engine.deck (deckIndex).setRate (wanted);
     }

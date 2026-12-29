@@ -653,6 +653,7 @@ private:
 
     juce::String deviceDescription;
     bool devicePinnedByUser = false;
+    int syncGridWarning = -1;   // the deck whose sync was refused as an octave apart
     juce::String lastControllerOutputTried;
 
     // Display settings: what the waveform looks like. Persisted with the app data,

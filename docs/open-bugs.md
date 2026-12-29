@@ -45,6 +45,32 @@ No stack is claimed: the frames printed (strncpy, _C_specific_handler) are from
 an unsymbolised release build and do not name our code. Not fixed. The Mac dmg
 is built and measured on its own job and is not affected by this.
 
+## 0f. A 123 BPM track that played half again as fast
+
+He said a track labelled 123 BPM felt like 140 to 160 and that the sync was not right. His
+photograph settles what happened, and the arithmetic is exact.
+
+Deck B carried "7. Shivoham", listed in the library at 123.0 BPM, with SYNC lit. The platter
+read 124.0 and the small pitch readout under its fader read 51.2%. Those two numbers are the
+same fact twice: the platter shows the file's BPM times the rate, and the readout shows the
+rate. 124.0 at +51.2% means the deck held that track at 82.0 BPM, so sync asked it for
+124 / 82 = 1.512 and the deck played it fifty-one percent fast.
+
+So the deck and the library held two different tempos for one file, and nothing reconciled
+them. Two things are fixed:
+
+- The library cache never checked its own version: the version was written and never read, so
+  a row analysed by an older build kept its old numbers for ever. It is checked now and the
+  version is 2, which means his library re-analyses once on the next launch.
+- Sync refuses a rate outside a fifth either way. A beatmatch lives inside a few percent; a
+  rate of 1.51 is two grids an octave apart, not a beatmatch. The deck is left alone and the
+  line says "SYNC NEEDS A GRID FIX: 82.0 AGAINST 124.0 IS 51%", which is a fault he can see
+  rather than a track that runs away.
+
+What is not settled: which of the two numbers is right for that file. That needs the file, or
+his ear on it with the grid nudged. What is settled is that the app will no longer play a
+track half again as fast and call it sync.
+
 ## 0e. His first session on the controller: the headphones had nothing to play
 
 He plugged his DDJ-REV1 in, played two tracks, and heard the mix on the laptop's speakers

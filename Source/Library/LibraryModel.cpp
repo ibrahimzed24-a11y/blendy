@@ -12,7 +12,10 @@ namespace blendy
 namespace
 {
 constexpr const char* cacheVersionKey = "version";
-constexpr int cacheVersion = 1;
+// Bumped whenever the analyser's numbers change. A cache written by an older analyser is
+// not a cache of this one: his library carried a BPM of 123 for a track this build reads
+// at 82, and the two disagreed in the two places they were shown.
+constexpr int cacheVersion = 2;
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -667,6 +670,12 @@ bool LibraryModel::loadCache (const juce::File& file)
     const auto parsed = juce::JSON::parse (file.loadFileAsString());
 
     if (parsed.getDynamicObject() == nullptr)
+        return false;
+
+    // The version was written and never read, so every cache was accepted for ever and a
+    // row analysed by an older build kept its old numbers. A cache of another version is
+    // not this build's cache: the folder is scanned again instead.
+    if (static_cast<int> (parsed.getProperty (cacheVersionKey, 0)) != cacheVersion)
         return false;
 
     fromVar (parsed);

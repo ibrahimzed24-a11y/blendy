@@ -575,6 +575,12 @@ jobs:
           "$SELFTEST" realmusic/keep-me.mp3 realmusic/rooftop-club.mp3 > realmusic.out 2>&1 || true
           tail -c 4000 realmusic.out
           python3 tools/realmusic_check.py realmusic.out | tee realmusic-check.out
+          # The look, on real music. The synthetic pair has no sections to tint a pad with
+          # and a hard beat on every bar, so it cannot show what the faceplate does with a
+          # track that has structure: every capture so far was judged against a fixture
+          # that could only ever draw a comb.
+          "$APP/Contents/MacOS/Blendy" --capture capture-real-1440x900.png --size 1440x900 \
+            --library realmusic realmusic/keep-me.mp3 realmusic/rooftop-club.mp3
 
       - name: A controller message in, the matching light out
         continue-on-error: true
@@ -791,6 +797,7 @@ jobs:
             live-armed.png
             live-running.png
             live-tail.png
+            capture-real-1440x900.png
           if-no-files-found: warn
 
       - name: Two loads into one deck, the second arriving while the first decodes

@@ -841,14 +841,28 @@ void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& c
         // A pad is a dark chip with light text whether or not it is set; a set pad says
         // so with a 2 px accent underline and a brighter number. The section tints and
         // the violet bank are gone: colour is spent on almost nothing.
-        juce::ignoreUnused (section);
+        // A pad that marks a section carries that section's colour, the same one the band
+        // above the lane and the mark on the waveform use, so the pad, the band and the
+        // mark are one thing in three places. The name lives in the tooltip rather than on
+        // the pad: "BUILDUP" does not fit a pad this size and a clipped word is a fault.
+        if (isSet && section.isNotEmpty())
+        {
+            const auto tint = sectionColour (section);
 
-        button.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
-        button.setColour (juce::TextButton::textColourOffId,
-                          isSet ? colour::textPrimary : colour::textTertiary);
+            button.setColour (juce::TextButton::buttonColourId,
+                              tint.withMultipliedSaturation (0.85f).withMultipliedBrightness (0.42f));
+            button.setColour (juce::TextButton::textColourOffId, tint.brighter (0.75f));
+            button.setTooltip (section);
+        }
+        else
+        {
+            button.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+            button.setColour (juce::TextButton::textColourOffId,
+                              isSet ? colour::textPrimary : colour::textTertiary);
+            button.setTooltip ({});
+        }
+
         button.setToggleState (isSet, juce::dontSendNotification);
-        // The pad is a number. A section name in a pad collided with the number and
-        // repeated what the lane already says.
         button.setButtonText (juce::String (pad + 1));
     }
 }

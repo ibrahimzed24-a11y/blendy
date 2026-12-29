@@ -54,9 +54,9 @@ inline const juce::Colour stateOk          { 0xff4fc8f0 };
 inline const juce::Colour waveUnplayed     { 0xff4a5364 };   // the body of an unplayed bar
 inline const juce::Colour wavePlayed       { 0xffe6ecf7 };   // the played part
 inline const juce::Colour waveBody         { 0xff4fc8f0 };   // the bar body, cyan
-inline const juce::Colour bandBass         { 0xfff2795b };   // coral, the low band
-inline const juce::Colour bandMid          { 0xff4fc8f0 };   // cyan, the mid band
-inline const juce::Colour bandHigh         { 0xff8b7bf0 };   // violet, the high band
+inline const juce::Colour bandBass         { 0xffe8443a };   // red, the low band
+inline const juce::Colour bandMid          { 0xff3ecf6b };   // green, the mid band
+inline const juce::Colour bandHigh         { 0xff3f7bff };   // blue, the high band
 inline const juce::Colour wavePeakCoral    { 0xfff2795b };
 inline const juce::Colour wavePeakBlue     { 0xff5b8cf2 };
 // The section palette. The one place on the screen allowed to be colourful, so a

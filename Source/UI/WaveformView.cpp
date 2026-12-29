@@ -110,7 +110,7 @@ void WaveformView::setZoomSeconds (double seconds)
 
 void WaveformView::setWaveformStyle (int style)
 {
-    waveformStyle = juce::jlimit (0, 1, style);
+    waveformStyle = juce::jlimit (0, 2, style);
     repaint();
 }
 
@@ -315,9 +315,10 @@ void WaveformView::paint (juce::Graphics& g)
                 continue;
             }
 
-            if ((x % 4) != 0)
-                continue;
-
+            // Every column, not every fourth: the reference draws a solid shape, and a
+            // bar every four pixels left the lane reading as a comb with gaps in it. A
+            // three pixel bar on a one pixel stride overlaps its neighbour, so the
+            // envelope closes up without any of the peaks being smoothed away.
             const float barWidth = 3.0f;
 
             if (bands == nullptr)

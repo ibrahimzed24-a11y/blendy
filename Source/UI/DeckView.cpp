@@ -91,9 +91,11 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     // MSVC, and the strip takes them all as plain components anyway.
     // The title stays on the card: the lane carries no text now, and the one thing that
     // had to survive the header going away is which track is loaded.
+    // The key stays on the card: his reference carries the key in the deck's own track
+    // strip, next to the title, and a DJ reads it there before he reads anything else.
     const std::initializer_list<juce::Component*> adopted
     {
-        &bpmLabel, &keyLabel, &stateLabel,
+        &bpmLabel, &stateLabel,
         &mixInLabel, &mixOutLabel, &overview, &detail
     };
 
@@ -101,6 +103,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
         waveformStrip->adopt (component);
 
     addAndMakeVisible (titleLabel);
+    addAndMakeVisible (keyLabel);
 
 
     for (auto* label : { &mixInLabel, &mixOutLabel })
@@ -1285,239 +1288,208 @@ void DeckView::paint (juce::Graphics& g)
 
 void DeckView::resized()
 {
-    auto bounds = getLocalBounds().reduced (metrics::space4, metrics::space3);
+    auto bounds = getLocalBounds().reduced (metrics::space3, metrics::space2);
 
-    // The waveform has its own strip above this card, so the card is only controls: the
-    // transport and the loop above the pads, the pads in the middle, the EQ across the
-    // bottom, and the jog and pitch fader on the outer edge where his hand already is.
+    // His reference, control for control. The track strip along the top carries the title
+    // and the key; under it the pad block, four large pads to a row with PLAY, SYNC and the
+    // rest of the transport in their own column beside them; the loop row underneath; and a
+    // small clean platter at the outer top corner with the pitch fader under it. The gain,
+    // the three EQ bands, the filter and the FX are a mixer strip down the inner edge, which
+    // is where a mixer puts them, instead of a seven knob bank across the face of the deck.
     const bool mirrored = (index == 1);
 
-    auto takeEdge = [&bounds, mirrored] (int width)
+    auto takeOuter = [&bounds, mirrored] (int width)
     {
         return mirrored ? bounds.removeFromRight (width) : bounds.removeFromLeft (width);
     };
 
-    // The platter takes the outer edge of the whole card at full height, the way a
-    // controller lays it out. It used to be sized from the pads block, which left it at
-    // fifty pixels: a knob, not a jog, and scratching is v1. A hand needs the room.
+    auto takeInner = [&bounds, mirrored] (int width)
     {
-        const int platter = juce::jlimit (72, 148,
-                                          juce::jmin (bounds.getHeight(), bounds.getWidth() / 3));
-        jog.setBounds (takeEdge (platter).reduced (2));
-        takeEdge (metrics::space2);
+        return mirrored ? bounds.removeFromLeft (width) : bounds.removeFromRight (width);
+    };
 
-        const int tempoWidth = juce::jlimit (38, 56, bounds.getWidth() / 10);
-        auto tempoArea = takeEdge (tempoWidth);
-        tempoReadout.setBounds (tempoArea.removeFromBottom (16));
-        tempoFader.setBounds (tempoArea.reduced (0, 2));
+    // ---- the platter and the pitch fader, at the outer corner
+    {
+        const int platter = juce::jlimit (56, 96, juce::jmin (bounds.getHeight() / 2,
+                                                              bounds.getWidth() / 7));
+        auto edge = takeOuter (platter + 10);
+        jog.setBounds (edge.removeFromTop (platter).withSizeKeepingCentre (platter, platter));
+        edge.removeFromTop (metrics::space1);
 
-        takeEdge (metrics::space2);
+        auto tempoArea = edge;
+        tempoReadout.setBounds (tempoArea.removeFromTop (14));
+        tempoFader.setBounds (tempoArea.reduced (juce::jmax (0, (tempoArea.getWidth() - 26) / 2), 0));
+        takeOuter (metrics::space2);
     }
 
-    // The transport row was generous and the EQ row was starved. The height moves from
-    // the buttons, which only need to be hit, to the knobs, which need to be read.
-    // The gaps inside the card are 4 rather than 8: the space between two rows is worth
-    // less than the height of a knob or a library row.
-    const int rowGap = metrics::space1;
-    // The track's name lives on the card now that the lane carries no text at all.
+    // ---- the mixer strip, down the inner edge
     {
-        auto titleRow = bounds.removeFromTop (18);
+        const int stripWidth = juce::jlimit (84, 118, bounds.getWidth() / 4);
+        auto strip = takeInner (stripWidth);
+        takeInner (metrics::space2);
 
-        // The header carries the grid cluster and the jump pair. The transport row and the
-        // loop row below are both full at the smallest window, and a control that has to be
-        // reachable cannot be the one that gives way: the header has the room.
-        const int jumpWidth = juce::jlimit (22, 28, titleRow.getWidth() / 14);
-        jumpForward.setBounds (titleRow.removeFromRight (jumpWidth).reduced (0, 1));
-        titleRow.removeFromRight (metrics::space1);
-        jumpBack.setBounds (titleRow.removeFromRight (jumpWidth).reduced (0, 1));
-        titleRow.removeFromRight (metrics::space2);
+        auto meterArea = strip.removeFromRight (9);
+        meter.setBounds (meterArea.reduced (0, 4));
 
-        const int nudgeWidth = juce::jlimit (18, 24, titleRow.getWidth() / 18);
-        barPhaseButton.setBounds (titleRow.removeFromRight (nudgeWidth).reduced (0, 1));
-        titleRow.removeFromRight (metrics::space1);
-        gridForward.setBounds (titleRow.removeFromRight (nudgeWidth).reduced (0, 1));
-        titleRow.removeFromRight (metrics::space1);
+        auto faderArea = strip.removeFromRight (26);
+        levelLabel.setBounds (faderArea.removeFromTop (9));
+        channelFader.setBounds (faderArea.reduced (5, 2));
+        levelValue.setBounds ({});
+        strip.removeFromRight (metrics::space1);
 
-        const int valueRoom = juce::jmin (112, juce::jmax (72, titleRow.getWidth() - 150));
-        gridValue.setBounds (titleRow.removeFromRight (valueRoom));
-        gridValue.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
-                                                          valueRoom < 100 ? 9.0f : 11.0f,
-                                                          juce::Font::plain)));
-        titleRow.removeFromRight (metrics::space1);
-        gridBack.setBounds (titleRow.removeFromRight (nudgeWidth).reduced (0, 1));
-        titleRow.removeFromRight (metrics::space1);
+        struct KnobCell { juce::Slider* knob; juce::Label* label; juce::Label* value; };
 
-        const bool gridWordFits = titleRow.getWidth() > 130;
-        gridLabel.setVisible (gridWordFits);
-
-        if (gridWordFits)
-            gridLabel.setBounds (titleRow.removeFromRight (34));
-
-        titleRow.removeFromRight (metrics::space2);
-        titleLabel.setBounds (titleRow);
-        bounds.removeFromTop (2);
-    }
-
-    const int transportHeight = juce::jlimit (24, 34, bounds.getHeight() / 8);
-    const int loopHeight = juce::jlimit (18, 26, bounds.getHeight() / 10);
-    const int eqHeight = juce::jlimit (60, 88, (bounds.getHeight() * 21) / 50);
-
-    auto transportRow = bounds.removeFromTop (transportHeight);
-    const int buttonWidth = juce::jmin (96, (transportRow.getWidth() - metrics::space3 * 4) / 5);
-
-    for (auto* button : { &loadButton, &ejectButton, &playButton, &syncButton, &pflButton })
-    {
-        button->setBounds (transportRow.removeFromLeft (buttonWidth)
-                               .withSizeKeepingCentre (buttonWidth, juce::jmax (20, transportHeight - 6)));
-        transportRow.removeFromLeft (metrics::space3);
-    }
-
-    bounds.removeFromTop (rowGap);
-
-    auto loopRow = bounds.removeFromTop (loopHeight);
-    loopLabel.setBounds (loopRow.removeFromLeft (juce::jlimit (44, 64, loopRow.getWidth() / 7)));
-
-    // The looper's four buttons sit at the right of the loop row, where the grid cluster
-    // used to be, and they are placed before the length pads so a pad can shrink but the
-    // looper cannot fall off the row.
-    {
-        const int toolWidth = juce::jlimit (24, 34, loopRow.getWidth() / 12);
-
-        loopDouble.setBounds (loopRow.removeFromRight (toolWidth).reduced (0, 2));
-        loopRow.removeFromRight (metrics::space1);
-        loopHalf.setBounds (loopRow.removeFromRight (toolWidth).reduced (0, 2));
-        loopRow.removeFromRight (metrics::space1);
-        loopOutButton.setBounds (loopRow.removeFromRight (toolWidth).reduced (0, 2));
-        loopRow.removeFromRight (metrics::space1);
-        loopInButton.setBounds (loopRow.removeFromRight (toolWidth).reduced (0, 2));
-        loopRow.removeFromRight (metrics::space2);
-    }
-
-    {
-        const int toggleWidth = 44;
-        const int toggleHere = juce::jmin (toggleWidth, loopRow.getWidth());
-        loopToggle.setBounds (loopRow.removeFromRight (toggleHere)
-                                  .withSizeKeepingCentre (toggleHere, juce::jmax (18, loopHeight - 2)));
-        loopRow.removeFromRight (metrics::space1);
-    }
-
-    // One control more than the row had: the unit toggle sits beside the four pads it
-    // renames, and the pads give up the width for it. Measured at the smallest window: the
-    // four pads and the toggle fit, and every length stays on the faceplate.
-    // The toggle carries a word, and a box narrower than the word draws as "BE...": the
-    // width comes from the word itself, with thirty-four as the floor under "BARS".
-    juce::GlyphArrangement unitWord;
-    unitWord.addLineOfText (lengthUnit.getLookAndFeel()
-                                .getTextButtonFont (lengthUnit, (float) loopHeight),
-                            "BARS", 0.0f, 0.0f);
-    const int unitTextWidth = unitWord.getNumGlyphs() > 0
-                                ? juce::roundToInt (unitWord.getBoundingBox (0, unitWord.getNumGlyphs(), true)
-                                                        .getWidth())
-                                : 0;
-    const int unitWidth = juce::jmin (loopRow.getWidth() / 4,
-                                      juce::jmax (34, unitTextWidth + 10));
-    const int loopButtonWidth = juce::jlimit (16, 34,
-                                              (loopRow.getWidth() - unitWidth
-                                                 - metrics::space1 * 4) / 4);
-
-    // Segmented: the four length pills sit against each other with no gap, the way a
-    // segmented control does, and the active one is the only one a step lighter.
-    for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
-        button->setBounds (loopRow.removeFromLeft (loopButtonWidth)
-                               .withTrimmedTop (2).withTrimmedBottom (2));
-
-    loopRow.removeFromLeft (metrics::space1);
-    lengthUnit.setBounds (loopRow.removeFromLeft (unitWidth).withTrimmedTop (2).withTrimmedBottom (2));
-    bounds.removeFromTop (rowGap);
-
-    auto eqRow = bounds.removeFromBottom (eqHeight);
-    bounds.removeFromBottom (rowGap);
-
-    // Three banks: the hot cues on top, the eight loop lengths under them, which is the
-    // pair of note ranges the REV1 sends from its pad section, and the performance row
-    // under that: the looper's four buttons and the beat jump pair.
-    auto padArea = bounds;
-    const auto padLabelColumn = padArea.removeFromLeft (64);
-
-    const int padColumns = 8;
-    const int padRows = 2;
-
-    // The three bar lengths live at the right end of the loop-length bank row, in their own
-    // group with their own caption. The loop row and the header row are both full at the
-    // smallest window: a length pushed off either of them is a length that cannot be
-    // pressed, which is what the layout proof caught twice. Thirty-four pixels is the floor
-    // under the word BAR, which is what it needs to draw whole.
-    const int padWidth = (padArea.getWidth() - metrics::space1 * (padColumns - 1)) / padColumns;
-    // Two rows in whatever height is left, never taller than that: a floor of sixteen
-    // pushed the second row over the EQ when the card was short.
-    const int padHeight = juce::jmax (12, (padArea.getHeight() - metrics::space1) / padRows);
-
-    for (int row = 0; row < padRows; ++row)
-    {
-        auto line = padArea.removeFromTop (padHeight);
-        padArea.removeFromTop (metrics::space1);
-
-        // In the label column, not out of the pad row: taking sixty-four pixels from the
-        // line cut the eighth loop pad off the card at the smallest window. Each row gets
-        // its own caption, so no two ever sit on top of each other.
-        auto caption = juce::Rectangle<int> (padLabelColumn.getX(), line.getY(),
-                                             padLabelColumn.getWidth(), line.getHeight());
-
-        if (row == 0)
-            cueLabel.setBounds (caption);
-        else
-            loopPadsLabel.setBounds (caption);
-
-        for (int column = 0; column < padColumns; ++column)
+        const KnobCell cells[6] =
         {
-            auto cell = line.removeFromLeft (padWidth);
-            line.removeFromLeft (metrics::space1);
+            { &gainTrim, &gainLabel, &gainValue },
+            { &eqLow, &eqLowLabel, &eqLowValue },
+            { &eqMid, &eqMidLabel, &eqMidValue },
+            { &eqHigh, &eqHighLabel, &eqHighValue },
+            { &filterKnob, &filterLabel, &filterValue },
+            { &fxKnob, &fxLabel, &fxValue }
+        };
 
-            if (row == 0)
-                cuePads[static_cast<size_t> (column)].setBounds (cell);
-            else
-                loopPads[static_cast<size_t> (column)].setBounds (cell);
+        const int columns = 2;
+        const int rows = 3;
+        const int cellWidth = juce::jmax (26, strip.getWidth() / columns);
+        const int cellHeight = juce::jmax (26, strip.getHeight() / rows);
+        const int knobSize = juce::jmax (18, juce::jmin (cellWidth - 8, cellHeight - 16));
+
+        for (int i = 0; i < 6; ++i)
+        {
+            const int column = i % columns;
+            const int row = i / columns;
+
+            auto cell = juce::Rectangle<int> (strip.getX() + column * cellWidth,
+                                              strip.getY() + row * cellHeight,
+                                              cellWidth, cellHeight);
+
+            cells[i].label->setBounds (cell.removeFromTop (9));
+            cells[i].value->setBounds ({});
+            cells[i].knob->setBounds (cell.withSizeKeepingCentre (knobSize, knobSize));
         }
     }
 
-    auto meterArea = eqRow.removeFromRight (10);
-    eqRow.removeFromRight (metrics::space2);
-    auto faderArea = eqRow.removeFromRight (56);
+    auto main = bounds;
 
-    meter.setBounds (meterArea.reduced (0, 8));
-
-    const int labelHeight = juce::jlimit (10, 13, eqRow.getHeight() / 6);
-    const int valueHeight = juce::jlimit (11, 15, eqRow.getHeight() / 5);
-    const int knobRoom = juce::jmax (20, eqRow.getHeight() - labelHeight - valueHeight - 4);
-    const int knobHere = juce::jmin (60, knobRoom);
-
-    const int cellWidth = eqRow.getWidth() / 6;
-    auto placeKnob = [&eqRow, cellWidth, knobHere, labelHeight, valueHeight]
-                     (juce::Slider& slider, juce::Label& label, juce::Label& value)
+    // ---- the track strip: title, the grid cluster, the key
     {
-        auto cell = eqRow.removeFromLeft (cellWidth);
-        label.setBounds (cell.removeFromTop (labelHeight));
-        value.setBounds (cell.removeFromBottom (valueHeight));
-        slider.setBounds (cell.withSizeKeepingCentre (knobHere, knobHere));
-    };
+        auto stripRow = main.removeFromTop (22);
+        main.removeFromTop (metrics::space1);
 
-    {
-        auto cell = eqRow.removeFromLeft (cellWidth);
-        gainLabel.setBounds (cell.removeFromTop (labelHeight));
-        gainValue.setBounds (cell.removeFromBottom (valueHeight));
-        gainTrim.setBounds (cell.withSizeKeepingCentre (knobHere, knobHere));
+        keyLabel.setBounds (stripRow.removeFromRight (38));
+        stripRow.removeFromRight (metrics::space2);
+
+        const int nudgeWidth = juce::jlimit (16, 22, stripRow.getWidth() / 16);
+        jumpForward.setBounds (stripRow.removeFromRight (nudgeWidth));
+        stripRow.removeFromRight (metrics::space1);
+        jumpBack.setBounds (stripRow.removeFromRight (nudgeWidth));
+        stripRow.removeFromRight (metrics::space2);
+        barPhaseButton.setBounds (stripRow.removeFromRight (nudgeWidth));
+        stripRow.removeFromRight (metrics::space1);
+        gridForward.setBounds (stripRow.removeFromRight (nudgeWidth));
+        stripRow.removeFromRight (metrics::space1);
+        gridBack.setBounds (stripRow.removeFromRight (nudgeWidth));
+        stripRow.removeFromRight (metrics::space1);
+
+        const int valueRoom = juce::jmin (92, juce::jmax (58, stripRow.getWidth() - 110));
+        gridValue.setBounds (stripRow.removeFromRight (valueRoom));
+        gridValue.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
+                                                          valueRoom < 76 ? 8.0f : 10.0f,
+                                                          juce::Font::plain)));
+        stripRow.removeFromRight (metrics::space1);
+
+        gridLabel.setBounds (stripRow.removeFromRight (26));
+        stripRow.removeFromRight (metrics::space2);
+
+        titleLabel.setBounds (stripRow);
     }
 
-    placeKnob (eqLow, eqLowLabel, eqLowValue);
-    placeKnob (eqMid, eqMidLabel, eqMidValue);
-    placeKnob (eqHigh, eqHighLabel, eqHighValue);
+    // ---- the pad block, with the transport in its own column beside it
+    auto padBlock = main;
+    auto loopRow = padBlock.removeFromBottom (juce::jlimit (18, 24, juce::jmax (18, padBlock.getHeight() / 5)));
+    padBlock.removeFromBottom (metrics::space1);
 
-    placeKnob (filterKnob, filterLabel, filterValue);
-    placeKnob (fxKnob, fxLabel, fxValue);
+    {
+        const int actionWidth = juce::jlimit (38, 56, padBlock.getWidth() / 5);
+        auto actions = padBlock.removeFromRight (actionWidth);
+        padBlock.removeFromRight (metrics::space1);
 
-    levelLabel.setBounds (faderArea.removeFromTop (labelHeight));
-    levelValue.setBounds (faderArea.removeFromBottom (valueHeight));
-    channelFader.setBounds (faderArea);
+        const int actionHeight = actions.getHeight();
+        playButton.setBounds (actions.removeFromTop (juce::jmax (24, (actionHeight * 44) / 100)));
+        actions.removeFromTop (metrics::space1);
+        syncButton.setBounds (actions.removeFromTop (juce::jmax (16, (actionHeight * 18) / 100)));
+        actions.removeFromTop (metrics::space1);
+        pflButton.setBounds (actions.removeFromTop (juce::jmax (14, (actionHeight * 13) / 100)));
+        actions.removeFromTop (metrics::space1);
+        loadButton.setBounds (actions.removeFromTop (juce::jmax (14, (actionHeight * 13) / 100)));
+        actions.removeFromTop (metrics::space1);
+        ejectButton.setBounds (actions);
+    }
+
+    {
+        // Four pads to a row, four rows: the hot cues in the first two, the loop pads in the
+        // two under them. Eight to a row made them twenty pixels wide and they read as pills
+        // of numbers, which is the thing he kept saying.
+        const int padColumns = 4;
+        const int padRows = 4;
+        const int padWidth = (padBlock.getWidth() - metrics::space1 * (padColumns - 1)) / padColumns;
+        const int padHeight = (padBlock.getHeight() - metrics::space1 * (padRows - 1)) / padRows;
+
+        for (int row = 0; row < padRows; ++row)
+        {
+            auto line = padBlock.removeFromTop (padHeight);
+            padBlock.removeFromTop (metrics::space1);
+
+            for (int column = 0; column < padColumns; ++column)
+            {
+                auto cell = line.removeFromLeft (padWidth);
+                line.removeFromLeft (metrics::space1);
+
+                const int inBank = row * padColumns + column;
+
+                if (row < 2)
+                    cuePads[static_cast<size_t> (inBank)].setBounds (cell);
+                else
+                    loopPads[static_cast<size_t> (inBank - 2 * padColumns)].setBounds (cell);
+            }
+        }
+
+        // The pads carry their own numbers and their own colours, so the two captions are
+        // not on the faceplate: at this card height a caption row costs a row of pads, and
+        // a pad is a control where a caption is not.
+        cueLabel.setVisible (false);
+        loopPadsLabel.setVisible (false);
+    }
+
+    // ---- the loop row
+    {
+        auto row = loopRow;
+        loopLabel.setBounds (row.removeFromLeft (juce::jlimit (32, 46, row.getWidth() / 8)));
+
+        const int toolWidth = juce::jlimit (18, 26, row.getWidth() / 14);
+        loopDouble.setBounds (row.removeFromRight (toolWidth).reduced (0, 1));
+        row.removeFromRight (metrics::space1);
+        loopHalf.setBounds (row.removeFromRight (toolWidth).reduced (0, 1));
+        row.removeFromRight (metrics::space1);
+        loopOutButton.setBounds (row.removeFromRight (toolWidth).reduced (0, 1));
+        row.removeFromRight (metrics::space1);
+        loopInButton.setBounds (row.removeFromRight (toolWidth).reduced (0, 1));
+        row.removeFromRight (metrics::space2);
+
+        const int toggleWidth = juce::jlimit (34, 44, row.getWidth() / 5);
+        loopToggle.setBounds (row.removeFromRight (toggleWidth).reduced (0, 1));
+        row.removeFromRight (metrics::space1);
+
+        const int unitWidth = juce::jlimit (28, 38, row.getWidth() / 6);
+        lengthUnit.setBounds (row.removeFromRight (unitWidth).reduced (0, 1));
+        row.removeFromRight (metrics::space1);
+
+        const int lengthWidth = juce::jmax (14, row.getWidth() / 4);
+
+        for (auto* button : { &loop1, &loop2, &loop4, &loop8 })
+            button->setBounds (row.removeFromLeft (lengthWidth).reduced (0, 1));
+    }
 }
 
 bool DeckView::isInterestedInFileDrag (const juce::StringArray& files)

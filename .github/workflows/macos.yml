@@ -83,7 +83,11 @@ jobs:
           "$SELFTEST" --echo | tee echo.json
           "$SELFTEST" --reverb | tee reverb.json
           "$SELFTEST" --tap | tee tap.json
-          python3 tools/crossfader_check.py selftest.json | tee crossfader-check.out
+          # The crossfader measurement lives in --audiocheck, not in the synthetic pair:
+          # reading selftest.json for it was reading a file that never carries it, and the
+          # check went red on a measurement it had never run.
+          "$SELFTEST" --audiocheck | tee audiocheck.json
+          python3 tools/crossfader_check.py audiocheck.json | tee crossfader-check.out
           grep -q '^PASS' crossfader-check.out
 
       - name: Armed timing (target beat latched, rate 1.000 and tempo-matched)

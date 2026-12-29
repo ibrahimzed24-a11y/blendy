@@ -1,16 +1,44 @@
 """The crossfader, switched off, is out of the path.
 
-Reads `selftest.json` from `blendy_selftest --synthetic`. Deck A plays a steady tone and
-deck B is silent, so at the fader's A end the mix is deck A faded out. With the crossfader
-switched off, deck A has to keep its level wherever the handle is, and the two ends have to
-measure the same: a fader that is out of the path cannot favour either deck.
+Reads `selftest.json` from `blendy_selftest --synthetic`. The harness writes one JSON
+object per line, so the file is a stream of documents rather than one object: this reads
+every line, merges the objects, and only then looks for the measurement. Reading it with
+a single `json.load` was the bug that turned a working measurement into a red build.
 """
 import json
 import sys
 
 
+def load_measurements(path):
+    """Every top-level object the harness printed, merged. Falls back to one document
+    when the file really is a single object."""
+    merged = {}
+
+    with open(path) as handle:
+        text = handle.read()
+
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+
+    for line in lines:
+        if not line.startswith("{"):
+            continue
+
+        try:
+            document = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+
+        if isinstance(document, dict):
+            merged.update(document)
+
+    if merged:
+        return merged
+
+    return json.loads(text)
+
+
 def main(path):
-    data = json.load(open(path))
+    data = load_measurements(path)
     off = data.get("crossfaderOff")
 
     if not isinstance(off, dict):

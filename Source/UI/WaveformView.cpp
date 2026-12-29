@@ -580,6 +580,8 @@ void WaveformView::paint (juce::Graphics& g)
                 const float x = window.getX() + window.getWidth() * static_cast<float> ((t - start) / (end - start));
                 const int beatInBar = ((beat - barPhase) % 4 + 4) % 4;
                 const bool downbeat = beatInBar == 0;
+                const float barWidthPx = window.getWidth()
+                                         * static_cast<float> ((4.0 * beatSeconds) / (end - start));
 
                 // Bars are what a DJ counts in, so they carry the weight: a solid
                 // line, with the beats between them faint enough to read the groove
@@ -603,8 +605,10 @@ void WaveformView::paint (juce::Graphics& g)
                     g.fillRect (juce::Rectangle<float> (x, window.getY(), 1.0f, window.getHeight()));
 
                     // The bar number, the way a DJ counts: printed at the bar line,
-                    // small enough not to fight the waveform.
-                    if (window.getWidth() > 120.0f)
+                    // small enough not to fight the waveform. Not when the bars are closer
+                    // together than the number is wide: the deck's small display shows the
+                    // whole track, and a hundred numbers across it is a grey smear.
+                    if (window.getWidth() > 120.0f && barWidthPx > 18.0f)
                     {
                         // A small white box with the bar number in it, sat on the floor of
                         // the lane: a ruler mark, not a label.
@@ -618,7 +622,7 @@ void WaveformView::paint (juce::Graphics& g)
                         g.drawText (juce::String (bar + 1), box, juce::Justification::centred, false);
                     }
                 }
-                else
+                else if (barWidthPx > 6.0f)
                 {
                     g.setColour (colour::waveGrid.withAlpha (0.22f));
                     g.fillRect (juce::Rectangle<float> (x, window.getY(), 1.0f, window.getHeight()));
@@ -641,9 +645,27 @@ void WaveformView::paint (juce::Graphics& g)
                                             juce::roundToInt (window.getRight()) - 1,
                                             juce::roundToInt (x));
 
-            g.setColour (cueColours[static_cast<size_t> (pad)]);
+            const auto cueColour = cueColours[static_cast<size_t> (pad)];
+
+            g.setColour (cueColour);
             g.fillRect (juce::Rectangle<int> (markX, juce::roundToInt (window.getY()),
                                               1, juce::roundToInt (window.getHeight())));
+
+            // The pad's own number on the mark, in the pad's own colour: a cue he can see
+            // but cannot name is a cue he has to hunt for on the pads. It sits at the top
+            // of the lane so it never covers the music under it, and the deck's small
+            // display carries the same mark, so the two read as one track.
+            if (window.getHeight() > 22.0f)
+            {
+                const auto badge = juce::Rectangle<float> (static_cast<float> (markX) + 1.0f,
+                                                           window.getY() + 1.0f, 9.0f, 8.0f);
+
+                g.setColour (cueColour);
+                g.fillRoundedRectangle (badge, 2.0f);
+                g.setColour (juce::Colours::black.withAlpha (0.85f));
+                g.setFont (juce::Font (juce::FontOptions (7.0f, juce::Font::bold)));
+                g.drawText (juce::String (pad + 1), badge, juce::Justification::centred, false);
+            }
         }
 
         if (position >= start && position <= end)

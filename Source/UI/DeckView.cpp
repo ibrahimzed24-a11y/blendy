@@ -1453,16 +1453,29 @@ void DeckView::resized()
         auto actions = padBlock.removeFromRight (actionWidth);
         padBlock.removeFromRight (metrics::space1);
 
-        const int actionHeight = actions.getHeight();
-        playButton.setBounds (actions.removeFromTop (juce::jmax (24, (actionHeight * 44) / 100)));
+        // Five buttons in a column, and the heights come out of one budget rather than
+        // five floors: the floors used to add up to more than a short card had, so the
+        // last button in the column got zero pixels and the layout walk failed the build
+        // with "EJECT at 56x0". The remainder goes to the last button, and every one of
+        // them gets at least eight pixels as long as the column has room for the gaps.
+        const int gaps = metrics::space1 * 4;
+        const int usable = juce::jmax (40, actions.getHeight() - gaps);
+
+        const int playHeight = (usable * 40) / 100;
+        const int syncHeight = (usable * 16) / 100;
+        const int pflHeight = (usable * 14) / 100;
+        const int loadHeight = (usable * 14) / 100;
+        const int ejectHeight = juce::jmax (8, usable - playHeight - syncHeight - pflHeight - loadHeight);
+
+        playButton.setBounds (actions.removeFromTop (playHeight));
         actions.removeFromTop (metrics::space1);
-        syncButton.setBounds (actions.removeFromTop (juce::jmax (16, (actionHeight * 18) / 100)));
+        syncButton.setBounds (actions.removeFromTop (syncHeight));
         actions.removeFromTop (metrics::space1);
-        pflButton.setBounds (actions.removeFromTop (juce::jmax (14, (actionHeight * 13) / 100)));
+        pflButton.setBounds (actions.removeFromTop (pflHeight));
         actions.removeFromTop (metrics::space1);
-        loadButton.setBounds (actions.removeFromTop (juce::jmax (14, (actionHeight * 13) / 100)));
+        loadButton.setBounds (actions.removeFromTop (loadHeight));
         actions.removeFromTop (metrics::space1);
-        ejectButton.setBounds (actions);
+        ejectButton.setBounds (actions.removeFromTop (juce::jmin (ejectHeight, actions.getHeight())));
     }
 
     {

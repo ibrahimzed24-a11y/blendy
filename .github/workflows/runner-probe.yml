@@ -5,11 +5,29 @@ name: runner-probe
 
 on:
   workflow_dispatch:
+  # Also on a push that touches this file, because a dispatched run needs the workflow on the
+  # default branch and this one lives on the feature branch: a push is the only way to ask the
+  # question from here.
+  push:
+    branches: [feat/performance]
+    paths: ['.github/workflows/runner-probe.yml']
 
 permissions:
   contents: read
 
 jobs:
+  macos-15-arm:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - run: sw_vers && uname -m
+
+  macos-13-intel:
+    runs-on: macos-13
+    timeout-minutes: 10
+    steps:
+      - run: sw_vers && uname -m
+
   macos-latest:
     runs-on: macos-latest
     timeout-minutes: 10

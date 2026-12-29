@@ -12,29 +12,29 @@ namespace blendy::tokens
 
 namespace colour
 {
-// Gate 31's periwinkle theme: the one he actually runs. Values taken from its own
-// stylesheet, :root[data-theme="system"] / the dark block he sees.
-//   --bg #5F6F94  --bg2 #6A7AA0  --hi #7585AB  --sh #46547A  --inset #55648A
-//   --ink #F2F5FA --ink2 #C3CDE3 --accent #4FC8F0 --wave #DCE6FA --onacc #14213D
-inline const juce::Colour surfaceBase      { 0xff47536e };   // the ground, a step under --bg
-inline const juce::Colour surfacePanel     { 0xff5f6f94 };   // --bg, one step up from the ground
-inline const juce::Colour surfaceRaised    { 0xff6a7aa0 };   // --bg2, an active pill or a row card
-inline const juce::Colour surfaceWell      { 0xff36415a };   // a well cut into a panel
-inline const juce::Colour surfaceInset     { 0xff48567a };   // the lane a row card sits on
-inline const juce::Colour surfaceRecess    { 0xff2b3446 };   // the deepest step
-inline const juce::Colour surfaceOverlay   { 0xe655648a };
-inline const juce::Colour surfaceControl   { 0xff5c6b8f };   // a lane's own fill
+// Near-black, from his own reference: the ground is almost the colour of the screen off,
+// the panels are a step above it, and the separation is carried by a lit top edge and a
+// dark bottom edge rather than by fill contrast. On a black ground a shadow is invisible,
+// so the edges do the work a shadow does on the old periwinkle.
+inline const juce::Colour surfaceBase      { 0xff0a0b0d };   // the ground
+inline const juce::Colour surfacePanel     { 0xff14161a };   // panels, cards, pills at rest
+inline const juce::Colour surfaceRaised    { 0xff20242b };   // an active pill or a row card
+inline const juce::Colour surfaceWell      { 0xff0d0f12 };   // a well cut into a panel
+inline const juce::Colour surfaceInset     { 0xff11141a };   // the lane a row card sits on
+inline const juce::Colour surfaceRecess    { 0xff07080a };   // the deepest step
+inline const juce::Colour surfaceOverlay   { 0xe614161a };
+inline const juce::Colour surfaceControl   { 0xff181c22 };   // a lane's own fill
 
 // A raised pill is lit along its top edge and shadowed along its bottom one.
-inline const juce::Colour lineHighlight    { 0xff8b9ac0 };   // the light edge
-inline const juce::Colour lineHairline     { 0x33ffffff };   // white at 20%, dividers
-inline const juce::Colour lineStrong       { 0xff46547a };   // --sh, the dark edge
-inline const juce::Colour stripe           { 0x2e3d4c6b };   // the lane stripes
+inline const juce::Colour lineHighlight    { 0xff2f353f };   // the light edge
+inline const juce::Colour lineHairline     { 0x22ffffff };   // white at 13%, dividers
+inline const juce::Colour lineStrong       { 0xff04050a };   // the dark edge
+inline const juce::Colour stripe           { 0x2a2b3340 };   // the lane stripes
 
-inline const juce::Colour textPrimary      { 0xfff2f5fa };   // --ink
-inline const juce::Colour textSecondary    { 0xffc3cde3 };   // --ink2
-inline const juce::Colour textTertiary     { 0xff9fafcb };   // --ink2, one step down
-inline const juce::Colour textInverse      { 0xff14213d };   // --onacc
+inline const juce::Colour textPrimary      { 0xfff4f6f9 };
+inline const juce::Colour textSecondary    { 0xffaab2bf };
+inline const juce::Colour textTertiary     { 0xff737c8a };
+inline const juce::Colour textInverse      { 0xff0a0b0d };   // text on the accent fill
 
 // The accent marks state, never fills a block: active labels, the playhead, the tick on
 // a knob, the handle on a fader.
@@ -51,8 +51,8 @@ inline const juce::Colour stateWarn        { 0xffe8c34a };
 inline const juce::Colour stateError       { 0xfff2795b };
 inline const juce::Colour stateOk          { 0xff4fc8f0 };
 
-inline const juce::Colour waveUnplayed     { 0xff5d6c92 };
-inline const juce::Colour wavePlayed       { 0xffdce6fa };   // --wave
+inline const juce::Colour waveUnplayed     { 0xff4a5364 };   // the body of an unplayed bar
+inline const juce::Colour wavePlayed       { 0xffe6ecf7 };   // the played part
 inline const juce::Colour waveBody         { 0xff4fc8f0 };   // the bar body, cyan
 inline const juce::Colour bandBass         { 0xfff2795b };   // coral, the low band
 inline const juce::Colour bandMid          { 0xff4fc8f0 };   // cyan, the mid band

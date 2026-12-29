@@ -8,10 +8,11 @@ The product is judged as a photograph before it is judged as software.
 
 ## 1. Visual theme and atmosphere
 
-Blendy wears the **periwinkle theme of Gate 31**, the one he actually runs: a soft blue-slate ground, panels a step lighter, every control a pill that looks pressed out of the panel, and lanes recessed into it with fine vertical stripes.
+Blendy is **near-black**, from his own reference: the ground is almost the colour of a switched-off screen, panels sit one step above it, every control is a pill pressed out of the panel with a lit top edge and a dark bottom edge, and lanes are recessed into it with fine vertical stripes.
 
-- **The palette is Gate 31's own**, read from its stylesheet (`:root[data-theme="system"]` and the dark block that follows it). The near-black `#0E1013` block in the same file is a different theme and is not this product.
-- **Everything is a pill.** Radius is half the control's height, the fill is `--bg2`, the top edge is lit, the bottom edge is `--sh`, and a soft shadow sits under it. A flat rectangle is a bug.
+- **The ground is his call.** On 29 December he answered the question himself: black, like his reference (`ايوه خليها سودة زي الماركر`, Telegram 295904313). The periwinkle of Gate 31 is gone from this product, and the token below is the only place the ground is defined.
+- **On a black ground the edge does the work a shadow does.** A shadow under a pill is invisible against near-black, so separation comes from the lit top edge, the dark bottom edge and the fill step. A control that relies on its shadow to read is a bug.
+- **Everything is a pill.** Radius is half the control's height, the fill is `color.surface.panel`, the top edge is lit, the bottom edge is dark, and a soft black shadow sits under it. A flat rectangle is a bug.
 - **Active is one step lighter**, never a saturated block: `--hi` fill with accent text, or accent text on `--bg2`.
 - **Lanes are recessed and striped.** The waveform wells and the library list sit on `--inset` with 1 px `--sh` stripes every 6-7 px. This texture is the most recognisable thing in the reference and every lane carries it.
 - **Colour means one of two things**: the accent marks state (a playing deck, the playhead, the tick on a knob, the active label), and the plugin family marks identity (cyan Filter Sweep, violet Bass Swap, coral Echo Out, yellow Reverb Wash). Nothing else is coloured.
@@ -24,32 +25,33 @@ Blendy wears the **periwinkle theme of Gate 31**, the one he actually runs: a so
 
 Semantic roles only. Hex values exist once, here, and once in `Source/UI/Tokens.h`.
 
-| Token | Value | Gate 31 variable | Role |
+| Token | Value | Source | Role |
 | --- | --- | --- | --- |
-| `color.surface.base` | `#5F6F94` | `--bg` | The ground behind everything |
-| `color.surface.panel` | `#6A7AA0` | `--bg2` | Panels, cards, pills at rest |
-| `color.surface.raised` | `#7585AB` | `--hi` | The active pill, the lit edge |
-| `color.surface.well` | `#46547A` | `--sh` | A recessed well, the dark edge, the stripes |
-| `color.surface.inset` | `#55648A` | `--inset` | The base of a lane, a row card |
-| `color.surface.recess` | `#4A5878` | derived from `--sh` | One step under a lane |
-| `color.surface.control` | `#5C6B8F` | derived | A lane's own fill where it is not striped |
-| `color.line.highlight` | `#8B9AC0` | `--hi`, lifted | The lit top edge of a pill |
-| `color.line.strong` | `#46547A` | `--sh` | The dark bottom edge |
-| `color.line.hairline` | white 20% | derived | Dividers |
-| `color.text.primary` | `#F2F5FA` | `--ink` | Titles, values, active labels |
-| `color.text.secondary` | `#C3CDE3` | `--ink2` | Labels, meta lines, captions |
-| `color.text.tertiary` | `#9FAFCB` | derived from `--ink2` | Disabled, placeholders, empty state |
-| `color.text.inverse` | `#14213D` | `--onacc` | Text on the accent fill |
-| `color.accent.signal` | `#4FC8F0` | `--accent` | Active label, playhead, knob tick, focus |
+| `color.surface.base` | `#0A0B0D` | his reference, 29 Dec | The ground behind everything |
+| `color.surface.panel` | `#14161A` | a step above the ground | Panels, cards, pills at rest |
+| `color.surface.raised` | `#20242B` | two steps above | The active pill, a row under the pointer |
+| `color.surface.well` | `#0D0F12` | a step under the panel | A recessed well, the stripes |
+| `color.surface.inset` | `#11141A` | derived | The base of a lane, a row card |
+| `color.surface.recess` | `#07080A` | derived | One step under a lane |
+| `color.surface.control` | `#181C22` | derived | A lane's own fill where it is not striped |
+| `color.line.highlight` | `#2F353F` | the lit edge | The lit top edge of a pill |
+| `color.line.strong` | `#04050A` | the dark edge | The dark bottom edge |
+| `color.line.hairline` | white 13% | derived | Dividers |
+| `color.text.primary` | `#F4F6F9` | 18:1 on the ground | Titles, values, active labels |
+| `color.text.secondary` | `#AAB2BF` | 8:1 on the ground | Labels, meta lines, captions |
+| `color.text.tertiary` | `#737C8A` | 4.5:1 on the ground | Disabled, placeholders, empty state |
+| `color.text.inverse` | `#0A0B0D` | the ground | Text on the accent fill |
+| `color.accent.signal` | `#4FC8F0` | unchanged | Active label, playhead, knob tick, focus |
 | `color.accent.dim` | `#2B8FAE` | derived | Accent at rest |
 | `color.plugin.filter` | `#4FC8F0` | plugin family | Filter Sweep |
 | `color.plugin.bass` | `#8B7BF0` | plugin family | Bass Swap |
 | `color.plugin.echo` | `#F2795B` | plugin family | Echo Out |
 | `color.plugin.reverb` | `#E8C34A` | plugin family | Reverb Wash |
-| `color.state.warn` | `#E8C34A` | `--warn` | Analysis unsure, device unavailable |
-| `color.state.error` | `#F2795B` | `--bad` | Decode or device failure |
-| `color.wave.played` | `#DCE6FA` | `--wave` | The played part of a bar |
-| `color.wave.body` | `#4FC8F0` | `--accent` | The body of a waveform bar |
+| `color.state.warn` | `#E8C34A` | unchanged | Analysis unsure, device unavailable |
+| `color.state.error` | `#F2795B` | unchanged | Decode or device failure |
+| `color.wave.played` | `#E6ECF7` | derived from white | The played part of a bar |
+| `color.wave.unplayed` | `#4A5364` | derived | The unplayed part, dim on black |
+| `color.wave.body` | `#4FC8F0` | `color.accent.signal` | The body of a waveform bar |
 | `color.wave.peak.coral` | `#F2795B` | plugin coral | The coral tip of a bar |
 | `color.wave.peak.blue` | `#5B8CF2` | derived | The blue tail of a bar |
 

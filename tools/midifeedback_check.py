@@ -14,6 +14,7 @@ import sys
 
 PLAY = (1, 0x0B)
 PFL = (1, 0x54)
+SYNC = (1, 0x58)
 HOT_CUE_8 = (8, 0x07)
 LOOP_8_BEATS = (8, 0x13)
 
@@ -54,10 +55,21 @@ def main(path):
     if velocity(idle, *HOT_CUE_8) != 0:
         failures.append("hot cue pad 8 was lit with no cue on it")
 
+    if velocity(idle, *SYNC) != 0:
+        failures.append("SYNC was lit on a deck that was not synced")
+
     for channel, note in (PLAY, HOT_CUE_8, PFL, LOOP_8_BEATS):
         if velocity(after, channel, note) != 127:
             failures.append("note %d on channel %d stayed dark after its control was pressed"
                             % (note, channel))
+
+    # The SYNC light follows the app's own state: on when the deck is synced, off when it
+    # is not. It was never sent at all, so the button on the controller went dark whatever
+    # the app did and he read that as a button that does not work.
+    want = 127 if after.get("syncA") else 0
+    if velocity(after, *SYNC) != want:
+        failures.append("the SYNC light says %r while the app says synced=%r"
+                        % (velocity(after, *SYNC), after.get("syncA")))
 
     if failures:
         for failure in failures:

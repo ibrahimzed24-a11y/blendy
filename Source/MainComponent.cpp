@@ -2976,6 +2976,12 @@ std::vector<juce::MidiMessage> MainComponent::buildMidiFeedback() const
         noteFor (MidiTargetKind::pfl, deck, 0, engine.isDeckCue (deck), messages);
         noteFor (MidiTargetKind::loopToggle, deck, 0, engineDeck.isLoopActive(), messages);
 
+        // The SYNC button's light. It was never sent, so the button on the controller went
+        // dark whatever the app did: he pressed it, sync engaged on screen, and the
+        // controller told him nothing, which reads as a button that does not work.
+        noteFor (MidiTargetKind::sync, deck, 0,
+                 (deck == 0 ? deckA : deckB)->isSyncLit(), messages);
+
         for (int pad = 0; pad < Deck::numCuePoints; ++pad)
             noteFor (MidiTargetKind::hotCue, deck, pad, cues[static_cast<size_t> (pad)] >= 0.0, messages);
 
@@ -3027,8 +3033,12 @@ juce::String MainComponent::midiFeedbackJson() const
              << ", \"velocity\": " << static_cast<int> (message.getVelocity()) << "}";
     }
 
+    // The app's own sync state beside the lights, so a check can hold the light to the
+    // state instead of to a guess about whether sync could engage with one deck loaded.
     return juce::String ("{\"midiFeedback\": {\"outputs\": ")
            + juce::String (static_cast<int> (midiOutputs.size()))
+           + ", \"syncA\": " + (deckA->isSyncLit() ? "true" : "false")
+           + ", \"syncB\": " + (deckB->isSyncLit() ? "true" : "false")
            + ", \"messages\": [" + list + "]}}";
 }
 

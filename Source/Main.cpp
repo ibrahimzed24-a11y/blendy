@@ -2153,6 +2153,7 @@ public:
             {
                 component.proofSendControllerNote (1, 0x54, true);    // PFL, deck A
                 component.proofSendControllerNote (8, 0x13, true);    // loop length pad 4, deck A
+                component.proofSendControllerNote (1, 0x58, true);    // SYNC, deck A
                 return;
             }
 

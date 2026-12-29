@@ -6363,13 +6363,15 @@ void MainComponent::resized()
     // column, so both lanes share a row and a bar is at the same place on both sides.
     // That halves what the waveforms cost in height, and the band spends it on being
     // readable at half the width.
-    const int stripMin = 120;
-    const int stripCap = 210;
+    const int stripMin = 66;
+    const int stripCap = 118;
     // The card has to hold a transport row, a loop row, two pad rows and an EQ row with
     // knobs a person can aim at. At 176 the knobs drew at fourteen pixels, which is a
     // tick, not a control; the padding between those rows was where the surplus went.
     // The rows are packed now, and the card keeps every control it had.
-    const int cardMin = 164;
+    // The card carries its own small display now, across the bottom of it, so its floor is
+    // a control block plus a waveform and not just the controls.
+    const int cardMin = 196;
     const int mixerMin = 44;
 
     // The tabs and the panel's own two control rows are fixed; the list is what grows.
@@ -6385,13 +6387,15 @@ void MainComponent::resized()
     // and then handed every spare pixel to the waveform strips: a taller window bought him
     // two strips and not one more row. The share is the library's, and the strips are laid
     // out in what is left, inside their own floor and cap.
+    // A third, which is what his reference gives the library, and what the working pair
+    // under the decks needs back: two full width lanes do not fit in a leftover.
     const int libraryShare = juce::jmax (libraryFloor,
-                                         juce::roundToInt (content.getHeight() * 0.45));
+                                         juce::roundToInt (content.getHeight() * 0.36));
     const int stripHeight = juce::jlimit (stripMin, stripCap,
-                                          content.getHeight() - cardMin - mixerMin
-                                              - gap * 5 - libraryShare);
+                                          (content.getHeight() - cardMin - mixerMin
+                                               - gap * 5 - libraryShare) / 2);
     const int libraryHeight = juce::jmax (libraryFloor,
-                                          content.getHeight() - stripHeight - cardMin
+                                          content.getHeight() - 2 * stripHeight - cardMin
                                               - mixerMin - gap * 5);
 
     auto libraryArea = content.removeFromBottom (libraryHeight);
@@ -6435,15 +6439,17 @@ void MainComponent::resized()
     {
         const int deckHeight = content.getHeight();
         const int mixerHeight = juce::jlimit (mixerMin, 60,
-                                              deckHeight - stripHeight - cardMin - gap * 2);
+                                              deckHeight - 2 * stripHeight - cardMin - gap * 2);
 
-        auto cardRow = content.removeFromTop (juce::jmax (cardMin, deckHeight - stripHeight
+        auto cardRow = content.removeFromTop (juce::jmax (cardMin, deckHeight - 2 * stripHeight
                                                           - mixerHeight - gap * 2));
         content.removeFromTop (gap);
 
-        // One band for both lanes. The cards and the strips are split with the same
-        // arithmetic, so a deck's waveform sits exactly under its own card.
-        auto stripRow = content.removeFromTop (stripHeight);
+        // The working pair: the two lanes stacked one above the other across the whole
+        // window, so one grid runs through both and a bar on deck A is a bar on deck B at
+        // the same x. Each deck's own display stays in its card above.
+        auto stripA = content.removeFromTop (stripHeight);
+        auto stripB = content.removeFromTop (stripHeight);
 
         content.removeFromTop (gap);
 
@@ -6459,9 +6465,6 @@ void MainComponent::resized()
         // of its waveform and the window owns the geometry.
         auto& waveA = deckA->waveform();
         auto& waveB = deckB->waveform();
-        auto stripA = stripRow.removeFromLeft (cardWidth);
-        stripRow.removeFromLeft (gap);
-        auto stripB = stripRow;
         waveA.setBounds (stripA);
         waveB.setBounds (stripB);
         deckA->setWaveformOrigin (stripA.getPosition());

@@ -96,7 +96,7 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     const std::initializer_list<juce::Component*> adopted
     {
         &bpmLabel, &stateLabel,
-        &mixInLabel, &mixOutLabel, &overview, &detail
+        &mixInLabel, &mixOutLabel, &overview
     };
 
     for (auto* component : adopted)
@@ -104,6 +104,13 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
 
     addAndMakeVisible (titleLabel);
     addAndMakeVisible (keyLabel);
+
+    // The deck's own display: his reference keeps a small waveform in the deck, and it is a
+    // display, not an instrument. It shows the whole track with the playhead on it, it does
+    // not take a click, and the pair he actually mixes on is the working pair below the two
+    // decks, where the two lanes share one grid.
+    addAndMakeVisible (detail);
+    detail.setInterceptsMouseClicks (false, false);
 
 
     for (auto* label : { &mixInLabel, &mixOutLabel })
@@ -652,6 +659,11 @@ void DeckView::setTrackInfo (const TrackInfo& info, std::shared_ptr<const std::v
         view->setBarPhase (info.barPhaseBeats);
         view->setSections (std::make_shared<const std::vector<SectionMark>> (info.sections));
     }
+
+    // The deck's display shows the whole track, not a window on it: it is the map, and the
+    // working pair under the decks is the instrument. A window in the card would be a third
+    // scale of the same music and there is nothing to read it against.
+    detail.setZoomSeconds (info.durationSeconds > 0.0 ? info.durationSeconds : 30.0);
     playButton.setEnabled (true);
     syncButton.setEnabled (info.bpm > 0.0);
 
@@ -1371,6 +1383,13 @@ void DeckView::resized()
             cells[i].knob->setBounds (cell.withSizeKeepingCentre (knobSize,
                                                                   juce::jmin (knobSize, cell.getHeight())));
         }
+    }
+
+    // ---- the deck's own display, across the bottom of the card
+    if (detail.isVisible())
+    {
+        detail.setBounds (bounds.removeFromBottom (juce::jlimit (28, 46, bounds.getHeight() / 4)));
+        bounds.removeFromBottom (metrics::space1);
     }
 
     auto main = bounds;

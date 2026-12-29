@@ -1433,7 +1433,9 @@ void DeckView::resized()
         gridBack.setBounds (stripRow.removeFromRight (nudgeWidth));
         stripRow.removeFromRight (metrics::space1);
 
-        const int valueRoom = juce::jmin (78, juce::jmax (54, stripRow.getWidth() - 110));
+        // "BAR 11 · BEAT 1" needs 62 pixels in the monospaced face: the floor is 64, not
+        // 54, because at 54 the walk caught the readout four pixels short of its words.
+        const int valueRoom = juce::jmin (82, juce::jmax (64, stripRow.getWidth() - 110));
         gridValue.setBounds (stripRow.removeFromRight (valueRoom));
         gridValue.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
                                                           valueRoom < 76 ? 8.0f : 10.0f,
@@ -1534,7 +1536,10 @@ void DeckView::resized()
         auto row = loopRow;
         loopLabel.setBounds (row.removeFromLeft (juce::jlimit (32, 46, row.getWidth() / 8)));
 
-        const int toolWidth = juce::jlimit (18, 26, row.getWidth() / 14);
+        // The four loop tools carry the words IN and OUT: at twenty pixels the walk
+        // caught "OUT words need 21.0 in 20", a word one pixel wider than its box, which
+        // is a clipped word by his rule. Twenty-four is the floor under the word.
+        const int toolWidth = juce::jlimit (24, 30, row.getWidth() / 12);
         loopDouble.setBounds (row.removeFromRight (toolWidth).reduced (0, 1));
         row.removeFromRight (metrics::space1);
         loopHalf.setBounds (row.removeFromRight (toolWidth).reduced (0, 1));

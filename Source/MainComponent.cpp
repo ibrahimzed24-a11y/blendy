@@ -5484,6 +5484,7 @@ juce::String MainComponent::proofCueMarkPixels()
          + ", \"marksFound\": " + juce::String (static_cast<int> (marks.size()))
          + ", \"cuesPaired\": " + juce::String (paired)
          + ", \"cuesUnpaired\": " + juce::String (unpaired)
+         + ", \"cuesInWindow\": " + juce::String (paired + unpaired)
          + ", \"expectedX\": [" + expected + "]"
          + ", \"measuredX\": [" + measured + "]"
          + ", \"worstErrorPx\": " + juce::String (worstPx, 2)

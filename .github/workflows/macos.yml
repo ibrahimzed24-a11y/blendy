@@ -1049,7 +1049,23 @@ jobs:
           "/Volumes/Blendy/Blendy.app/Contents/MacOS/Blendy" --cueshot selftest-out/synthetic-a.wav > dmg-launch.out 2>&1 || true
           head -c 1500 dmg-launch.out
           grep -q '"cueMarks"' dmg-launch.out
-          grep -q '"cuesPaired": [3-9]' dmg-launch.out
+          # Every cue inside the lane's window has to be drawn and paired, and none may be
+          # left unpaired. The old assertion demanded three paired marks, which was true
+          # only while the playhead sat in the middle of the lane: the lane now keeps its
+          # playhead a third in, the window covers a different stretch, and a correct
+          # proof of two cues failed a count it had no business asserting.
+          python3 - <<'PYDMG'
+          import json
+          rows = [json.loads(line)['cueMarks'] for line in open('dmg-launch.out')
+                  if line.startswith('{"cueMarks"')]
+          assert rows, 'the packaged app printed no cue mark measurement'
+          last = rows[-1]
+          assert last['cuesInWindow'] >= 2, 'only %d cues were in the lane window' % last['cuesInWindow']
+          assert last['cuesUnpaired'] == 0, 'a cue inside the window was not drawn: %s' % last
+          assert last['cuesPaired'] == last['cuesInWindow'], 'paired %d of %d' % (last['cuesPaired'], last['cuesInWindow'])
+          print('PASS every cue inside the lane window is drawn and paired: %d of %d'
+                % (last['cuesPaired'], last['cuesInWindow']))
+          PYDMG
           lipo -info "/Volumes/Blendy/Blendy.app/Contents/MacOS/Blendy" | tee dmg-arch.txt
           du -sh dist/Blendy-0.1.0-macOS-universal.dmg
           hdiutil detach /Volumes/Blendy -quiet

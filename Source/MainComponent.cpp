@@ -2076,9 +2076,11 @@ void MainComponent::loadIntoDeck (int deckIndex, const juce::File& file)
         deckB->setSyncEnabled (engine.deck (0).getBpm() > 0.0);
 
         // Both lanes show the same number of beats around their own playhead, so a bar is
-        // the same width in each and two grids in phase line up column for column.
-        deckA->waveform().setStripBeats (128);
-        deckB->waveform().setStripBeats (128);
+        // the same width in each and two grids in phase line up column for column. Eight
+        // bars, not thirty-two: the lane is half the window wide now, and thirty-two bars
+        // across five hundred pixels drew the beat lines into a texture instead of a grid.
+        deckA->waveform().setStripBeats (32);
+        deckB->waveform().setStripBeats (32);
 
         // Capture staging: the seek belongs to the track the queue just loaded, so
         // it happens here, after setTrack. On a timer tick it can land while the
@@ -6353,12 +6355,16 @@ void MainComponent::resized()
     // height, so nothing is ever clipped at the smallest window.
     // The library takes its share of the window and the decks are laid out in what
     // is left, rather than the library taking the leftovers.
-    // The deck block is laid out from the bottom up: two waveform strips, two deck cards
+    // The deck block is laid out from the bottom up: one waveform band, two deck cards
     // and the mixer row take what they need, and the library gets everything that is
     // left. A tall window therefore gives its surplus to the library in whole rows.
     const int gap = metrics::space3;
-    const int stripMin = 88;
-    const int stripCap = 140;
+    // One band, not two: each deck's waveform now sits under its own card in its own
+    // column, so both lanes share a row and a bar is at the same place on both sides.
+    // That halves what the waveforms cost in height, and the band spends it on being
+    // readable at half the width.
+    const int stripMin = 120;
+    const int stripCap = 210;
     // The card has to hold a transport row, a loop row, two pad rows and an EQ row with
     // knobs a person can aim at. At 176 the knobs drew at fourteen pixels, which is a
     // tick, not a control; the padding between those rows was where the surplus went.
@@ -6382,10 +6388,10 @@ void MainComponent::resized()
     const int libraryShare = juce::jmax (libraryFloor,
                                          juce::roundToInt (content.getHeight() * 0.45));
     const int stripHeight = juce::jlimit (stripMin, stripCap,
-                                          (content.getHeight() - cardMin - mixerMin
-                                               - gap * 5 - libraryShare) / 2);
+                                          content.getHeight() - cardMin - mixerMin
+                                              - gap * 5 - libraryShare);
     const int libraryHeight = juce::jmax (libraryFloor,
-                                          content.getHeight() - 2 * stripHeight - cardMin
+                                          content.getHeight() - stripHeight - cardMin
                                               - mixerMin - gap * 5);
 
     auto libraryArea = content.removeFromBottom (libraryHeight);
@@ -6420,24 +6426,24 @@ void MainComponent::resized()
     queueView->setBounds (libraryArea);
     fxView->setBounds (libraryArea);
 
-    // The window reads top to bottom the way he asked for it: the two deck cards side by
-    // side, the platters and the controls first, then the two waveforms joined into one
-    // block with no gap between them, then the mixer row, then the library. The waveform
-    // still owns the full width and is still the loudest thing on screen; it now sits
-    // under the hands that shape it instead of above them.
+    // The window reads top to bottom the way his own reference does: each deck in its own
+    // column, its card above its own waveform, and the two waveforms in one band at the
+    // same height so a bar sits at the same place on both sides and one track can be read
+    // against the other across the centre. Two full-width strips stacked could never do
+    // that: comparing two grids meant jumping between rows. Then the mixer row, then the
+    // library.
     {
         const int deckHeight = content.getHeight();
         const int mixerHeight = juce::jlimit (mixerMin, 60,
-                                              deckHeight - 2 * stripHeight - cardMin - gap * 2);
+                                              deckHeight - stripHeight - cardMin - gap * 2);
 
-        auto cardRow = content.removeFromTop (juce::jmax (cardMin, deckHeight - 2 * stripHeight
+        auto cardRow = content.removeFromTop (juce::jmax (cardMin, deckHeight - stripHeight
                                                           - mixerHeight - gap * 2));
         content.removeFromTop (gap);
 
-        // Joined: deck A's lane runs straight into deck B's, split by the deck headers and
-        // by each lane's own rim rather than by a gutter of ground colour.
-        auto stripA = content.removeFromTop (stripHeight);
-        auto stripB = content.removeFromTop (stripHeight);
+        // One band for both lanes. The cards and the strips are split with the same
+        // arithmetic, so a deck's waveform sits exactly under its own card.
+        auto stripRow = content.removeFromTop (stripHeight);
 
         content.removeFromTop (gap);
 
@@ -6453,6 +6459,9 @@ void MainComponent::resized()
         // of its waveform and the window owns the geometry.
         auto& waveA = deckA->waveform();
         auto& waveB = deckB->waveform();
+        auto stripA = stripRow.removeFromLeft (cardWidth);
+        stripRow.removeFromLeft (gap);
+        auto stripB = stripRow;
         waveA.setBounds (stripA);
         waveB.setBounds (stripB);
         deckA->setWaveformOrigin (stripA.getPosition());

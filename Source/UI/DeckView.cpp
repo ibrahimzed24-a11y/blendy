@@ -507,7 +507,9 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     eqMid.onValueChange = [this] { if (onEqChanged) onEqChanged (1, static_cast<float> (eqMid.getValue())); };
     eqHigh.onValueChange = [this] { if (onEqChanged) onEqChanged (2, static_cast<float> (eqHigh.getValue())); };
 
-    levelLabel.setText ("LEVEL", juce::dontSendNotification);
+    // "LEVEL" is wider than the mixer strip: the label was drawing as "LE." on the
+    // faceplate, which is a clipped word and a fault of its own.
+    levelLabel.setText ("LVL", juce::dontSendNotification);
     levelLabel.setFont (type::label());
     levelLabel.setColour (juce::Label::textColourId, colour::textSecondary);
     levelLabel.setJustificationType (juce::Justification::centred);
@@ -1413,7 +1415,7 @@ void DeckView::resized()
         auto stripRow = main.removeFromTop (22);
         main.removeFromTop (metrics::space1);
 
-        keyLabel.setBounds (stripRow.removeFromRight (38));
+        keyLabel.setBounds (stripRow.removeFromRight (44));
         stripRow.removeFromRight (metrics::space2);
 
         const int nudgeWidth = juce::jlimit (16, 22, stripRow.getWidth() / 16);
@@ -1428,7 +1430,7 @@ void DeckView::resized()
         gridBack.setBounds (stripRow.removeFromRight (nudgeWidth));
         stripRow.removeFromRight (metrics::space1);
 
-        const int valueRoom = juce::jmin (92, juce::jmax (58, stripRow.getWidth() - 110));
+        const int valueRoom = juce::jmin (78, juce::jmax (54, stripRow.getWidth() - 110));
         gridValue.setBounds (stripRow.removeFromRight (valueRoom));
         gridValue.setFont (juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
                                                           valueRoom < 76 ? 8.0f : 10.0f,
@@ -1464,31 +1466,44 @@ void DeckView::resized()
     }
 
     {
-        // Four pads to a row, four rows: the hot cues in the first two, the loop pads in the
-        // two under them. Eight to a row made them twenty pixels wide and they read as pills
-        // of numbers, which is the thing he kept saying.
-        const int padColumns = 4;
-        const int padRows = 4;
-        const int padWidth = (padBlock.getWidth() - metrics::space1 * (padColumns - 1)) / padColumns;
-        const int padHeight = (padBlock.getHeight() - metrics::space1 * (padRows - 1)) / padRows;
+        // His frame, and the shape it implies: two rows of four large pads for the hot cues,
+        // then the eight loop pads in one row of their own under them. Four rows of four put
+        // every pad at twenty-two pixels and they read as pills of numbers again, which is
+        // the thing he kept saying.
+        auto cueBlock = padBlock;
+        auto loopStrip = cueBlock.removeFromBottom (juce::jlimit (18, 26, cueBlock.getHeight() / 4));
+        cueBlock.removeFromBottom (metrics::space1);
 
-        for (int row = 0; row < padRows; ++row)
+        const int cueColumns = 4;
+        const int cueRows = 2;
+        const int cueWidth = (cueBlock.getWidth() - metrics::space1 * (cueColumns - 1)) / cueColumns;
+        const int cueHeight = (cueBlock.getHeight() - metrics::space1 * (cueRows - 1)) / cueRows;
+
+        for (int row = 0; row < cueRows; ++row)
         {
-            auto line = padBlock.removeFromTop (padHeight);
-            padBlock.removeFromTop (metrics::space1);
+            auto line = cueBlock.removeFromTop (cueHeight);
+            cueBlock.removeFromTop (metrics::space1);
 
-            for (int column = 0; column < padColumns; ++column)
+            for (int column = 0; column < cueColumns; ++column)
             {
-                auto cell = line.removeFromLeft (padWidth);
+                auto cell = line.removeFromLeft (cueWidth);
                 line.removeFromLeft (metrics::space1);
 
-                const int inBank = row * padColumns + column;
-
-                if (row < 2)
-                    cuePads[static_cast<size_t> (inBank)].setBounds (cell);
-                else
-                    loopPads[static_cast<size_t> (inBank - 2 * padColumns)].setBounds (cell);
+                cuePads[static_cast<size_t> (row * cueColumns + column)].setBounds (cell);
             }
+        }
+
+        const int loopColumns = 8;
+        const int loopWidth = (loopStrip.getWidth() - metrics::space1 * (loopColumns - 1)) / loopColumns;
+
+        for (int column = 0; column < loopColumns; ++column)
+        {
+            auto cell = loopStrip.removeFromLeft (loopWidth);
+
+            if (column < loopColumns - 1)
+                loopStrip.removeFromLeft (metrics::space1);
+
+            loopPads[static_cast<size_t> (column)].setBounds (cell);
         }
 
         // The pads carry their own numbers and their own colours, so the two captions are

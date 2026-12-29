@@ -6371,7 +6371,7 @@ void MainComponent::resized()
     // The rows are packed now, and the card keeps every control it had.
     // The card carries its own small display now, across the bottom of it, so its floor is
     // a control block plus a waveform and not just the controls.
-    const int cardMin = 196;
+    const int cardMin = 224;
     const int mixerMin = 44;
 
     // The tabs and the panel's own two control rows are fixed; the list is what grows.
@@ -6390,7 +6390,7 @@ void MainComponent::resized()
     // A third, which is what his reference gives the library, and what the working pair
     // under the decks needs back: two full width lanes do not fit in a leftover.
     const int libraryShare = juce::jmax (libraryFloor,
-                                         juce::roundToInt (content.getHeight() * 0.36));
+                                         juce::roundToInt (content.getHeight() * 0.33));
     const int stripHeight = juce::jlimit (stripMin, stripCap,
                                           (content.getHeight() - cardMin - mixerMin
                                                - gap * 5 - libraryShare) / 2);

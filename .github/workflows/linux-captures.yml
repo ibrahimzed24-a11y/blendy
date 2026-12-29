@@ -97,6 +97,18 @@ jobs:
           cp selftest-out/long.wav selftest-out/long-b.wav
           ls -la selftest-out
 
+      - name: Real music to judge the look against
+        run: |
+          # Synthetic tones are fine for a layout walk and useless for judging a waveform:
+          # a steady tone draws the same bar in every column, so the lane reads as a comb
+          # whatever the drawing does. Two real tracks, the same pair and the same checksums
+          # the macOS job uses, so a capture of them is a capture of what he will see.
+          mkdir -p realmusic
+          curl -fsSL -o realmusic/keep-me.mp3 "https://www.free-stock-music.com/music/peyruis/mp3/peyruis-keep-me.mp3"
+          curl -fsSL -o realmusic/rooftop-club.mp3 "https://www.free-stock-music.com/music/le-gang/mp3/le-gang-the-rooftop-club.mp3"
+          echo "51436b50c8c8ac3b6632b3af2f997c94eb3e85be1e73505440f0fac27ce0a893  realmusic/keep-me.mp3" | sha256sum -c -
+          echo "e3129f2f4b2396fc6751018fa4f274d1419c10b0ad5c89a6ec193a048e227107  realmusic/rooftop-club.mp3" | sha256sum -c -
+
       - name: Captures at both design sizes
         run: |
           # JUCE puts the app under an artefacts directory, not at the build root.
@@ -104,6 +116,8 @@ jobs:
           echo "BIN=$BIN"
           test -x "$BIN"
           xvfb-run -a "$BIN" --capture capture-1440x900.png --size 1440x900 --library selftest-out selftest-out/long.wav selftest-out/long-b.wav
+          # The same window on two real tracks: this is the one to judge the look from.
+          xvfb-run -a "$BIN" --capture capture-real-1440x900.png --size 1440x900 --library realmusic realmusic/keep-me.mp3 realmusic/rooftop-club.mp3
           xvfb-run -a "$BIN" --capture capture-1180x800.png --size 1180x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           # The dropdown, genuinely open: the faceplate goes into a real window, the real
           # transition list opens out of it, and every window the app owns is drawn into
@@ -113,7 +127,7 @@ jobs:
           ls -la capture-*.png
           python3 - <<'PY'
           import struct
-          for name in ('capture-1440x900.png', 'capture-1180x800.png'):
+          for name in ('capture-1440x900.png', 'capture-1180x800.png', 'capture-real-1440x900.png'):
               with open(name, 'rb') as handle:
                   head = handle.read(24)
               width, height = struct.unpack('>II', head[16:24])

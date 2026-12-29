@@ -107,7 +107,10 @@ void WaveformStrip::resized()
     bounds.removeFromBottom (2);
     // The band gets its own row above the waveform: the waveform child paints over
     // everything in its own bounds, so a band drawn in the same area is invisible.
-    sectionBandArea = bounds.removeFromTop (34);
+    // Eighteen pixels, not thirty-four: the band is a map of the track, and at thirty-four
+    // with saturated fills and sixteen pixel capitals it was the loudest thing on the
+    // screen, which is not what a map is for.
+    sectionBandArea = bounds.removeFromTop (18);
     overviewArea = bounds.removeFromTop (bounds.getHeight());
     bounds.removeFromTop (2);
 
@@ -209,16 +212,32 @@ void WaveformStrip::paint (juce::Graphics& g)
             const auto block = juce::Rectangle<float> (x0, band.getY(),
                                                        juce::jmax (1.0f, x1 - x0 - 2.0f), band.getHeight());
 
-            g.setColour (colourForSection (sectionIndex));
+            // A tint, not a block: the section colour at a third, with a solid edge
+            // along the bottom of the band so the boundary still reads. Saturated fills
+            // at full strength turned the lane into a flag banner that pulled the eye off
+            // the waveform underneath it.
+            const auto tint = colourForSection (sectionIndex);
+
+            g.setColour (tint.withAlpha (0.30f));
             g.fillRoundedRectangle (block, 3.0f);
 
-            // A label only where it fits without colliding; the colours carry the rest.
-            if (block.getWidth() > 64.0f)
+            g.setColour (tint.withAlpha (0.85f));
+            g.fillRect (juce::Rectangle<float> (block.getX(), block.getBottom() - 2.0f,
+                                                block.getWidth(), 2.0f));
+
+            // The name and its bar count, small, in the lane's own ink. Drawn only when
+            // the whole label fits: a truncated section name is worse than no name, and
+            // "BREAK..." on the faceplate was a clipped control by his rule.
+            const auto label = section.name.toUpperCase() + " " + juce::String (section.barCount);
+            const auto font = juce::Font (juce::FontOptions (9.0f, juce::Font::bold));
+            const auto textWidth = juce::GlyphArrangement::getStringWidth (font, label);
+
+            if (block.getWidth() > textWidth + 10.0f)
             {
-                g.setColour (tokens::colour::textInverse);
-                g.setFont (juce::Font (juce::FontOptions (16.0f, juce::Font::bold)));
-                g.drawText (section.name.toUpperCase(), block.reduced (5.0f, 0.0f).toNearestInt(),
-                            juce::Justification::centredLeft, true);
+                g.setColour (tokens::colour::textSecondary);
+                g.setFont (font);
+                g.drawText (label, block.reduced (5.0f, 0.0f).toNearestInt(),
+                            juce::Justification::centredLeft, false);
             }
 
             ++sectionIndex;
@@ -239,7 +258,7 @@ void WaveformStrip::paint (juce::Graphics& g)
                                                 juce::jmax (band.getX(), band.getRight() - 8.0f),
                                                 x - 4.0f);
 
-            g.setColour (tokens::colour::textInverse);
+            g.setColour (tokens::colour::accentSignal);
             g.fillRect (juce::Rectangle<float> (x - 1.0f, band.getY(), 2.0f, band.getHeight()));
             g.fillRect (juce::Rectangle<float> (capLeft, band.getY(), 8.0f, 3.0f));
         }

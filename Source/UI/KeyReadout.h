@@ -47,6 +47,20 @@ inline void paint (juce::Graphics& g, juce::Rectangle<int> bounds, const juce::S
     const auto sharp = juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(),
                                                       14.0f, juce::Font::plain));
 
+    // The box is not always wide enough for the name and the code together: at forty-four
+    // pixels "A min 8A" was drawn as "min 8A", with the root clipped off the left edge.
+    // When the whole thing does not fit, the code is what a DJ mixes by, so the code is
+    // what is drawn.
+    const auto fullWidth = small.getStringWidthFloat (name) + 8.0f + small.getStringWidthFloat (camelot);
+
+    if (fullWidth > static_cast<float> (bounds.getWidth()))
+    {
+        g.setColour (keyInk);
+        g.setFont (small);
+        g.drawText (camelot, bounds, juce::Justification::centredRight, false);
+        return;
+    }
+
     const float rootWidth = small.getStringWidthFloat (root);
     const float sharpWidth = hasAccidental ? sharp.getStringWidthFloat (accidental) + 1.0f : 0.0f;
     const float tailWidth = small.getStringWidthFloat (tail);

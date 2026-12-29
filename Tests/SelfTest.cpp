@@ -95,6 +95,8 @@ struct Options
     int makeLongSeconds = 0;   // write a fixture long enough that analysis takes a while
     bool audioCheck = false;   // measure the audio path: levels, sync drift, crossfader, pitch
     double cueFeedSeconds = 0.0;   // how long to run the two device cue feed for
+    bool nullCheck = false;        // the deck at unity against the file it is playing
+    bool interpCheck = false;      // what the 44.1 to 48 read path does to a pure tone
     bool deckCheck = false;    // one deck, ten seconds, does it run at the rate it claims
     juce::String analyseFile;  // measure one real file: tempo, key, sections, cues
 };
@@ -167,6 +169,10 @@ Options parseOptions (int argc, char** argv)
             options.deckCheck = true;
         else if (arg == "--audiocheck")
             options.audioCheck = true;
+        else if (arg == "--null")
+            options.nullCheck = true;
+        else if (arg == "--interp")
+            options.interpCheck = true;
         else if (arg == "--cuefeed" && i + 1 < argc)
             options.cueFeedSeconds = juce::String (argv[++i]).getDoubleValue();
         else if (arg == "--makelong" && i + 1 < argc)
@@ -601,6 +607,266 @@ int main (int argc, char** argv)
     // corrects itself. This pushes a ramp into the ring at the master's rate and pulls it
     // back at a cue rate that is deliberately wrong by seven parts in a thousand, which is
     // far more than two real devices ever differ by, and reports what the correction did.
+    // ---- the null test ------------------------------------------------------
+    //
+    // Play a file at its own rate through the deck and subtract what comes out from what
+    // went in. Anything the deck adds that is not the interpolation itself - a gain, a
+    // filter that is supposed to be bypassed, a DC offset, a fade at the top - shows up
+    // here as a residual, and a residual of zero is the only honest answer to "is the
+    // sound untouched".
+    //
+    // A 48 kHz file into a 48 kHz deck at rate 1.000 is the case where nothing has to be
+    // interpolated: the read position lands on whole samples, so the output must be the
+    // input, bit for bit.
+    if (options.nullCheck)
+    {
+        const double nullRate = 48000.0;
+        const int block = 512;
+        const double seconds = 6.0;
+
+        auto source = makeSyntheticTrack (124.0, 0, false, seconds, nullRate);
+
+        Deck deck;
+        deck.prepare (nullRate, block);
+
+        auto loaded = std::make_shared<Deck::LoadedTrack>();
+        loaded->audio = std::make_shared<juce::AudioBuffer<float>> (source);
+        loaded->info.title = "null";
+        loaded->info.sampleRate = nullRate;
+        loaded->info.bpm = 124.0;
+        loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+        loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+
+        deck.setTrack (loaded);
+        deck.setRate (1.0);
+        deck.setGainDb (0.0f);
+        deck.setTrimDb (0.0f);
+
+        for (int band = 0; band < Deck::numEqBands; ++band)
+            deck.setEqDb (band, 0.0f);
+
+        deck.setFilterAmount (0.0f);
+        deck.setPlaying (true);
+
+        juce::AudioBuffer<float> out (2, block);
+
+        const int channels = juce::jmin (2, source.getNumChannels());
+        const int total = static_cast<int> (seconds * nullRate);
+        double peak = 0.0;
+        double sumSquares = 0.0;
+        double sourcePeak = 0.0;
+        int compared = 0;
+        int firstBad = -1;
+
+        for (int done = 0; done + block <= total; done += block)
+        {
+            out.clear();
+            deck.render (out, block);
+
+            for (int ch = 0; ch < channels; ++ch)
+            {
+                const float* in = source.getReadPointer (ch);
+                const float* produced = out.getReadPointer (ch);
+
+                for (int i = 0; i < block; ++i)
+                {
+                    const double diff = static_cast<double> (produced[i]) - static_cast<double> (in[done + i]);
+                    const double mag = std::abs (diff);
+
+                    sourcePeak = juce::jmax (sourcePeak, std::abs (static_cast<double> (in[done + i])));
+
+                    if (mag > peak)
+                        peak = mag;
+
+                    if (mag > 0.0 && firstBad < 0)
+                        firstBad = done + i;
+
+                    sumSquares += diff * diff;
+                    ++compared;
+                }
+            }
+        }
+
+        const double rms = compared > 0 ? std::sqrt (sumSquares / static_cast<double> (compared)) : 0.0;
+        const double rmsDb = rms > 0.0 ? 20.0 * std::log10 (rms) : -200.0;
+        const double peakDb = peak > 0.0 ? 20.0 * std::log10 (peak) : -200.0;
+        const bool exact = peak == 0.0;
+
+        std::printf ("{\"null\": {\"seconds\": %.1f, \"samplesCompared\": %d, "
+                     "\"sourcePeak\": %.6f, \"maxDiff\": %.9f, \"maxDiffDb\": %.1f, "
+                     "\"rmsDiffDb\": %.1f, \"firstDifferenceSample\": %d, "
+                     "\"exact\": %s}}\n",
+                     seconds, compared, sourcePeak, peak, peakDb, rmsDb, firstBad,
+                     exact ? "true" : "false");
+        std::fflush (stdout);
+        return 0;
+    }
+
+    // ---- the read path, in decibels ----------------------------------------
+    //
+    // A 44.1 kHz file on a 48 kHz device is resampled at every sample. This measures what
+    // that costs: a pure tone in, the tone plus everything else out, in dB below the tone.
+    // It is the number behind "it does not sound like the file".
+    if (options.interpCheck)
+    {
+        const double sourceRate = 44100.0;
+        const double engineRate = 48000.0;
+        const int block = 512;
+        const double seconds = 2.0;
+        const double frequency = 1000.0;      // two thousand whole cycles in two seconds
+        const int sourceFrames = static_cast<int> (sourceRate * seconds);
+
+        juce::AudioBuffer<float> source (2, sourceFrames);
+
+        for (int i = 0; i < sourceFrames; ++i)
+        {
+            const float value = 0.5f * std::sin (2.0 * juce::MathConstants<double>::pi
+                                                 * frequency * i / sourceRate);
+            source.setSample (0, i, value);
+            source.setSample (1, i, value);
+        }
+
+        std::printf ("{\"interp\": {\"sourceRate\": %.0f, \"engineRate\": %.0f, \"tones\": [",
+                     sourceRate, engineRate);
+
+        bool firstTone = true;
+
+        // The last case is the same tone at the engine's own rate: nothing has to be
+        // resampled at all, so whatever is left is the rest of the deck, not the read path.
+        struct ToneCase { double hz; double rate; };
+
+        for (const auto testCase : { ToneCase { 1000.0, sourceRate },
+                                     ToneCase { 5000.0, sourceRate },
+                                     ToneCase { 10000.0, sourceRate },
+                                     ToneCase { 1000.0, engineRate },
+                                     ToneCase { 10000.0, engineRate } })
+        {
+            const double tone = testCase.hz;
+            const double fileRate = testCase.rate;
+            const int caseFrames = static_cast<int> (fileRate * seconds);
+
+            juce::AudioBuffer<float> toneSource (2, caseFrames);
+
+            for (int i = 0; i < caseFrames; ++i)
+            {
+                const float value = 0.5f * std::sin (2.0 * juce::MathConstants<double>::pi
+                                                     * tone * i / fileRate);
+                toneSource.setSample (0, i, value);
+                toneSource.setSample (1, i, value);
+            }
+
+            Deck deck;
+            deck.prepare (engineRate, block);
+
+            auto loaded = std::make_shared<Deck::LoadedTrack>();
+            loaded->audio = std::make_shared<juce::AudioBuffer<float>> (toneSource);
+            loaded->info.title = "tone";
+            loaded->info.sampleRate = fileRate;
+            loaded->peaksMin.assign (Deck::numPeaks, 0.0f);
+            loaded->peaksMax.assign (Deck::numPeaks, 0.0f);
+
+            deck.setTrack (loaded);
+            deck.setRate (1.0);
+            deck.setPlaying (true);
+
+            const int total = static_cast<int> (engineRate * seconds);
+            std::vector<float> captured;
+            captured.reserve (static_cast<size_t> (total));
+
+            juce::AudioBuffer<float> out (2, block);
+
+            while (static_cast<int> (captured.size()) < total)
+            {
+                out.clear();
+                deck.render (out, block);
+
+                const int want = juce::jmin (block, total - static_cast<int> (captured.size()));
+
+                for (int i = 0; i < want; ++i)
+                    captured.push_back (out.getSample (0, i));
+            }
+
+            // Skip the first tenth of a second, then project onto the tone: the fundamental
+            // is one number and everything that is not it is the error.
+            // Both ends are excluded: the first tenth of a second is the deck settling, and
+            // the last of it is the file running out, where the deck writes silence and the
+            // residual would be that silence rather than the read path.
+            const int skip = static_cast<int> (engineRate * 0.1);
+            const int tail = static_cast<int> (engineRate * 0.1);
+            const int count = static_cast<int> (captured.size()) - skip - tail;
+            double sumSin = 0.0;
+            double sumCos = 0.0;
+            double sumSquares = 0.0;
+
+            for (int i = 0; i < count; ++i)
+            {
+                const double phase = 2.0 * juce::MathConstants<double>::pi * tone * i / engineRate;
+                const double value = captured[static_cast<size_t> (skip + i)];
+                sumSin += value * std::sin (phase);
+                sumCos += value * std::cos (phase);
+                sumSquares += value * value;
+            }
+
+            const double amplitude = 2.0 * std::sqrt (sumSin * sumSin + sumCos * sumCos) / count;
+            const double signalRms = amplitude / std::sqrt (2.0);
+
+            // The residual is subtracted sample by sample rather than taken as a difference
+            // of two energies: at these levels the subtraction cancels most of the signal
+            // and the floor it leaves is the arithmetic's, not the resampler's.
+            const double a = 2.0 * sumSin / count;
+            const double b = 2.0 * sumCos / count;
+            double errorSquares = 0.0;
+
+            for (int i = 0; i < count; ++i)
+            {
+                const double phase = 2.0 * juce::MathConstants<double>::pi * tone * i / engineRate;
+                const double fitted = a * std::sin (phase) + b * std::cos (phase);
+                const double residual = captured[static_cast<size_t> (skip + i)] - fitted;
+                errorSquares += residual * residual;
+            }
+
+            const double errorRms = std::sqrt (errorSquares / count);
+            const double thdDb = errorRms > 0.0 ? 20.0 * std::log10 (errorRms / signalRms) : -200.0;
+
+            if (std::getenv ("BLENDY_INTERP_DEBUG") != nullptr)
+            {
+                double worst = 0.0;
+                int worstAt = 0;
+
+                for (int i = 0; i < count; ++i)
+                {
+                    const double phase = 2.0 * juce::MathConstants<double>::pi * tone * i / engineRate;
+                    const double fitted = a * std::sin (phase) + b * std::cos (phase);
+                    const double diff = std::abs (captured[static_cast<size_t> (skip + i)] - fitted);
+
+                    if (diff > worst)
+                    {
+                        worst = diff;
+                        worstAt = i;
+                    }
+                }
+
+                for (int k = 0; k < 6; ++k)
+                {
+                    const int i = worstAt + k;
+                    const double phase = 2.0 * juce::MathConstants<double>::pi * tone * i / engineRate;
+                    const double fitted = a * std::sin (phase) + b * std::cos (phase);
+                    std::fprintf (stderr, "  hz %.0f fileRate %.0f i=%d got %.9f fit %.9f diff %.3e\n",
+                                  tone, fileRate, i, captured[static_cast<size_t> (skip + i)], fitted,
+                                  captured[static_cast<size_t> (skip + i)] - fitted);
+                }
+            }
+
+            std::printf ("%s{\"hz\": %.0f, \"fileRate\": %.0f, \"amplitude\": %.6f, \"thdPlusNdb\": %.1f}",
+                         firstTone ? "" : ", ", tone, fileRate, amplitude, thdDb);
+            firstTone = false;
+        }
+
+        std::printf ("]}}\n");
+        std::fflush (stdout);
+        return 0;
+    }
+
     if (options.cueFeedSeconds > 0.0)
     {
         const double masterRate = 48000.0;

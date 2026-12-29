@@ -89,6 +89,14 @@ jobs:
           "$SELFTEST" --audiocheck | tee audiocheck.json
           # Two devices are two clocks. Two minutes of cue feed at a clock difference far
           # larger than real hardware shows, with the drift it measured.
+          # The deck at unity must be the file, and the 44.1 to 48 read path has a floor it
+          # may not fall below. Both were numbers in a document before they were tests.
+          "$SELFTEST" --null | tee null.json
+          python3 tools/null_check.py null.json | tee null-check.out
+          grep -q '^PASS' null-check.out
+          "$SELFTEST" --interp | tee interp.json
+          python3 tools/interp_check.py interp.json | tee interp-check.out
+          grep -q '^PASS' interp-check.out
           "$SELFTEST" --cuefeed 120 | tee cuefeed.json
           python3 tools/cuefeed_check.py cuefeed.json | tee cuefeed-check.out
           grep -q '^PASS' cuefeed-check.out
@@ -1089,6 +1097,10 @@ jobs:
             selftest.json
             cuefeed.json
             cuefeed-check.out
+            null.json
+            null-check.out
+            interp.json
+            interp-check.out
             performance.json
             stretch-levels.json
             library.json

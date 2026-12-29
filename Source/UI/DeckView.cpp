@@ -858,7 +858,10 @@ void DeckView::updateCueButtons (const std::array<double, Deck::numCuePoints>& c
         }
         else
         {
-            button.setColour (juce::TextButton::buttonColourId, colour::surfaceRaised);
+            // A set pad is a lit chip, an empty one is a slot: on a near-black faceplate
+            // both were the same dark grey and the bank read as eight empty holes.
+            button.setColour (juce::TextButton::buttonColourId,
+                              isSet ? colour::surfaceRaised.brighter (0.35f) : colour::surfaceWell);
             button.setColour (juce::TextButton::textColourOffId,
                               isSet ? colour::textPrimary : colour::textTertiary);
             button.setTooltip ({});

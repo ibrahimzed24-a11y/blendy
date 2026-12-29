@@ -326,8 +326,13 @@ void WaveformView::paint (juce::Graphics& g)
             hi = juce::jlimit (-1.0f, 1.0f, hi * displayGain);
             lo = juce::jlimit (-1.0f, 1.0f, lo * displayGain);
 
-            const float top = midY - hi * halfHeight;
-            const float bottom = midY - lo * halfHeight;
+            // Symmetric about the centre line, the way his reference draws it. The
+            // recorded minima are not the mirror of the maxima on every master, and using
+            // them put the whole shape above the line with the bass band along the bottom
+            // edge instead of at the core.
+            const float reach = juce::jmax (std::abs (hi), std::abs (lo));
+            const float top = midY - reach * halfHeight;
+            const float bottom = midY + reach * halfHeight;
             const float height = juce::jmax (1.0f, bottom - top);
 
             // Gate 31 draws its waveform as vertical bars, not a filled shape: a cyan

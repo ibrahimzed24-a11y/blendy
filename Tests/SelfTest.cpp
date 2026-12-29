@@ -1088,8 +1088,33 @@ int main (int argc, char** argv)
 
             if (static_cast<int> (expectedSections.size()) > maxAutoCues)
             {
+                // The same policy the app states, written out here so the test does not
+                // ask the function under test what it should have done: drop, then groove,
+                // then build, then breakdown, then intro, then outro, longest first inside
+                // a rank.
+                auto rankOf = [] (const juce::String& sectionName)
+                {
+                    if (sectionName == "Drop")      return 0;
+                    if (sectionName == "Groove")    return 1;
+                    if (sectionName == "Build")     return 2;
+                    if (sectionName == "Breakdown") return 3;
+                    if (sectionName == "Intro")     return 4;
+                    if (sectionName == "Outro")     return 5;
+
+                    return 6;
+                };
+
                 std::stable_sort (expectedSections.begin(), expectedSections.end(),
-                                  [] (const Expected& a, const Expected& b) { return a.barCount > b.barCount; });
+                                  [&rankOf] (const Expected& a, const Expected& b)
+                                  {
+                                      const int rankA = rankOf (a.name);
+                                      const int rankB = rankOf (b.name);
+
+                                      if (rankA != rankB)
+                                          return rankA < rankB;
+
+                                      return a.barCount > b.barCount;
+                                  });
                 expectedSections.resize (static_cast<size_t> (maxAutoCues));
             }
 

@@ -1359,14 +1359,34 @@ std::vector<TrackAnalyzer::AutoCue> TrackAnalyzer::autoCuePointsForSections (con
         candidates.push_back ({ seconds, section.name, section.barCount, static_cast<int> (i) });
     }
 
-    // More sections than pads: the longest sections keep theirs, because those are the
-    // parts a DJ jumps to. Ties keep the earlier one, so the choice is the same on
-    // every run of the same track.
+    // More sections than pads: his order decides, not the length. He said keep eight and
+    // choose the most important, and named the order himself: the drop and the groove
+    // first, then the build and the breakdown, then the ends of the track. A total order
+    // with the bar count and then the position as tie breaks, so the same track always
+    // lands the same way and nothing depends on how the sections happened to be ordered.
     if (static_cast<int> (candidates.size()) > maxCues)
     {
+        auto rankOf = [] (const juce::String& sectionName)
+        {
+            if (sectionName == "Drop")      return 0;
+            if (sectionName == "Groove")    return 1;
+            if (sectionName == "Build")     return 2;
+            if (sectionName == "Breakdown") return 3;
+            if (sectionName == "Intro")     return 4;
+            if (sectionName == "Outro")     return 5;
+
+            return 6;
+        };
+
         std::stable_sort (candidates.begin(), candidates.end(),
-                          [] (const Candidate& a, const Candidate& b)
+                          [&rankOf] (const Candidate& a, const Candidate& b)
                           {
+                              const int rankA = rankOf (a.name);
+                              const int rankB = rankOf (b.name);
+
+                              if (rankA != rankB)
+                                  return rankA < rankB;
+
                               if (a.barCount != b.barCount)
                                   return a.barCount > b.barCount;
 

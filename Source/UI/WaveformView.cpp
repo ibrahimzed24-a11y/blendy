@@ -660,6 +660,8 @@ void WaveformView::paint (juce::Graphics& g)
             }
         }
 
+        int lastBadgeX = -1000;
+
         for (int pad = 0; pad < numCueMarkers; ++pad)
         {
             const double cue = cues[static_cast<size_t> (pad)];
@@ -685,8 +687,15 @@ void WaveformView::paint (juce::Graphics& g)
             // but cannot name is a cue he has to hunt for on the pads. It sits at the top
             // of the lane so it never covers the music under it, and the deck's small
             // display carries the same mark, so the two read as one track.
-            if (window.getHeight() > 22.0f)
+            // Only where the badges have room between them. A track with twenty cues put
+            // twenty numbers in a row and the lane read as a scale rather than as music;
+            // the marks themselves stay, the number is dropped where it would collide.
+            const bool roomForBadge = (markX - lastBadgeX) >= 20;
+
+            if (window.getHeight() > 22.0f && roomForBadge)
             {
+                lastBadgeX = markX;
+
                 const auto badge = juce::Rectangle<float> (static_cast<float> (markX) + 1.0f,
                                                            window.getY() + 1.0f, 9.0f, 8.0f);
 

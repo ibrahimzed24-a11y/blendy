@@ -1425,7 +1425,9 @@ void DeckView::resized()
 
     // ---- the track strip: title, the grid cluster, the key
     {
-        auto stripRow = main.removeFromTop (22);
+        // Twenty-six, not twenty-two: at twenty-two the grid cluster's glyphs were drawn at
+        // eight pixels and read as a crowd of marks rather than as controls.
+        auto stripRow = main.removeFromTop (26);
         main.removeFromTop (metrics::space1);
 
         keyLabel.setBounds (stripRow.removeFromRight (44));

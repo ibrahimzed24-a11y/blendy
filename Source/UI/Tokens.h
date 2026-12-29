@@ -73,6 +73,26 @@ inline const juce::Colour sectionNeutral   { 0xff9fafcb };
 inline const juce::Colour waveGrid         { 0x33ffffff };
 inline const juce::Colour waveGridDownbeat { 0x66ffffff };
 inline const juce::Colour focusRing        { accentSignal };
+
+/** One colour per key, taken from the Camelot wheel rather than invented: the hue runs
+    with the number, so 8A sits between 7A and 9A the way it does on the wheel and a
+    neighbour on the wheel is a neighbour on the screen. The two modes share a hue and
+    differ in weight, so 8A and 8B read as the same number in the two modes rather than as
+    two unrelated colours. Brightness stays high enough to read on the near-black ground:
+    nothing here is darker than 0.72, and the code is printed in the ground colour inside
+    the pill so the letters never fight the fill. */
+inline juce::Colour keyColour (const juce::String& camelot)
+{
+    if (camelot.length() < 2)
+        return textTertiary;
+
+    const int number = juce::jlimit (1, 12, camelot.getIntValue());
+    const bool minor = camelot.endsWithIgnoreCase ("A");
+    const float hue = static_cast<float> (number - 1) / 12.0f;
+
+    return juce::Colour::fromHSV (hue, minor ? 0.62f : 0.82f, minor ? 0.78f : 0.96f, 1.0f);
+}
+
 }
 
 namespace metrics

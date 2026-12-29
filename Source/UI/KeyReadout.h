@@ -23,6 +23,10 @@ inline void paint (juce::Graphics& g, juce::Rectangle<int> bounds, const juce::S
     if (bounds.isEmpty())
         return;
 
+    // The Camelot code carries the key's own colour, the same one the library row uses,
+    // so the deck and the list agree about a key at a glance.
+    const auto keyInk = camelot.length() >= 2 ? tokens::colour::keyColour (camelot) : codeColour;
+
     if (name.isEmpty() || name == "--")
     {
         g.setColour (codeColour);
@@ -73,7 +77,7 @@ inline void paint (juce::Graphics& g, juce::Rectangle<int> bounds, const juce::S
     g.drawSingleLineText (tail, juce::roundToInt (x), juce::roundToInt (baselineY));
     x += tailWidth + gap;
 
-    g.setColour (codeColour);
+    g.setColour (keyInk);
     g.drawSingleLineText (camelot, juce::roundToInt (x), juce::roundToInt (baselineY));
 }
 

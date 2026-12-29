@@ -202,9 +202,13 @@ public:
         if (entry.analysed)
         {
             const auto box = keyArea.withSizeKeepingCentre (38, 16);
-            g.setColour (selected ? colour::textInverse.withAlpha (0.22f) : colour::surfaceWell);
+            // The key's own colour, the same one the deck's readout uses: a DJ finds the
+            // compatible track by colour before he reads the number.
+            const auto keyFill = colour::keyColour (entry.key.camelot());
+
+            g.setColour (selected ? keyFill.brighter (0.25f) : keyFill);
             g.fillRoundedRectangle (box.toFloat(), metrics::radiusSmall);
-            g.setColour (selected ? colour::textInverse : colour::textPrimary);
+            g.setColour (colour::surfaceBase);
             g.setFont (type::numericSm());
             // The Camelot code alone: the reference prints the number a DJ mixes
             // by, and "A min 8A" in a 38 px box is a clipped word.

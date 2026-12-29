@@ -175,7 +175,7 @@ double WaveformView::windowStartFor (double position) const
     if (duration <= length)
         return 0.0;
 
-    return juce::jlimit (0.0, duration - length, position - length * 0.5);
+    return juce::jlimit (0.0, duration - length, position - length * playheadFraction);
 }
 
 void WaveformView::paint (juce::Graphics& g)

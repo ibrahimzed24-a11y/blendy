@@ -81,6 +81,12 @@ DeckView::DeckView (int deckIndex, const juce::String& deckName)
     overview.setName ("overview");
     detail.setName ("detail");
 
+    // The lane keeps its playhead a third in from the left and the track scrolls under
+    // it, the way his reference does. Both decks use the same fraction, so the two
+    // playheads sit on the same column and a bar on one lane is a bar on the other. The
+    // detail window keeps the middle: it is a zoom on one track, not a comparison.
+    overview.setPlayheadFraction (0.34);
+
     // Typed explicitly: a braced list of pointers of different classes does not deduce on
     // MSVC, and the strip takes them all as plain components anyway.
     // The title stays on the card: the lane carries no text now, and the one thing that

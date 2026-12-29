@@ -89,7 +89,7 @@ public:
         const double length = beatForWindow > 0.0 ? stripBeats * beatForWindow : duration;
         const double here = positionProvider != nullptr ? positionProvider() : 0.0;
         const double from = juce::jlimit (0.0, juce::jmax (0.0, duration - length),
-                                         here - length * 0.5);
+                                         here - length * playheadFraction);
 
         return { from, from + length };
     }
@@ -107,6 +107,16 @@ public:
         or the tempo: beat nought of each grid sits on the same column when the two are in
         phase, and drift shows as a horizontal offset. */
     void setStripBeats (int beats);
+
+    /** Where the playhead sits across the lane, as a fraction of its width: 0.5 puts
+        it in the middle, 0.34 a third in from the left. His reference keeps the
+        playhead at a third and scrolls the track under it, and both lanes put it at the
+        same x, so bar n of one deck lands on the same column as bar n of the other. The
+        paint and the proof both read this, so they cannot disagree. */
+    void setPlayheadFraction (double fraction)
+    {
+        playheadFraction = juce::jlimit (0.1, 0.9, fraction);
+    }
 
     /** 0 = frequency bands, 1 = a single outline. */
     /** The reference draws its detailed waveform vertically, time running down, so
@@ -153,6 +163,7 @@ private:
     std::shared_ptr<const std::vector<float>> bandMid;
     std::shared_ptr<const std::vector<float>> bandHigh;
     std::function<double()> positionProvider;
+    double playheadFraction = 0.5;
 
     std::array<double, numCueMarkers> cues {};
     bool loopActive = false;

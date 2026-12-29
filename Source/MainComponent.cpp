@@ -6180,8 +6180,9 @@ void MainComponent::resized()
     const int stripCap = 140;
     // The card has to hold a transport row, a loop row, two pad rows and an EQ row with
     // knobs a person can aim at. At 176 the knobs drew at fourteen pixels, which is a
-    // tick, not a control. The height comes from the waveform strips, which have room.
-    const int cardMin = 178;
+    // tick, not a control; the padding between those rows was where the surplus went.
+    // The rows are packed now, and the card keeps every control it had.
+    const int cardMin = 164;
     const int mixerMin = 44;
 
     // The tabs and the panel's own two control rows are fixed; the list is what grows.
@@ -6192,9 +6193,16 @@ void MainComponent::resized()
                           + 2 * metrics::libraryRow;
     const int libraryFloor = tabChrome + listFloor;
 
+    // The library takes a share of the window, not the leftovers. He said the decks were
+    // taking the room the library needs, and the old arithmetic gave the library its floor
+    // and then handed every spare pixel to the waveform strips: a taller window bought him
+    // two strips and not one more row. The share is the library's, and the strips are laid
+    // out in what is left, inside their own floor and cap.
+    const int libraryShare = juce::jmax (libraryFloor,
+                                         juce::roundToInt (content.getHeight() * 0.45));
     const int stripHeight = juce::jlimit (stripMin, stripCap,
                                           (content.getHeight() - cardMin - mixerMin
-                                               - gap * 5 - libraryFloor) / 2);
+                                               - gap * 5 - libraryShare) / 2);
     const int libraryHeight = juce::jmax (libraryFloor,
                                           content.getHeight() - 2 * stripHeight - cardMin
                                               - mixerMin - gap * 5);

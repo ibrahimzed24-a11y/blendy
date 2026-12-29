@@ -832,13 +832,20 @@ int main (int argc, char** argv)
                     return std::sqrt (sum / juce::jmax (1, n));
                 };
 
+                // 0.0 is deck A's own end of the fader, where deck A is fully open, and
+                // 1.0 is the far end, where it is shut. Both ends are measured with the
+                // fader in the path and with it switched off: without the far end in the
+                // path there is nothing to compare the switch against, and a check that
+                // only read the open end passed on a fader it had never heard working.
                 const double inAtA = measureRms (true, 0.0f);
+                const double inAtB = measureRms (true, 1.0f);
                 const double offAtA = measureRms (false, 0.0f);
                 const double offAtB = measureRms (false, 1.0f);
 
                 fe.setCrossfaderEnabled (true);
 
                 xfadeOffText << "{\"inAtA\": " << juce::String (inAtA, 4)
+                             << ", \"inAtB\": " << juce::String (inAtB, 4)
                              << ", \"offAtA\": " << juce::String (offAtA, 4)
                              << ", \"offAtB\": " << juce::String (offAtB, 4) << "}";
             }

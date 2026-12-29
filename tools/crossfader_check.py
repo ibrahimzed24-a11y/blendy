@@ -1,9 +1,14 @@
 """The crossfader, switched off, is out of the path.
 
-Reads `selftest.json` from `blendy_selftest --synthetic`. The harness writes one JSON
-object per line, so the file is a stream of documents rather than one object: this reads
-every line, merges the objects, and only then looks for the measurement. Reading it with
-a single `json.load` was the bug that turned a working measurement into a red build.
+Reads `audiocheck.json` from `blendy_selftest --audiocheck`, which writes one JSON object
+per line. Deck A plays a steady tone and deck B is silent.
+
+The fader's convention, from `MixEngine`: 0.0 is deck A's own end, where deck A is fully
+open (gainA = cos(0) = 1), and 1.0 is the far end, where it is shut. So the proof has two
+halves: with the fader in the path, deck A is loud at its own end and silent at the far
+one; with it switched off, deck A keeps its level at both ends and the two ends measure
+the same. A check that only looked at the open end passed on a fader it had never heard
+working, which is what went red on d64e844.
 """
 import json
 import sys
@@ -17,9 +22,9 @@ def load_measurements(path):
     with open(path) as handle:
         text = handle.read()
 
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    for line in text.splitlines():
+        line = line.strip()
 
-    for line in lines:
         if not line.startswith("{"):
             continue
 
@@ -46,20 +51,29 @@ def main(path):
         return 1
 
     in_at_a = float(off["inAtA"])
+    in_at_b = float(off["inAtB"])
     off_at_a = float(off["offAtA"])
     off_at_b = float(off["offAtB"])
 
     failures = []
 
-    # With the fader in the path at A's end, deck A is faded out: it has to be quiet.
-    if in_at_a > 0.05:
+    # In the path: deck A open at its own end, shut at the far end.
+    if in_at_a < 0.1:
         failures.append("deck A measured %.4f with the fader at its own end, so the fader "
-                        "was not in the path to begin with" % in_at_a)
+                        "was not passing deck A at all" % in_at_a)
 
-    # Switched off, deck A keeps its level, and both ends measure the same.
+    if in_at_b > 0.05:
+        failures.append("deck A measured %.4f with the fader thrown to the far end, so the "
+                        "fader was not in the path to begin with" % in_at_b)
+
+    # Switched off: deck A keeps its level at both ends.
     if off_at_a < 0.1:
         failures.append("deck A measured %.4f with the crossfader switched off, so the "
                         "switch did not take the fader out" % off_at_a)
+
+    if off_at_b < 0.1:
+        failures.append("deck A measured %.4f at the far end with the crossfader switched "
+                        "off, so the switch did not take the fader out" % off_at_b)
 
     worst = max(off_at_a, off_at_b, 1e-9)
     if abs(off_at_a - off_at_b) / worst > 0.02:
@@ -71,11 +85,11 @@ def main(path):
             print("FAIL %s" % failure)
         return 1
 
-    print("PASS the crossfader out of the path: deck A %.4f at the fader's own end and "
-          "%.4f at the far end, against %.4f with the fader in the mix"
-          % (off_at_a, off_at_b, in_at_a))
+    print("PASS the crossfader out of the path: deck A %.4f at its own end and %.4f at the "
+          "far end with the fader in the mix, against %.4f and %.4f with it switched off"
+          % (in_at_a, in_at_b, off_at_a, off_at_b))
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "selftest.json"))
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "audiocheck.json"))

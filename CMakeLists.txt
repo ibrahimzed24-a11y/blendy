@@ -231,6 +231,7 @@ if(BLENDY_BUILD_APP)
     target_sources(blendy_library_proof PRIVATE
         Tests/LibraryProofMain.cpp
         Source/MainComponent.cpp
+        Source/Audio/CueDeviceOutput.cpp
         Source/UI/BlendyLookAndFeel.cpp
         Source/UI/DeckView.cpp
         Source/UI/FxView.cpp

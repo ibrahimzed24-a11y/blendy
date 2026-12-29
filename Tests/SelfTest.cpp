@@ -874,7 +874,11 @@ int main (int argc, char** argv)
         const int block = 512;
         const auto totalBlocks = static_cast<juce::int64> (options.cueFeedSeconds * masterRate / block);
 
-        CueFeed feed;
+        // On the heap, not the stack. The ring is 768 KB, and the Windows runner gives a
+        // thread one megabyte: as a local it reserved the whole frame at entry, so every
+        // mode of this binary died before it printed a line, --structure included.
+        auto feedOwner = std::make_unique<CueFeed>();
+        CueFeed& feed = *feedOwner;
         feed.prepare (masterRate, cueRate);
 
         std::vector<float> pushL (static_cast<size_t> (block)), pushR (static_cast<size_t> (block));

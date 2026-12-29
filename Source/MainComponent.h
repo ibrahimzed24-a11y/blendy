@@ -11,6 +11,8 @@
 #include <vector>
 
 #include "Audio/MixEngine.h"
+#include "Audio/CueFeed.h"
+#include "Audio/CueDeviceOutput.h"
 #include "Library/LibraryModel.h"
 #include "Midi/MidiMapping.h"
 #include "Audio/TapTempo.h"
@@ -40,6 +42,11 @@ public:
     /** Samples actually handed to the file, so the running length matches it. */
     std::atomic<juce::int64> samplesWritten { 0 };
     std::atomic<juce::int64> phonesSamplesWritten { 0 };
+
+    /** Where the cue mix goes when the headphones are on a second device: the feed the
+        other device pulls from, or null when both live on one device. Set from the
+        message thread, read once per block on the audio thread. */
+    std::atomic<blendy::CueFeed*> cueSink { nullptr };
 
     void prepareToPlay (int samplesPerBlockExpected, double sampleRate) override;
     void releaseResources() override;
@@ -454,6 +461,7 @@ private:
     // Audio output: the device is opened through one path, so the selector, the
     // status line and the play gate all read the same state.
     void openAudioDevice (const juce::String& preferredName);
+    void reopenCueDeviceAfterMasterChange();
     void refreshAudioDevices();
     void refreshOutputPairs();
     void saveOutputPairs();
@@ -489,6 +497,21 @@ private:
 
     MixEngine engine;
     juce::AudioDeviceManager deviceManager;
+
+    // ---- two devices at once ------------------------------------------------
+    // The master device plays the room; the cue device is the headphones. They are two
+    // separate clocks, so the cue mix crosses between them through a ring buffer that
+    // steers its own read rate, rather than being handed over frame for frame.
+    blendy::CueFeed cueFeed;
+    juce::AudioDeviceManager cueDeviceManager;
+    std::unique_ptr<blendy::CueDeviceOutput> cueOutput;
+    juce::String cueDeviceName;            // empty when the cue shares the master device
+    juce::ComboBox cueDeviceBox;
+    void refreshCueDevices();
+    void openCueDevice (const juce::String& preferredName);
+    void closeCueDevice();
+    bool cueOnItsOwnDevice() const { return cueOutput != nullptr && cueDeviceName.isNotEmpty(); }
+
     bool deviceReopenPending = false;
     bool deviceReopenSuppressed = false;   // the no-device proof simulates absent hardware
     // A device that has opened once is one the app must get back. Without this the app

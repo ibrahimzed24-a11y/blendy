@@ -710,6 +710,11 @@ int main (int argc, char** argv)
                      feed.underrunFrames(), feed.overrunFrames(), correction,
                      rateRatio, correctionError, latencySpread,
                      passed ? "true" : "false");
+        std::fflush (stdout);
+
+        // This mode is the whole run: it needs no tracks, and falling through to the
+        // track check would exit on a missing argument after a measurement that passed.
+        return 0;
     }
 
     if (options.audioCheck)

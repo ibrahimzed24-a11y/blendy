@@ -111,6 +111,7 @@ if(BLENDY_BUILD_APP)
         Source/UI/QueueView.cpp
         Source/UI/WaveformView.cpp
         Source/UI/WaveformStrip.cpp
+        Source/Audio/CueDeviceOutput.cpp
         ${BLENDY_ENGINE_SOURCES}
     )
 

@@ -177,7 +177,8 @@ void MixEngine::routePhones (const juce::AudioBuffer<float>& master, const juce:
 void MixEngine::writeToDevice (juce::AudioBuffer<float>& device, int startSample,
                                const juce::AudioBuffer<float>& master,
                                const juce::AudioBuffer<float>& phones,
-                               int masterPair, int cuePair, bool split) noexcept
+                               int masterPair, int cuePair, bool split,
+                               bool cueOnAnotherDevice) noexcept
 {
     const int channels = device.getNumChannels();
     const int frames = juce::jmin (device.getNumSamples() - startSample,
@@ -189,7 +190,7 @@ void MixEngine::writeToDevice (juce::AudioBuffer<float>& device, int startSample
     // Four or more outputs: two pairs, one each. Two outputs: the master goes out, and
     // split shares the pair, which is how a laptop with no interface still pre-listens.
     const bool separateOutputs = channels >= 4;
-    const bool splitOnTwoChannels = ! separateOutputs && split;
+    const bool splitOnTwoChannels = ! separateOutputs && split && ! cueOnAnotherDevice;
 
     const int masterStart = juce::jlimit (0, channels - 1, masterPair * 2);
     const int cueStart = juce::jlimit (0, channels - 1, cuePair * 2);
@@ -206,6 +207,16 @@ void MixEngine::writeToDevice (juce::AudioBuffer<float>& device, int startSample
             const bool inCuePair = ch >= cueStart && ch < cueStart + 2;
             const bool inMasterPair = ch >= masterStart && ch < masterStart + 2;
             const bool onCue = inCuePair && ! inMasterPair;
+
+            // The cue is on a device of its own: this device's cue pair goes quiet rather
+            // than carrying a second copy of the headphones, which would be the cue heard
+            // twice, once of them a few milliseconds late.
+            if (onCue && cueOnAnotherDevice)
+            {
+                device.clear (ch, startSample, frames);
+                continue;
+            }
+
             const auto& source = onCue ? phones : master;
 
             device.copyFrom (ch, startSample, source,

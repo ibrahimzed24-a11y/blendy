@@ -546,6 +546,12 @@ void MixEngineSource::renderInto (const juce::AudioSourceChannelInfo& info, int 
         }
     }
 
+    // The headphones are on a second device: hand the cue mix over. It is a ring buffer
+    // with a rate that steers itself, not a straight copy, because the two devices are
+    // two clocks and a straight copy drifts a beat apart within the hour.
+    if (auto* sink = cueSink.load (std::memory_order_acquire))
+        sink->push (phones.getReadPointer (0), phones.getReadPointer (1), numSamples);
+
     // Four or more outputs: the master keeps its pair and the headphones take theirs.
     // Two outputs: the master goes out, unless split is on, in which case the master
     // takes the left channel and the cue mix the right. The channel writing itself lives
@@ -555,7 +561,8 @@ void MixEngineSource::renderInto (const juce::AudioSourceChannelInfo& info, int 
 
     MixEngine::writeToDevice (*info.buffer, info.startSample + offset, buffer, phones,
                              engine.getMasterOutputPair(), engine.getCueOutputPair(),
-                             engine.isSplitOutput());
+                             engine.isSplitOutput(),
+                             cueSink.load (std::memory_order_relaxed) != nullptr);
 }
 
 // ---------------------------------------------------------------------------
@@ -1111,10 +1118,31 @@ MainComponent::MainComponent()
     };
     addAndMakeVisible (outputPairBox);
 
+    // ---- the headphones on their own device ---------------------------------
+    // Two devices are how a DJ works: the master in the room, the cue in the headphones,
+    // and nothing to set up on the system side. The box names the second device; when
+    // there is only one, it says SAME DEVICE and is greyed rather than gone, because a
+    // control that disappears reads as a feature that was removed.
+    cueDeviceBox.setColour (juce::ComboBox::backgroundColourId, colour::surfaceRaised);
+    cueDeviceBox.setColour (juce::ComboBox::outlineColourId, colour::lineHairline);
+    cueDeviceBox.setColour (juce::ComboBox::textColourId, colour::textSecondary);
+    cueDeviceBox.setColour (juce::ComboBox::arrowColourId, colour::textTertiary);
+    cueDeviceBox.setTooltip ("Where the headphones are. SAME DEVICE puts the cue on the "
+                             "master's own cue pair; a second device gives the cue its own "
+                             "clock, which is how the two stay together for hours.");
+    cueDeviceBox.onChange = [this]
+    {
+        const int id = cueDeviceBox.getSelectedId();
+        openCueDevice (id <= 1 ? juce::String() : cueDeviceBox.getText().fromFirstOccurrenceOf ("CUE  ", false, false));
+        refreshCueDevices();
+    };
+    addAndMakeVisible (cueDeviceBox);
+
     deviceManager.addChangeListener (this);
 
     openAudioDevice ({});
     refreshAudioDevices();
+    refreshCueDevices();
 
     setUpMidi();
 
@@ -1225,6 +1253,13 @@ MainComponent::~MainComponent()
 
     deviceManager.removeChangeListener (this);
     deviceManager.removeAudioCallback (&sourcePlayer);
+
+    // The cue device is stopped before the feed it reads from goes away: a callback left
+    // on a manager during teardown reads a member that has already been destroyed.
+    closeCueDevice();
+    if (cueOutput != nullptr)
+        cueOutput.reset();
+
     if (recorderWriter != nullptr)
         stopRecording();
 
@@ -4747,6 +4782,9 @@ juce::String MainComponent::proofState (int combo)
       << ", \"recordingBytes\": " << (recordingFile.existsAsFile() ? recordingFile.getSize() : 0)
       << ", \"deviceOpen\": " << (deviceOpen ? "true" : "false")
       << ", \"device\": \"" << deviceDescription << "\""
+      << ", \"cueDevice\": \"" << cueDeviceName << "\""
+      << ", \"cueOnOwnDevice\": " << (cueOnItsOwnDevice() ? "true" : "false")
+      << ", \"cueDeviceFrames\": " << (cueOutput != nullptr ? cueOutput->framesWritten() : 0)
       << ", \"status\": \"" << statusLabel.getText() << "\""
       << ", \"deckA\": " << deckJson (engine.deck (0))
       << ", \"deckB\": " << deckJson (engine.deck (1))
@@ -4980,6 +5018,11 @@ void MainComponent::openAudioDevice (const juce::String& preferredName)
     deviceDescription = device->getName() + "  " + deviceFormat;
 
     setStatus (deviceDescription);
+
+    // The master just changed, and the feed's idea of the master's rate went with it. If
+    // the headphones are on a device of their own they are reopened against the new rate,
+    // because a feed prepared for the old one steers towards a drift that is no longer there.
+    reopenCueDeviceAfterMasterChange();
 }
 
 void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
@@ -5751,6 +5794,124 @@ void MainComponent::refreshAudioDevices()
                                    ? "The controller's own output is " + wanted
                                          + ". Press to choose it."
                                    : juce::String());
+
+    refreshCueDevices();
+}
+
+void MainComponent::refreshCueDevices()
+{
+    cueDeviceBox.clear (juce::dontSendNotification);
+    cueDeviceBox.addItem ("CUE  SAME DEVICE", 1);
+
+    auto* master = deviceManager.getCurrentAudioDevice();
+    const auto masterName = master != nullptr ? master->getName() : juce::String();
+
+    int id = 2;
+    int selected = 1;
+    int offered = 0;
+
+    for (auto* type : cueDeviceManager.getAvailableDeviceTypes())
+    {
+        if (type == nullptr)
+            continue;
+
+        type->scanForDevices();
+
+        for (const auto& name : type->getDeviceNames (false))
+        {
+            // The master cannot also be the cue: one box cannot be handed the same frames
+            // on two clocks. A machine with a single output therefore has nothing to offer
+            // here, and the box says SAME DEVICE.
+            if (name == masterName)
+                continue;
+
+            cueDeviceBox.addItem ("CUE  " + name, id);
+            ++offered;
+
+            if (name == cueDeviceName)
+                selected = id;
+
+            ++id;
+        }
+    }
+
+    cueDeviceBox.setSelectedId (selected, juce::dontSendNotification);
+    cueDeviceBox.setEnabled (offered > 0);
+    cueDeviceBox.setColour (juce::ComboBox::textColourId,
+                            cueDeviceName.isNotEmpty() ? colour::accentSignal
+                                                       : colour::textSecondary);
+}
+
+void MainComponent::openCueDevice (const juce::String& preferredName)
+{
+    closeCueDevice();
+
+    auto* master = deviceManager.getCurrentAudioDevice();
+
+    if (preferredName.isEmpty() || master == nullptr)
+        return;
+
+    if (master->getName() == preferredName)
+    {
+        setStatus ("THE CUE CANNOT BE ON THE MASTER'S DEVICE, STILL ON ONE DEVICE", true);
+        return;
+    }
+
+    auto error = cueDeviceManager.initialise (0, 2, nullptr, true, preferredName);
+    auto* cueDevice = cueDeviceManager.getCurrentAudioDevice();
+
+    if (error.isNotEmpty() || cueDevice == nullptr)
+    {
+        trail::write ("CUE  " + preferredName + " would not open: "
+                      + (error.isNotEmpty() ? error : juce::String ("no device")));
+
+        cueDeviceManager.closeAudioDevice();
+        setStatus ("THE CUE DEVICE " + preferredName.toUpperCase() + " WOULD NOT OPEN, STILL ON ONE DEVICE", true);
+        return;
+    }
+
+    cueDeviceName = cueDevice->getName();
+
+    // The feed is prepared with both rates, so its correction starts from the truth
+    // rather than from a guess that takes a minute to walk away from.
+    cueFeed.prepare (master->getCurrentSampleRate(), cueDevice->getCurrentSampleRate());
+
+    if (cueOutput == nullptr)
+        cueOutput = std::make_unique<blendy::CueDeviceOutput> (cueFeed);
+
+    cueOutput->resetCounters();
+    cueDeviceManager.addAudioCallback (cueOutput.get());
+
+    if (engineSource != nullptr)
+        engineSource->cueSink.store (&cueFeed, std::memory_order_release);
+
+    trail::write ("CUE  on its own device: " + cueDeviceName + "  "
+                  + juce::String (cueDevice->getCurrentSampleRate(), 0) + " Hz, master "
+                  + master->getName() + "  " + juce::String (master->getCurrentSampleRate(), 0) + " Hz");
+
+    setStatus ("MASTER ON " + master->getName().toUpperCase() + ", CUE ON " + cueDeviceName.toUpperCase());
+}
+
+void MainComponent::closeCueDevice()
+{
+    if (cueOutput != nullptr)
+        cueDeviceManager.removeAudioCallback (cueOutput.get());
+
+    cueDeviceManager.closeAudioDevice();
+    cueDeviceName = {};
+
+    if (engineSource != nullptr)
+        engineSource->cueSink.store (nullptr, std::memory_order_release);
+}
+
+void MainComponent::reopenCueDeviceAfterMasterChange()
+{
+    const auto wanted = cueDeviceName;
+
+    if (wanted.isEmpty())
+        return;
+
+    openCueDevice (wanted);
 }
 
 void MainComponent::showDisplaySettings()
@@ -6338,8 +6499,16 @@ void MainComponent::resized()
     auto status = bounds.removeFromBottom (metrics::statusBar).reduced (metrics::space4, 0);
     limiterLabel.setBounds (status.removeFromRight (120));
     status.removeFromRight (metrics::space3);
-    audioDeviceBox.setBounds (status.removeFromRight (juce::jmin (240, status.getWidth() / 2))
-                                    .withSizeKeepingCentre (juce::jmin (240, status.getWidth() / 2), 20));
+    // Where the headphones are, beside where the sound goes: the two answers a DJ looks
+    // for on this line. Narrower than the master box because SAME DEVICE is the common
+    // answer and CUE <name> only has to be readable.
+    const int cueWidth = juce::jmin (196, status.getWidth() / 4);
+    const int masterWidth = juce::jmin (212, status.getWidth() / 3);
+    audioDeviceBox.setBounds (status.removeFromRight (masterWidth)
+                                    .withSizeKeepingCentre (masterWidth, 20));
+    status.removeFromRight (metrics::space2);
+    cueDeviceBox.setBounds (status.removeFromRight (cueWidth)
+                                  .withSizeKeepingCentre (cueWidth, 20));
     // The pair selector lives with the mixer, next to SPLIT, not in the status bar: in the
     // status bar it took room the library line needs, and at 1180 that line ended in an
     // ellipsis it does not end in without the control.

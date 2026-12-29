@@ -222,7 +222,8 @@ public:
     static void writeToDevice (juce::AudioBuffer<float>& device, int startSample,
                                const juce::AudioBuffer<float>& master,
                                const juce::AudioBuffer<float>& phones,
-                               int masterPair, int cuePair, bool split) noexcept;
+                               int masterPair, int cuePair, bool split,
+                               bool cueOnAnotherDevice = false) noexcept;
 
 private:
     void drainCommands() noexcept;

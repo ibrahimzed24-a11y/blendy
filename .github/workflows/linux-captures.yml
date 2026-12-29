@@ -104,10 +104,23 @@ jobs:
           # whatever the drawing does. Two real tracks, the same pair and the same checksums
           # the macOS job uses, so a capture of them is a capture of what he will see.
           mkdir -p realmusic
-          curl -fsSL -o realmusic/keep-me.mp3 "https://www.free-stock-music.com/music/peyruis/mp3/peyruis-keep-me.mp3"
-          curl -fsSL -o realmusic/rooftop-club.mp3 "https://www.free-stock-music.com/music/le-gang/mp3/le-gang-the-rooftop-club.mp3"
-          echo "51436b50c8c8ac3b6632b3af2f997c94eb3e85be1e73505440f0fac27ce0a893  realmusic/keep-me.mp3" | sha256sum -c -
-          echo "e3129f2f4b2396fc6751018fa4f274d1419c10b0ad5c89a6ec193a048e227107  realmusic/rooftop-club.mp3" | sha256sum -c -
+          # The site is a third party and it goes down. When it does, the layout captures
+          # still have to be taken: a missing real-music pair is a gap in what the pictures
+          # can judge, not a reason to produce no pictures at all. The step says which of the
+          # two happened, and the capture of real music is simply not written.
+          got=0
+          if curl -fsSL --retry 3 --retry-delay 5 -o realmusic/keep-me.mp3 "https://www.free-stock-music.com/music/peyruis/mp3/peyruis-keep-me.mp3" \
+             && curl -fsSL --retry 3 --retry-delay 5 -o realmusic/rooftop-club.mp3 "https://www.free-stock-music.com/music/le-gang/mp3/le-gang-the-rooftop-club.mp3" \
+             && echo "51436b50c8c8ac3b6632b3af2f997c94eb3e85be1e73505440f0fac27ce0a893  realmusic/keep-me.mp3" | sha256sum -c - \
+             && echo "e3129f2f4b2396fc6751018fa4f274d1419c10b0ad5c89a6ec193a048e227107  realmusic/rooftop-club.mp3" | sha256sum -c -; then
+            got=1
+            echo "REALMUSIC=1" >> "$GITHUB_ENV"
+          else
+            rm -rf realmusic
+            mkdir -p realmusic
+            echo "REALMUSIC=0" >> "$GITHUB_ENV"
+            echo "::warning::the real-music pair could not be downloaded; the captures are of the synthetic pair and cannot be used to judge the waveform"
+          fi
 
       - name: Captures at both design sizes
         run: |
@@ -117,7 +130,9 @@ jobs:
           test -x "$BIN"
           xvfb-run -a "$BIN" --capture capture-1440x900.png --size 1440x900 --library selftest-out selftest-out/long.wav selftest-out/long-b.wav
           # The same window on two real tracks: this is the one to judge the look from.
-          xvfb-run -a "$BIN" --capture capture-real-1440x900.png --size 1440x900 --library realmusic realmusic/keep-me.mp3 realmusic/rooftop-club.mp3
+          if [ "${REALMUSIC:-0}" = "1" ]; then
+            xvfb-run -a "$BIN" --capture capture-real-1440x900.png --size 1440x900 --library realmusic realmusic/keep-me.mp3 realmusic/rooftop-club.mp3
+          fi
           xvfb-run -a "$BIN" --capture capture-1180x800.png --size 1180x800 --library selftest-out selftest-out/synthetic-a.wav selftest-out/synthetic-b.wav
           # The dropdown, genuinely open: the faceplate goes into a real window, the real
           # transition list opens out of it, and every window the app owns is drawn into

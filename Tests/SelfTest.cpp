@@ -657,6 +657,9 @@ int main (int argc, char** argv)
         double sourcePeak = 0.0;
         int compared = 0;
         int firstBad = -1;
+        int nonZero = 0;
+        double peakAfterStartup = 0.0;
+        juce::String firstDiffs;
 
         for (int done = 0; done + block <= total; done += block)
         {
@@ -681,6 +684,20 @@ int main (int argc, char** argv)
                     if (mag > 0.0 && firstBad < 0)
                         firstBad = done + i;
 
+                    if (mag > 1.0e-9)
+                        ++nonZero;
+
+                    if (done + i >= 64)
+                        peakAfterStartup = juce::jmax (peakAfterStartup, mag);
+
+                    // The first samples, sample by sample: a difference that is the file
+                    // scaled by a hair is a gain, and one that decays is a transient, and
+                    // the two are told apart by looking rather than by guessing.
+                    if (done + i < 8)
+                        firstDiffs << (firstDiffs.isEmpty() ? "" : " ")
+                                   << juce::String (produced[i], 8) << "/"
+                                   << juce::String (in[done + i], 8);
+
                     sumSquares += diff * diff;
                     ++compared;
                 }
@@ -695,8 +712,10 @@ int main (int argc, char** argv)
         std::printf ("{\"null\": {\"seconds\": %.1f, \"samplesCompared\": %d, "
                      "\"sourcePeak\": %.6f, \"maxDiff\": %.9f, \"maxDiffDb\": %.1f, "
                      "\"rmsDiffDb\": %.1f, \"firstDifferenceSample\": %d, "
-                     "\"exact\": %s}}\n",
+                     "\"samplesOver1e-9\": %d, \"peakAfterStartup\": %.9f, "
+                     "\"firstSamples\": \"%s\", \"exact\": %s}}\n",
                      seconds, compared, sourcePeak, peak, peakDb, rmsDb, firstBad,
+                     nonZero, peakAfterStartup, firstDiffs.toRawUTF8(),
                      exact ? "true" : "false");
         std::fflush (stdout);
         return 0;

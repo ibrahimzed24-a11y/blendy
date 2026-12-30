@@ -13,7 +13,7 @@ jobs:
     # macos-latest queued for fifteen minutes and was cancelled three times in a row on
     # 29 December, so this asks a pinned image instead: a label that is handed a machine is
     # worth more than a label that reads as current.
-    runs-on: macos-13
+    runs-on: macos-14
     # Ten mode cases and seven deck cases each run the app on its own, and the
     # soak alone is ten minutes. Sixty was not enough: the job was cancelled
     # mid-measurement, which reads as a failure in the log.

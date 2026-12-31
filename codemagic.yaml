@@ -72,6 +72,34 @@ workflows:
           echo "the packaged app started and loaded a track"
           hdiutil detach /Volumes/Blendy -quiet || true
 
+      - name: Leave the dmg on a draft release so it can be fetched privately
+        # Codemagic's own artifact link needs a Codemagic login. A draft release on the
+        # project's own repository does not: it is invisible to everyone until it is
+        # published, the dmg is attached to it, and whoever holds the repository token can
+        # fetch it and delete the draft afterwards.
+        script: |
+          set -e
+          DMG=dist/Blendy-0.2.0-macOS-universal.dmg
+          test -f "$DMG"
+          if [ -z "${GH_TOKEN:-}" ]; then echo "no GH_TOKEN: the dmg stays in the artifact"; exit 0; fi
+          TAG="blendy-0.2.0-$(date +%Y%m%d-%H%M%S)"
+          RELEASE=$(curl -sS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/ibrahimzed24-a11y/blendy/releases \
+            -d "{\"tag_name\":\"$TAG\",\"name\":\"Blendy 0.2.0 $TAG\",\"draft\":true,\"prerelease\":false}")
+          ID=$(printf '%s' "$RELEASE" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))')
+          echo "draft release $TAG id=$ID"
+          test -n "$ID"
+          curl -sS -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Content-Type: application/octet-stream" \
+            --data-binary @"$DMG" \
+            "https://uploads.github.com/repos/ibrahimzed24-a11y/blendy/releases/$ID/assets?name=$(basename "$DMG")" \
+            -o dist/release-asset.json
+          python3 -c "import json;d=json.load(open('dist/release-asset.json'));print('asset', d.get('name'), d.get('size'), d.get('state'))"
+          echo "HANDOVER $TAG"
+
     artifacts:
       - dist/*.dmg
       - dist/SHA256SUMS.txt

@@ -1,0 +1,53 @@
+# AppVeyor build for Blendy: the no-minute-cap fallback.
+#
+# Same steps as the Codemagic file and the same idea: clone the public repository, check
+# out the commit that was measured, build the universal app, package an unsigned dmg, and
+# prove the packaged app starts and loads a track from inside it. Nothing about the app is
+# changed here.
+
+version: 0.2.0.{build}
+
+image: macos-sonoma
+
+clone_depth: 50
+
+environment:
+  BLENDY_COMMIT: 4571ce2
+  BLENDY_REPO: https://github.com/ibrahimzed24-a11y/blendy.git
+
+install:
+  - git remote set-url origin %BLENDY_REPO%
+  - git fetch --depth 50 origin feat/performance
+  - git checkout -q %BLENDY_COMMIT%
+  - git rev-parse HEAD
+  - cmake --version
+  - sw_vers
+
+build_script:
+  - cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+  - cmake --build build --config Release -j 4
+  - SELF=$(find build -type f -name blendy_selftest | head -1) && mkdir -p selftest-out && "$SELF" --makelong 60
+  - APP=$(find build -type d -name Blendy.app | head -1) && echo "APP=$APP" && test -d "$APP"
+  - codesign --force --deep --sign - "$APP" || true
+  - mkdir -p dist && hdiutil create -volname Blendy -srcfolder "$APP" -ov -format UDZO "dist/Blendy-0.2.0-macOS-universal.dmg"
+  - shasum -a 256 dist/*.dmg | tee dist/SHA256SUMS.txt
+  - lipo -archs "$APP/Contents/MacOS/Blendy" | tee dist/arch.txt
+
+after_build:
+  - hdiutil attach dist/Blendy-0.2.0-macOS-universal.dmg -mountpoint /Volumes/Blendy -nobrowse -quiet
+  - /Volumes/Blendy/Blendy.app/Contents/MacOS/Blendy --cueshot selftest-out/long.wav > dmg-launch.out 2>&1 || true
+  - head -c 2000 dmg-launch.out || true
+  - grep -q '"cueMarks"' dmg-launch.out
+  - hdiutil detach /Volumes/Blendy -quiet || true
+
+artifacts:
+  - path: dist/*.dmg
+    name: Blendy dmg
+  - path: dist/SHA256SUMS.txt
+    name: checksums
+  - path: dist/arch.txt
+    name: architectures
+  - path: dmg-launch.out
+    name: packaged app launch
+
+test: off

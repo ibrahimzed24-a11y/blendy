@@ -1,0 +1,88 @@
+# Codemagic build for Blendy, on the code that already exists.
+#
+# One workflow, one job: clone the public repository at the commit that was measured,
+# build the universal app with the same CMake flags the GitHub workflow used, package an
+# unsigned dmg with hdiutil, prove the packaged app starts and loads a track from inside
+# the dmg, and export the dmg as the artifact. Nothing about the app is changed here.
+
+workflows:
+  blendy-macos-dmg:
+    name: Blendy macOS dmg
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      vars:
+        BLENDY_COMMIT: 4571ce2
+        BLENDY_REPO: https://github.com/ibrahimzed24-a11y/blendy.git
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Take the exact commit that was measured
+        script: |
+          set -e
+          git remote set-url origin "$BLENDY_REPO" || git remote add origin "$BLENDY_REPO"
+          git fetch --depth 50 origin feat/performance
+          git checkout -q "$BLENDY_COMMIT"
+          echo "HEAD is $(git rev-parse HEAD)"
+          test "$(git rev-parse --short=7 HEAD)" = "$BLENDY_COMMIT"
+
+      - name: Configure, universal, Release
+        script: |
+          set -e
+          cmake -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+
+      - name: Build the app and the harness
+        script: |
+          set -e
+          cmake --build build --config Release -j 4
+
+      - name: A track for the packaged app to load
+        script: |
+          set -e
+          SELF=$(find build -type f -name blendy_selftest | head -1)
+          mkdir -p selftest-out
+          "$SELF" --makelong 60 | tee makelong.out
+          ls -la selftest-out
+
+      - name: Package the unsigned dmg
+        script: |
+          set -e
+          APP=$(find build -type d -name Blendy.app | head -1)
+          echo "APP=$APP"
+          test -d "$APP"
+          codesign --force --deep --sign - "$APP" || true
+          mkdir -p dist
+          hdiutil create -volname Blendy -srcfolder "$APP" -ov -format UDZO \
+            "dist/Blendy-0.2.0-macOS-universal.dmg"
+          shasum -a 256 dist/*.dmg | tee dist/SHA256SUMS.txt
+          lipo -archs "$APP/Contents/MacOS/Blendy" | tee dist/arch.txt
+          ls -la dist
+
+      - name: The packaged app opens and loads a track
+        script: |
+          set -e
+          hdiutil attach dist/Blendy-0.2.0-macOS-universal.dmg \
+            -mountpoint /Volumes/Blendy -nobrowse -quiet
+          "/Volumes/Blendy/Blendy.app/Contents/MacOS/Blendy" \
+            --cueshot selftest-out/long.wav > dmg-launch.out 2>&1 || true
+          head -c 2000 dmg-launch.out || true
+          grep -q '"cueMarks"' dmg-launch.out
+          echo "the packaged app started and loaded a track"
+          hdiutil detach /Volumes/Blendy -quiet || true
+
+    artifacts:
+      - dist/*.dmg
+      - dist/SHA256SUMS.txt
+      - dist/arch.txt
+      - dmg-launch.out
+      - makelong.out
+
+    publishing:
+      email:
+        recipients:
+          - ibrahim.zed24@gmail.com
+        notify:
+          success: true
+          failure: true

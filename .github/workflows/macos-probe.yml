@@ -1,0 +1,24 @@
+name: macos-probe
+
+# One question: does this account get a macOS machine at all any more.
+#
+# The Blendy build's macOS job has been cancelled within seconds of starting on every
+# label since 29 December, while Windows and Linux are handed runners immediately. A job
+# that never runs says nothing about why, so this asks a fresh workflow with a fresh name
+# for the smallest possible thing: a machine that prints its own version.
+
+on:
+  push:
+    branches: [feat/performance]
+    paths: ['.github/workflows/macos-probe.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: macos-14
+    timeout-minutes: 10
+    steps:
+      - run: sw_vers && uname -m
